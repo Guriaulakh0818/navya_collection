@@ -6,7 +6,9 @@ import type { AnalyticsProps } from '../types/seo.types';
 
 export function GoogleAnalytics({ gaMeasurementId, gtmId, clarityId }: AnalyticsProps) {
   const gaId = gaMeasurementId || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-  const gtm = gtmId || process.env.NEXT_PUBLIC_GTM_ID;
+  // Note: GTM is natively embedded in <head> inside RootLayout for 100% Google Tag Manager compliance.
+  // gtmId prop is kept here for targeted custom overrides only.
+  const gtm = gtmId;
   const clarity = clarityId || process.env.NEXT_PUBLIC_CLARITY_ID;
 
   return (
