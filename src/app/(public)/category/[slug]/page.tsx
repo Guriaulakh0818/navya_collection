@@ -1,4 +1,6 @@
+import { cache } from 'react';
 import { Metadata } from 'next';
+import { unstable_cache } from 'next/cache';
 import Link from 'next/link';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 
@@ -16,52 +18,78 @@ import {
   JsonLd,
 } from '@/frontend/features/seo';
 
+function optimizeCloudinaryUrl(url?: string | null, width: number = 500): string {
+  if (!url) return '';
+  if (
+    url.includes('res.cloudinary.com/') &&
+    url.includes('/image/upload/') &&
+    !url.includes('/image/upload/f_auto')
+  ) {
+    return url.replace('/image/upload/', `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
+  }
+  return url;
+}
+
+const getCachedAllCategoryNodes = unstable_cache(
+  async () => {
+    const { prisma } = await import('@/lib/prisma');
+    return prisma.category.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        parentId: true,
+        status: true,
+        description: true,
+        image: true,
+        metaTitle: true,
+        metaDescription: true,
+        metaKeywords: true,
+        canonicalUrl: true,
+      },
+    });
+  },
+  ['all-category-nodes-v1'],
+  { revalidate: 300, tags: ['categories'] },
+);
+
 async function getDescendantCategoryIds(
-  prisma: any,
+  _prisma: any,
   rootCategoryIdOrSlug: string,
 ): Promise<string[]> {
   const matchingIds = new Set<string>([rootCategoryIdOrSlug]);
 
-  // Support resolving root by either id or slug
-  let rootId = rootCategoryIdOrSlug;
   try {
-    const dbCat = await prisma.category.findFirst({
-      where: {
-        OR: [{ id: rootCategoryIdOrSlug }, { slug: rootCategoryIdOrSlug }],
-        deletedAt: null,
-      },
-      select: { id: true },
-    });
-    if (dbCat?.id) {
-      rootId = dbCat.id;
-      matchingIds.add(rootId);
+    const allNodes = await getCachedAllCategoryNodes();
+    const rootNode = allNodes.find(
+      (c) => c.id === rootCategoryIdOrSlug || c.slug === rootCategoryIdOrSlug,
+    );
+    const rootId = rootNode?.id || rootCategoryIdOrSlug;
+    matchingIds.add(rootId);
+
+    const childrenByParent = new Map<string, string[]>();
+    for (const node of allNodes) {
+      if (node.parentId) {
+        const list = childrenByParent.get(node.parentId) || [];
+        list.push(node.id);
+        childrenByParent.set(node.parentId, list);
+      }
+    }
+
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const kids = childrenByParent.get(current) || [];
+      for (const kid of kids) {
+        if (!matchingIds.has(kid)) {
+          matchingIds.add(kid);
+          queue.push(kid);
+        }
+      }
     }
   } catch {
     // Fallback to original identifier
-  }
-
-  const level2 = await prisma.category.findMany({
-    where: { parentId: rootId, deletedAt: null },
-    select: { id: true },
-  });
-  const level2Ids = level2.map((c: any) => c.id);
-  level2Ids.forEach((id: string) => matchingIds.add(id));
-
-  if (level2Ids.length > 0) {
-    const level3 = await prisma.category.findMany({
-      where: { parentId: { in: level2Ids }, deletedAt: null },
-      select: { id: true },
-    });
-    const level3Ids = level3.map((c: any) => c.id);
-    level3Ids.forEach((id: string) => matchingIds.add(id));
-
-    if (level3Ids.length > 0) {
-      const level4 = await prisma.category.findMany({
-        where: { parentId: { in: level3Ids }, deletedAt: null },
-        select: { id: true },
-      });
-      level4.forEach((c: any) => matchingIds.add(c.id));
-    }
   }
 
   return Array.from(matchingIds);
@@ -693,243 +721,62 @@ export async function generateStaticParams() {
   return Array.from(slugs).map((slug) => ({ slug }));
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const cleanSlug = (slug || '').toLowerCase().trim();
-
-  if (CATEGORY_ALIAS_MAP[cleanSlug]) {
-    const targetSlug = CATEGORY_ALIAS_MAP[cleanSlug];
-    const destinationUrl =
-      targetSlug === 'shop'
-        ? 'https://jiivaakart.com/shop'
-        : `https://jiivaakart.com/category/${targetSlug}`;
-    return {
-      title: `Redirecting... | JiivaaKart`,
-      alternates: {
-        canonical: destinationUrl,
-      },
-      robots: {
-        index: false,
-        follow: true,
-      },
-    };
-  }
-
-  let dbCategory: any = null;
-  let publicProductCount = 0;
-
-  try {
+const getCachedCategoryPageData = unstable_cache(
+  async (cleanSlug: string) => {
     const { prisma } = await import('@/lib/prisma');
-    dbCategory = await prisma.category.findFirst({
-      where: {
-        OR: [{ slug: cleanSlug }, { id: cleanSlug }],
-        deletedAt: null,
-      },
-      include: {
-        parent: {
-          select: { id: true, name: true, slug: true },
-        },
-      },
-    });
+    const allNodes = await getCachedAllCategoryNodes();
 
-    if (dbCategory) {
-      if (dbCategory.status === 'inactive') {
-        return {
-          title: 'Category Not Available | JiivaaKart',
-          robots: { index: false, follow: false },
-        };
-      }
+    const foundNode = allNodes.find((c) => c.slug === cleanSlug || c.id === cleanSlug) || null;
+    const dbCategory = foundNode
+      ? {
+          ...foundNode,
+          parent: foundNode.parentId
+            ? (() => {
+                const p = allNodes.find((n) => n.id === foundNode.parentId);
+                return p ? { id: p.id, name: p.name, slug: p.slug } : null;
+              })()
+            : null,
+          children: allNodes
+            .filter((n) => n.parentId === foundNode.id && n.status === 'active')
+            .map((n) => ({ id: n.id, name: n.name, slug: n.slug })),
+        }
+      : null;
 
-      // Count genuinely public active products belonging to this category hierarchy
-      const { orConditions, andConditions } = await buildCategoryConditions(
-        prisma,
-        cleanSlug,
-        dbCategory,
-      );
+    if (dbCategory && dbCategory.status === 'inactive') {
+      return { dbCategory, category: null, products: [] as any[] };
+    }
 
-      publicProductCount = await prisma.product.count({
-        where: {
-          status: 'active',
-          deletedAt: null,
-          ...(orConditions.length > 0 ? { OR: orConditions } : {}),
-          AND: [
-            {
-              OR: [
-                { shopId: null },
-                {
-                  shop: {
-                    status: 'APPROVED',
-                    deletedAt: null,
-                  },
-                },
-              ],
-            },
-            ...andConditions,
-          ],
-        },
-      });
-
-      return generateCategoryMetadata(
-        {
+    const constCategory = findCategoryBySlug(cleanSlug);
+    const category = dbCategory
+      ? {
           id: dbCategory.id,
           name: dbCategory.name,
           slug: dbCategory.slug,
-          description: dbCategory.description,
-          image: dbCategory.image,
-          metaTitle: dbCategory.metaTitle,
-          metaDescription: dbCategory.metaDescription,
-          metaKeywords: dbCategory.metaKeywords,
-          canonicalUrl: dbCategory.canonicalUrl,
-          status: dbCategory.status,
-        },
-        {
-          slug: cleanSlug,
-          parentName: dbCategory.parent?.name,
-          hasPublicProducts: publicProductCount > 0,
-        },
-      );
-    }
-  } catch (err) {
-    console.error('Failed to query DB category for metadata:', err);
-  }
+          description: dbCategory.description || constCategory?.description || '',
+          image: dbCategory.image || constCategory?.image || '',
+          banner: dbCategory.image || constCategory?.banner || constCategory?.image || '',
+          productCount: 0,
+          accent: constCategory?.accent || 'from-navy to-[#234b8f]',
+          parentId: dbCategory.parentId || constCategory?.parentId,
+          parentName: dbCategory.parent?.name || constCategory?.parentName,
+          parentSlug: dbCategory.parent?.slug || constCategory?.parentSlug,
+          subCategories:
+            dbCategory.children?.length > 0
+              ? dbCategory.children
+              : constCategory?.subCategories || [],
+        }
+      : constCategory;
 
-  // Fallback to constant categories for curated spotlights
-  const constCategory = findCategoryBySlug(cleanSlug);
-  if (constCategory) {
-    try {
-      const { prisma } = await import('@/lib/prisma');
-      publicProductCount = await prisma.product.count({
-        where: {
-          status: 'active',
-          deletedAt: null,
-          OR: [{ categoryId: constCategory.id }, { category: { slug: constCategory.slug } }],
-          AND: [
-            {
-              OR: [
-                { shopId: null },
-                {
-                  shop: {
-                    status: 'APPROVED',
-                    deletedAt: null,
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
-    } catch {
-      // Fallback
+    if (!category) {
+      return { dbCategory, category: null, products: [] as any[] };
     }
 
-    return generateCategoryMetadata(
-      {
-        id: constCategory.id,
-        name: constCategory.name,
-        slug: constCategory.slug,
-        description: constCategory.description,
-        image: constCategory.image,
-        banner: constCategory.banner,
-        status: 'active',
-      },
-      {
-        slug: cleanSlug,
-        parentName: constCategory.parentName,
-        hasPublicProducts: publicProductCount > 0,
-      },
-    );
-  }
-
-  return {
-    title: 'Category Not Found | JiivaaKart',
-    description: 'The requested category does not exist on JiivaaKart.',
-    robots: { index: false, follow: false },
-  };
-}
-
-export default async function CategoryPage({ params, searchParams }: Props) {
-  const { slug } = await params;
-  const resolvedSearchParams = searchParams ? await searchParams : {};
-  const rawGender = (resolvedSearchParams.gender || '').toLowerCase().trim();
-  const initialGender: 'all' | 'men' | 'women' | 'unisex' =
-    rawGender === 'men' || rawGender === 'women' || rawGender === 'unisex' ? rawGender : 'all';
-  const cleanSlug = (slug || '').toLowerCase().trim();
-
-  if (CATEGORY_ALIAS_MAP[cleanSlug]) {
-    const targetSlug = CATEGORY_ALIAS_MAP[cleanSlug];
-    const destinationPath = targetSlug === 'shop' ? '/shop' : `/category/${targetSlug}`;
-    permanentRedirect(destinationPath);
-  }
-
-  let dbCategory: any = null;
-  try {
-    const { prisma } = await import('@/lib/prisma');
-    dbCategory = await prisma.category.findFirst({
-      where: {
-        OR: [{ slug: cleanSlug }, { id: cleanSlug }],
-        deletedAt: null,
-      },
-      include: {
-        parent: {
-          select: { id: true, name: true, slug: true },
-        },
-        children: {
-          where: { status: 'active', deletedAt: null },
-          select: { id: true, name: true, slug: true },
-        },
-      },
-    });
-  } catch (err) {
-    console.error('Failed to query DB category for page:', err);
-  }
-
-  if (dbCategory && dbCategory.status === 'inactive') {
-    notFound();
-  }
-
-  // Resolve category configuration
-  const constCategory = findCategoryBySlug(cleanSlug);
-
-  const category = dbCategory
-    ? {
-        id: dbCategory.id,
-        name: dbCategory.name,
-        slug: dbCategory.slug,
-        description: dbCategory.description || constCategory?.description || '',
-        image: dbCategory.image || constCategory?.image || '',
-        banner: dbCategory.image || constCategory?.banner || constCategory?.image || '',
-        productCount: 0,
-        accent: constCategory?.accent || 'from-navy to-[#234b8f]',
-        parentId: dbCategory.parentId || constCategory?.parentId,
-        parentName: dbCategory.parent?.name || constCategory?.parentName,
-        parentSlug: dbCategory.parent?.slug || constCategory?.parentSlug,
-        subCategories:
-          dbCategory.children?.length > 0
-            ? dbCategory.children.map((c: any) => ({
-                id: c.id,
-                name: c.name,
-                slug: c.slug,
-              }))
-            : constCategory?.subCategories || [],
-      }
-    : constCategory;
-
-  if (!category) {
-    notFound();
-  }
-
-  let dbProducts: any[] = [];
-  try {
-    const { prisma } = await import('@/lib/prisma');
-
-    // Build targeted conditions with full hierarchical descendant resolution
     const { orConditions, andConditions } = await buildCategoryConditions(
       prisma,
       cleanSlug,
       category,
     );
 
-    // Specific category keyword extraction with strict distinctions
     const categoryLower = category.name.toLowerCase();
     const isTShirt =
       cleanSlug.includes('t-shirt') ||
@@ -938,21 +785,17 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       categoryLower.includes('tshirt') ||
       cleanSlug.includes('polo') ||
       categoryLower.includes('polo');
-
     const isSweater =
       cleanSlug.includes('sweater') ||
       categoryLower.includes('sweater') ||
       cleanSlug.includes('cardigan') ||
       categoryLower.includes('cardigan');
-
     const isSweatshirt = cleanSlug.includes('sweatshirt') || categoryLower.includes('sweatshirt');
-
     const isShirt =
       !isTShirt &&
       !isSweater &&
       !isSweatshirt &&
       (cleanSlug.includes('shirt') || categoryLower.includes('shirt'));
-
     const isMen =
       cleanSlug === 'men' ||
       cleanSlug.startsWith('men-') ||
@@ -960,7 +803,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       cleanSlug === 'men-clothing' ||
       category?.id === 'group_men' ||
       category?.parentId === 'group_men';
-
     const isWomen =
       cleanSlug === 'women' ||
       cleanSlug.startsWith('women-') ||
@@ -968,7 +810,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       cleanSlug === 'women-clothing' ||
       category?.id === 'group_women' ||
       category?.parentId === 'group_women';
-
     const isKids =
       cleanSlug === 'kids' ||
       cleanSlug.startsWith('kids-') ||
@@ -995,21 +836,21 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         images: {
           select: { id: true, imageUrl: true, isPrimary: true, altText: true },
           orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+          take: 2,
         },
         shop: { select: { id: true, name: true, slug: true } },
         category: { select: { id: true, name: true, slug: true } },
       },
       orderBy: { createdAt: 'desc' },
+      take: 150,
     });
 
-    // High-Precision in-memory filter to guarantee department isolation and category precision
     const filteredProducts = rawProducts.filter((p: any) => {
       const pName = (p.name || '').toLowerCase();
       const pDesc = (p.description || '').toLowerCase();
       const pText = `${pName} ${pDesc}`;
       const pGender = (p.gender || '').toLowerCase();
 
-      // Derive effective gender
       let effGender = pGender;
       if (
         pName.startsWith('baby') ||
@@ -1024,7 +865,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         effGender = 'women';
       }
 
-      // Guard 1: Department Cross-contamination Prevention
       if (
         isMen &&
         (effGender === 'women' ||
@@ -1060,15 +900,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       }
 
       if (isShirt) {
-        // Must NOT be a T-Shirt, Sweatshirt, Hoodie or Sweater
         const hasTeeOrSweat =
           /\b(t-?shirt|tshirts?|tees?|sweatshirts?|hoodies?|sweaters?|cardigans?)\b/i.test(pName);
         if (hasTeeOrSweat) return false;
       } else if (isTShirt && !cleanSlug.includes('polo')) {
-        // If viewing pure T-Shirts, exclude formal shirts
         if (/\b(formal shirt|button down|dress shirt)\b/i.test(pName)) return false;
       } else if (isSweater) {
-        // If viewing Sweaters, exclude plain t-shirts and shirts
         if (
           /\b(t-?shirt|tshirt|tee|polo)\b/i.test(pName) &&
           !/\b(sweater|woolen|cardigan|knit)\b/i.test(pText)
@@ -1078,7 +915,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       return true;
     });
 
-    dbProducts = filteredProducts.map((p: any) => {
+    const products = filteredProducts.map((p: any) => {
       const primary = p.images.find((img: any) => img.isPrimary) || p.images[0];
       return {
         id: String(p.id),
@@ -1129,14 +966,17 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         deletedAt: p.deletedAt instanceof Date ? p.deletedAt.toISOString() : null,
         shopId: p.shopId || null,
         pickupLocationId: p.pickupLocationId || null,
-        images: (p.images || []).map((img: any) => ({
-          id: String(img.id),
-          url: img.imageUrl,
-          imageUrl: img.imageUrl,
-          isPrimary: Boolean(img.isPrimary),
-          alt: img.altText || p.name,
-        })),
-        imageUrl: primary?.imageUrl,
+        images: (p.images || []).map((img: any) => {
+          const opt = optimizeCloudinaryUrl(img.imageUrl, 500);
+          return {
+            id: String(img.id),
+            url: opt,
+            imageUrl: opt,
+            isPrimary: Boolean(img.isPrimary),
+            alt: img.altText || p.name,
+          };
+        }),
+        imageUrl: optimizeCloudinaryUrl(primary?.imageUrl, 500),
         shop: p.shop
           ? {
               id: String(p.shop.id),
@@ -1155,11 +995,136 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           : null,
       };
     });
-  } catch (err) {
-    console.error('Failed to query category products:', err);
+
+    return { dbCategory, category, products };
+  },
+  ['category-page-data-v1'],
+  { revalidate: 300, tags: ['products', 'categories'] },
+);
+
+const getCategoryResolvedData = cache(async (cleanSlug: string) => {
+  return getCachedCategoryPageData(cleanSlug);
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const cleanSlug = (slug || '').toLowerCase().trim();
+
+  if (CATEGORY_ALIAS_MAP[cleanSlug]) {
+    const targetSlug = CATEGORY_ALIAS_MAP[cleanSlug];
+    const destinationUrl =
+      targetSlug === 'shop'
+        ? 'https://jiivaakart.com/shop'
+        : `https://jiivaakart.com/category/${targetSlug}`;
+    return {
+      title: `Redirecting... | JiivaaKart`,
+      alternates: {
+        canonical: destinationUrl,
+      },
+      robots: {
+        index: false,
+        follow: true,
+      },
+    };
   }
 
-  const allProducts = dbProducts;
+  try {
+    const { dbCategory, products } = await getCategoryResolvedData(cleanSlug);
+
+    if (dbCategory) {
+      if (dbCategory.status === 'inactive') {
+        return {
+          title: 'Category Not Available | JiivaaKart',
+          robots: { index: false, follow: false },
+        };
+      }
+
+      return generateCategoryMetadata(
+        {
+          id: dbCategory.id,
+          name: dbCategory.name,
+          slug: dbCategory.slug,
+          description: dbCategory.description,
+          image: dbCategory.image,
+          metaTitle: dbCategory.metaTitle,
+          metaDescription: dbCategory.metaDescription,
+          metaKeywords: dbCategory.metaKeywords,
+          canonicalUrl: dbCategory.canonicalUrl,
+          status: dbCategory.status,
+        },
+        {
+          slug: cleanSlug,
+          parentName: dbCategory.parent?.name,
+          hasPublicProducts: products.length > 0,
+        },
+      );
+    }
+
+    const constCategory = findCategoryBySlug(cleanSlug);
+    if (constCategory) {
+      return generateCategoryMetadata(
+        {
+          id: constCategory.id,
+          name: constCategory.name,
+          slug: constCategory.slug,
+          description: constCategory.description,
+          image: constCategory.image,
+          banner: constCategory.banner,
+          status: 'active',
+        },
+        {
+          slug: cleanSlug,
+          parentName: constCategory.parentName,
+          hasPublicProducts: products.length > 0,
+        },
+      );
+    }
+  } catch (err) {
+    console.error('Failed to query DB category for metadata:', err);
+  }
+
+  return {
+    title: 'Category Not Found | JiivaaKart',
+    description: 'The requested category does not exist on JiivaaKart.',
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function CategoryPage({ params, searchParams }: Props) {
+  const { slug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const rawGender = (resolvedSearchParams.gender || '').toLowerCase().trim();
+  const initialGender: 'all' | 'men' | 'women' | 'unisex' =
+    rawGender === 'men' || rawGender === 'women' || rawGender === 'unisex' ? rawGender : 'all';
+  const cleanSlug = (slug || '').toLowerCase().trim();
+
+  if (CATEGORY_ALIAS_MAP[cleanSlug]) {
+    const targetSlug = CATEGORY_ALIAS_MAP[cleanSlug];
+    const destinationPath = targetSlug === 'shop' ? '/shop' : `/category/${targetSlug}`;
+    permanentRedirect(destinationPath);
+  }
+
+  let resolved: { dbCategory: any; category: any; products: any[] } = {
+    dbCategory: null,
+    category: null,
+    products: [],
+  };
+  try {
+    resolved = await getCategoryResolvedData(cleanSlug);
+  } catch (err) {
+    console.error('Failed to load category page data:', err);
+  }
+
+  if (resolved.dbCategory && resolved.dbCategory.status === 'inactive') {
+    notFound();
+  }
+
+  const category = resolved.category;
+  if (!category) {
+    notFound();
+  }
+
+  const allProducts = resolved.products;
 
   // Derive the matching parent category group for explorer back link
   let groupParam = 'spotlight';

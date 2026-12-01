@@ -44,7 +44,7 @@ export function useRewardsSettings() {
 
   const fetchSettings = async () => {
     try {
-      const res = await fetch('/api/v1/rewards/settings', { cache: 'no-store' });
+      const res = await fetch('/api/v1/rewards/settings');
       const json = await res.json();
       if (json.success && json.data) {
         const d = json.data;

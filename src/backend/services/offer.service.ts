@@ -366,10 +366,9 @@ export class OfferService {
    * Fetch active, currently valid offers.
    */
   static async getActiveOffers(): Promise<OfferData[]> {
-    await this.ensureTableExists();
-    try {
+    const queryOffers = async () => {
       const now = new Date();
-      const offers = await (prisma as any).offer?.findMany({
+      return (prisma as any).offer?.findMany({
         where: {
           isActive: true,
           OR: [
@@ -380,6 +379,20 @@ export class OfferService {
           ],
         },
         orderBy: { createdAt: 'desc' },
+      });
+    };
+
+    try {
+      let offers = await queryOffers().catch(async (err: any) => {
+        if (
+          err?.message?.includes('does not exist') ||
+          err?.code === 'P2021' ||
+          err?.code === 'P2022'
+        ) {
+          await this.ensureTableExists();
+          return queryOffers();
+        }
+        throw err;
       });
 
       if (offers && offers.length > 0) {

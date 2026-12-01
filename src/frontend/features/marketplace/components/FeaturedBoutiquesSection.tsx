@@ -17,6 +17,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { ShopAvatar } from '@/frontend/components/ui/default-profile-avatar';
+import { useAuth } from '@/providers/auth-provider';
 
 interface ShopWithProducts {
   id: string;
@@ -47,9 +48,14 @@ interface FeaturedBoutiquesSectionProps {
 
 export function FeaturedBoutiquesSection({ shops }: FeaturedBoutiquesSectionProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { isAuthenticated } = useAuth();
   const [followedShopIds, setFollowedShopIds] = useState<string[]>([]);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setFollowedShopIds([]);
+      return;
+    }
     fetch('/api/v1/user/followed-shops')
       .then((res) => res.json())
       .then((resData) => {
@@ -58,7 +64,7 @@ export function FeaturedBoutiquesSection({ shops }: FeaturedBoutiquesSectionProp
         }
       })
       .catch(() => {});
-  }, []);
+  }, [isAuthenticated]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (!scrollRef.current) return;

@@ -49,6 +49,16 @@ export class Founding50Service {
   public static async ensureSchema(): Promise<void> {
     if (this.schemaSynced) return;
     try {
+      // Fast read-only probe first to avoid 11 DDL lock statements on every cold start
+      try {
+        await prisma.$queryRawUnsafe(`SELECT "foundingStatus" FROM "shops" LIMIT 1`);
+        await prisma.$queryRawUnsafe(`SELECT "isFoundingOrder" FROM "vendor_orders" LIMIT 1`);
+        this.schemaSynced = true;
+        return;
+      } catch {
+        // Column missing — proceed with idempotent auto-heal DDL below
+      }
+
       const ddlStatements = [
         `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "isFoundingSeller" BOOLEAN DEFAULT false`,
         `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "foundingSlotNumber" INTEGER`,
