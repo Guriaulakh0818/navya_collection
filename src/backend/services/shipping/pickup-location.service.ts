@@ -1,5 +1,9 @@
+import { bharatshipClient } from '@/backend/lib/bharatship';
+import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { shiprocketClient } from '@/backend/lib/shiprocket';
 import { prisma } from '@/lib/prisma';
+import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
 import { SHIPROCKET_CONSTANTS } from './constants';
 import { ShiprocketLogger } from './logger';
@@ -50,7 +54,425 @@ function normalizeIndianState(rawState: string): string {
   return rawState?.trim() || 'Haryana';
 }
 
+export type BharatShipWarehouseType = 'Home' | 'Work' | 'Warehouse' | 'Other';
+
+/**
+ * Generates a BharatShip-compliant unique `warehouse_name`:
+ * - 5 to 20 characters long
+ * - Matches /^[a-zA-Z0-9\s_-]+$/
+ */
+export function buildBharatShipWarehouseName(params: {
+  existingName?: string | null;
+  shopName?: string | null;
+  shopId: string;
+  pickupLocationId: string;
+}): string {
+  const existing = (params.existingName || '').replace(/[^a-zA-Z0-9\s_-]/g, '').trim();
+  if (existing.length >= 5 && existing.length <= 20) {
+    return existing;
+  }
+
+  const slugPrefix = (params.shopName || 'JK')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 8);
+  const idSuffix = `${params.shopId.slice(-4)}${params.pickupLocationId.slice(-4)}`
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
+
+  const raw = `${slugPrefix || 'JKSHOP'}_${idSuffix}`.slice(0, 20);
+  return raw.length >= 5 ? raw : raw.padEnd(5, '0');
+}
+
+function extractNumericWarehouseId(respData: any): string | null {
+  const candidate =
+    respData?.warehouse_id ??
+    respData?.pickup_address_id ??
+    respData?.id ??
+    respData?.data?.warehouse_id ??
+    respData?.data?.pickup_address_id ??
+    respData?.data?.id ??
+    respData?.warehouse?.id ??
+    null;
+  if (candidate === null || candidate === undefined) return null;
+  const digits = String(candidate).replace(/\D/g, '');
+  return digits.length > 0 ? digits : null;
+}
+
+export interface BharatShipWarehouseEntry {
+  id: string;
+  warehouseName: string;
+  warehouseType?: string;
+  pincode: string;
+  address?: string;
+  number: string;
+  name?: string;
+  raw?: any;
+}
+
 export class PickupLocationService {
+  /**
+   * Fetches all registered warehouses from GET /api/v1/warehouse-list.
+   */
+  static async listBharatShipWarehouses(): Promise<{
+    success: boolean;
+    message: string;
+    warehouses: BharatShipWarehouseEntry[];
+    raw?: any;
+  }> {
+    try {
+      const response = await bharatshipClient.get(BHARATSHIP_CONFIG.endpoints.WAREHOUSE_LIST);
+      const respData = response.data || {};
+      const listRaw: any[] = Array.isArray(respData)
+        ? respData
+        : Array.isArray(respData.data)
+          ? respData.data
+          : Array.isArray(respData.warehouses)
+            ? respData.warehouses
+            : Array.isArray(respData.data?.warehouses)
+              ? respData.data.warehouses
+              : [];
+
+      const warehouses: BharatShipWarehouseEntry[] = listRaw
+        .map((w: any) => ({
+          id: String(w.id ?? w.warehouse_id ?? w.pickup_address_id ?? '').replace(/\D/g, ''),
+          warehouseName: String(w.warehouse_name ?? w.name ?? '').trim(),
+          warehouseType: w.warehouse_type || undefined,
+          pincode: String(w.pincode || '')
+            .replace(/\D/g, '')
+            .slice(0, 6),
+          address: w.address || undefined,
+          number: String(w.number || w.phone || '')
+            .replace(/\D/g, '')
+            .slice(-10),
+          name: w.name || undefined,
+          raw: w,
+        }))
+        .filter((w) => Boolean(w.id));
+
+      return {
+        success: true,
+        message: 'Fetched BharatShip warehouse list successfully.',
+        warehouses,
+        raw: respData,
+      };
+    } catch (error: any) {
+      const msg =
+        error?.response?.data?.message ||
+        error?.message ||
+        'Failed to fetch BharatShip warehouses.';
+      return {
+        success: false,
+        message: msg,
+        warehouses: [],
+      };
+    }
+  }
+
+  /**
+   * Finds a matching registered warehouse from BharatShip by name or pincode+phone.
+   */
+  static async findMatchingBharatShipWarehouse(params: {
+    warehouseName?: string | null;
+    pincode?: string | null;
+    phone?: string | null;
+  }): Promise<BharatShipWarehouseEntry | null> {
+    const res = await this.listBharatShipWarehouses();
+    if (!res.success || res.warehouses.length === 0) return null;
+
+    const cleanName = (params.warehouseName || '').trim().toLowerCase();
+    const cleanPin = (params.pincode || '').replace(/\D/g, '').slice(0, 6);
+    const cleanPhone = (params.phone || '').replace(/\D/g, '').slice(-10);
+
+    if (cleanName) {
+      const byName = res.warehouses.find((w) => w.warehouseName.toLowerCase() === cleanName);
+      if (byName) return byName;
+    }
+
+    if (cleanPin && cleanPhone) {
+      const byPinAndPhone = res.warehouses.find(
+        (w) => w.pincode === cleanPin && w.number === cleanPhone,
+      );
+      if (byPinAndPhone) return byPinAndPhone;
+    }
+
+    return null;
+  }
+
+  /**
+   * Registers a pickup location with BharatShip via POST /api/v1/create-warehouse.
+   */
+  static async registerWithBharatShip(
+    pickupLocationId: string,
+    warehouseType: BharatShipWarehouseType = 'Warehouse',
+  ): Promise<{
+    success: boolean;
+    message: string;
+    warehouseName?: string;
+    warehouseId?: string | null;
+    data?: any;
+  }> {
+    try {
+      await ensureBharatShipShippingSchema();
+
+      const location = await prisma.pickupLocation.findUnique({
+        where: { id: pickupLocationId },
+        include: { shop: { include: { owner: true, sellerProfile: true } } },
+      });
+
+      if (!location) {
+        return { success: false, message: 'Pickup location not found.' };
+      }
+
+      if (!process.env.BHARATSHIP_EMAIL || !process.env.BHARATSHIP_PASSWORD) {
+        return {
+          success: false,
+          message: 'BharatShip credentials not configured in environment.',
+        };
+      }
+
+      const warehouseName = buildBharatShipWarehouseName({
+        existingName: location.bharatshipWarehouseName,
+        shopName: location.shop?.name,
+        shopId: location.shopId,
+        pickupLocationId: location.id,
+      });
+
+      const cleanPincode = (location.pincode || location.shop?.pincode || '')
+        .replace(/\D/g, '')
+        .slice(0, 6);
+      if (!/^\d{6}$/.test(cleanPincode)) {
+        return {
+          success: false,
+          message: `Invalid 6-digit pincode for warehouse '${warehouseName}'.`,
+        };
+      }
+
+      const rawPhone =
+        location.contactPhone || location.shop?.phone || location.shop?.owner?.mobile || '';
+      const cleanNumber = rawPhone.replace(/\D/g, '').slice(-10);
+      if (!/^\d{10}$/.test(cleanNumber)) {
+        return {
+          success: false,
+          message: `Invalid 10-digit contact number for warehouse '${warehouseName}'.`,
+        };
+      }
+
+      const contactName = (
+        location.contactName ||
+        location.shop?.owner?.name ||
+        location.shop?.name ||
+        'Store Manager'
+      ).trim();
+
+      const fullAddress = [
+        location.addressLine1 || location.shop?.fullAddress,
+        location.addressLine2,
+        location.city || location.shop?.city,
+        location.state || location.shop?.state,
+      ]
+        .filter(Boolean)
+        .join(', ')
+        .trim();
+
+      const payload = {
+        warehouse_name: warehouseName,
+        warehouse_type: warehouseType,
+        pincode: cleanPincode,
+        address: fullAddress || 'Main Market Road',
+        number: cleanNumber,
+        name: contactName || 'Store Manager',
+      };
+
+      const response = await bharatshipClient.post(
+        BHARATSHIP_CONFIG.endpoints.CREATE_WAREHOUSE,
+        payload,
+      );
+      const respData = response.data || {};
+      const respMsg = String(respData.message || '').toLowerCase();
+      const isOk =
+        (response.status === 200 || response.status === 201) &&
+        respData.status !== false &&
+        respData.success !== false;
+
+      let extractedWarehouseId =
+        extractNumericWarehouseId(respData) || location.bharatshipWarehouseId || null;
+
+      if (isOk || respMsg.includes('already exist')) {
+        if (!extractedWarehouseId) {
+          const matched = await this.findMatchingBharatShipWarehouse({
+            warehouseName,
+            pincode: cleanPincode,
+            phone: cleanNumber,
+          });
+          if (matched?.id) {
+            extractedWarehouseId = matched.id;
+          }
+        }
+
+        await prisma.pickupLocation.update({
+          where: { id: location.id },
+          data: {
+            bharatshipWarehouseName: warehouseName,
+            ...(extractedWarehouseId ? { bharatshipWarehouseId: extractedWarehouseId } : {}),
+            bharatshipStatus: 'CONNECTED',
+            bharatshipResponse: respData,
+          },
+        });
+
+        if (location.isPrimary || !location.shop?.bharatshipWarehouseName) {
+          await prisma.shop.update({
+            where: { id: location.shopId },
+            data: {
+              bharatshipWarehouseName: warehouseName,
+              ...(extractedWarehouseId ? { bharatshipWarehouseId: extractedWarehouseId } : {}),
+            },
+          });
+        }
+
+        return {
+          success: true,
+          message: respData.message || 'Warehouse registered on BharatShip successfully.',
+          warehouseName,
+          warehouseId: extractedWarehouseId,
+          data: respData,
+        };
+      }
+
+      await prisma.pickupLocation.update({
+        where: { id: location.id },
+        data: {
+          bharatshipWarehouseName: warehouseName,
+          bharatshipStatus: 'FAILED',
+          bharatshipResponse: respData,
+        },
+      });
+
+      return {
+        success: false,
+        message: respData.message || 'Failed to register warehouse on BharatShip.',
+        warehouseName,
+        data: respData,
+      };
+    } catch (error: any) {
+      const errResponse = error?.response?.data || {};
+      const rawErrMsg =
+        errResponse?.message ||
+        (typeof errResponse?.errors === 'object' ? JSON.stringify(errResponse.errors) : '') ||
+        error?.message ||
+        'BharatShip warehouse creation failed.';
+      const errMsg = String(rawErrMsg).toLowerCase();
+
+      if (errMsg.includes('already exist')) {
+        const location = await prisma.pickupLocation
+          .findUnique({ where: { id: pickupLocationId }, include: { shop: true } })
+          .catch(() => null);
+        const warehouseName = location
+          ? buildBharatShipWarehouseName({
+              existingName: location.bharatshipWarehouseName,
+              shopName: location.shop?.name,
+              shopId: location.shopId,
+              pickupLocationId: location.id,
+            })
+          : undefined;
+
+        const matched = location
+          ? await this.findMatchingBharatShipWarehouse({
+              warehouseName,
+              pincode: location.pincode || location.shop?.pincode,
+              phone: location.contactPhone || location.shop?.phone,
+            })
+          : null;
+        const recoveredId =
+          extractNumericWarehouseId(errResponse) ||
+          matched?.id ||
+          location?.bharatshipWarehouseId ||
+          null;
+
+        await prisma.pickupLocation
+          .update({
+            where: { id: pickupLocationId },
+            data: {
+              ...(warehouseName ? { bharatshipWarehouseName: warehouseName } : {}),
+              ...(recoveredId ? { bharatshipWarehouseId: recoveredId } : {}),
+              bharatshipStatus: 'CONNECTED',
+              bharatshipResponse: errResponse,
+            },
+          })
+          .catch(() => {});
+
+        if (
+          location &&
+          recoveredId &&
+          (location.isPrimary || !location.shop?.bharatshipWarehouseId)
+        ) {
+          await prisma.shop
+            .update({
+              where: { id: location.shopId },
+              data: {
+                ...(warehouseName ? { bharatshipWarehouseName: warehouseName } : {}),
+                bharatshipWarehouseId: recoveredId,
+              },
+            })
+            .catch(() => {});
+        }
+
+        return {
+          success: true,
+          message: 'Warehouse already exists on BharatShip and is now connected.',
+          warehouseName,
+          warehouseId: recoveredId,
+          data: errResponse,
+        };
+      }
+
+      await prisma.pickupLocation
+        .update({
+          where: { id: pickupLocationId },
+          data: {
+            bharatshipStatus: 'FAILED',
+            bharatshipResponse: {
+              ...(typeof errResponse === 'object' ? errResponse : {}),
+              message: rawErrMsg,
+            },
+          },
+        })
+        .catch(() => {});
+
+      return {
+        success: false,
+        message: rawErrMsg,
+        data: errResponse,
+      };
+    }
+  }
+
+  /**
+   * Registers pickup location with the active primary logistics provider (BharatShip),
+   * optionally falling back to Shiprocket if LOGISTICS_AUTO_FALLBACK=true.
+   */
+  static async registerWithPrimaryProvider(pickupLocationId: string): Promise<{
+    success: boolean;
+    message: string;
+    provider?: string;
+    data?: any;
+  }> {
+    if (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP') {
+      const primaryRes = await this.registerWithBharatShip(pickupLocationId);
+      if (primaryRes.success) {
+        return { ...primaryRes, provider: 'BHARATSHIP' };
+      }
+      if (LOGISTICS_PROVIDER_CONFIG.autoFallbackEnabled) {
+        const fallbackRes = await this.registerWithShiprocket(pickupLocationId);
+        return { ...fallbackRes, provider: 'SHIPROCKET' };
+      }
+      return { ...primaryRes, provider: 'BHARATSHIP' };
+    }
+
+    const srRes = await this.registerWithShiprocket(pickupLocationId);
+    return { ...srRes, provider: 'SHIPROCKET' };
+  }
+
   /**
    * Registers a Navya Pickup Location with Shiprocket via the official `/settings/company/addpickup` API.
    */
@@ -362,8 +784,8 @@ export class PickupLocationService {
         });
       }
 
-      // Register with Shiprocket
-      const regRes = await this.registerWithShiprocket(primaryLocation.id);
+      // Register with primary logistics provider (BharatShip primary, Shiprocket secondary)
+      const regRes = await this.registerWithPrimaryProvider(primaryLocation.id);
       if (regRes.success) {
         syncedCount++;
         results.push({
@@ -464,7 +886,7 @@ export class PickupLocationService {
       });
     }
 
-    const regRes = await this.registerWithShiprocket(primaryLocation.id);
+    const regRes = await this.registerWithPrimaryProvider(primaryLocation.id);
     return {
       success: regRes.success,
       message: regRes.message,
@@ -519,8 +941,8 @@ export class PickupLocationService {
       },
     });
 
-    // Attempt background registration with Shiprocket
-    this.registerWithShiprocket(pickupLocation.id).catch((err) => {
+    // Attempt background registration with primary logistics provider (BharatShip)
+    this.registerWithPrimaryProvider(pickupLocation.id).catch((err) => {
       console.warn('[BACKGROUND_PICKUP_REGISTRATION_FAILED]', err);
     });
 

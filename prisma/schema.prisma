@@ -1114,7 +1114,9 @@ model Shop {
   bankAccountNumber    String?
   bankIfscCode         String?
   bankName             String?
-  shiprocketPickupName String?
+  shiprocketPickupName    String?
+  bharatshipWarehouseName String?
+  bharatshipWarehouseId   String?
   status               ShopStatus        @default(PENDING_VERIFICATION)
   verificationBadge    VerificationBadge @default(NONE)
   rating               Float             @default(0)
@@ -1326,9 +1328,13 @@ model PickupLocation {
   contactPhone         String
   contactEmail         String?
   status               String    @default("ACTIVE") // ACTIVE, INACTIVE, PENDING_VERIFICATION
-  shiprocketPickupName String?
+  shiprocketPickupName    String?
+  bharatshipWarehouseName String?
+  bharatshipWarehouseId   String?
   shiprocketStatus     String    @default("PENDING") // CONNECTED, PENDING, FAILED
-  shiprocketResponse   Json?
+  shiprocketResponse      Json?
+  bharatshipStatus        String    @default("PENDING") // CONNECTED, PENDING, FAILED
+  bharatshipResponse      Json?
   isPrimary            Boolean   @default(true)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
@@ -1355,6 +1361,9 @@ model Shipment {
   pickupLocationId        String?
   shiprocketOrderId       String?
   shiprocketShipmentId    String?
+  logisticsProvider       String?       @default("BHARATSHIP")
+  bharatshipOrderId       String?
+  bharatshipResponse      Json?
   awbCode                 String?
   courierName             String?
   courierCompanyId        Int?

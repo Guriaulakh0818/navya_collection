@@ -4,7 +4,12 @@ import { shiprocketClient } from '@/backend/lib/shiprocket';
 import { CommissionService } from '@/backend/services/commission.service';
 import { TaxService } from '@/frontend/features/tax/services/tax.service';
 import { prisma } from '@/lib/prisma';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
+import {
+  BharatShipOrderService,
+  type BharatShipCreateOrderOptions,
+} from './bharatship-order.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import { ShiprocketLogger } from './logger';
 import { StatusAggregatorService } from './status-aggregator.service';
@@ -676,25 +681,92 @@ export class MultiSellerShipmentService {
     }
   }
 
+  static async dispatchShipmentToBharatShip(
+    shipmentId: string,
+    options?: BharatShipCreateOrderOptions,
+  ) {
+    return BharatShipOrderService.createOrderForShipment(shipmentId, options);
+  }
+
+  /**
+   * Dispatches shipment to Primary logistics provider (BharatShip),
+   * falling back to Shiprocket secondary only when LOGISTICS_AUTO_FALLBACK=true or primary=SHIPROCKET.
+   */
+  static async dispatchShipmentToPrimaryProvider(
+    shipmentId: string,
+    options?: BharatShipCreateOrderOptions,
+  ) {
+    if (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP') {
+      const res = await this.dispatchShipmentToBharatShip(shipmentId, options);
+      if (res.success) {
+        return { ...res, provider: 'BHARATSHIP' as const };
+      }
+      if (LOGISTICS_PROVIDER_CONFIG.autoFallbackEnabled) {
+        const srRes = await this.dispatchShipmentToShiprocket(shipmentId);
+        return { ...srRes, provider: 'SHIPROCKET' as const };
+      }
+      return { ...res, provider: 'BHARATSHIP' as const };
+    }
+
+    const srRes = await this.dispatchShipmentToShiprocket(shipmentId);
+    return { ...srRes, provider: 'SHIPROCKET' as const };
+  }
+
   /**
    * Complete zero-touch automated shipping pipeline for a single shipment:
-   * 1. Register / dispatch shipment on Shiprocket (Order Creation)
-   * 2. Auto-assign fastest/cheapest Courier & generate AWB code
-   * 3. Auto-schedule doorstep pickup with selected courier
-   * 4. Auto-generate printable shipping label PDF (AWB sticker)
+   * - Routes to BharatShip (Primary) or Shiprocket (Secondary)
    */
   static async autoFulfillShipment(shipmentId: string) {
     ShiprocketLogger.info(
       `[AUTO_FULFILL_INIT] Starting zero-touch automated fulfillment for shipment ${shipmentId}`,
     );
 
-    // Step 1: Push / Dispatch to Shiprocket (adhoc order creation)
-    const dispatchResult = await this.dispatchShipmentToShiprocket(shipmentId);
+    const dispatchResult = await this.dispatchShipmentToPrimaryProvider(shipmentId);
     if (!dispatchResult.success) {
       ShiprocketLogger.warn(
         `[AUTO_FULFILL_DISPATCH_FAILED] Shipment ${shipmentId}: ${dispatchResult.message}`,
       );
-      return { success: false, step: 'DISPATCH', message: dispatchResult.message };
+      return {
+        success: false,
+        step: 'DISPATCH',
+        provider: dispatchResult.provider,
+        message: dispatchResult.message,
+      };
+    }
+
+    // If fulfilled via BharatShip, fetch Order Label automatically when AWB is assigned
+    if (dispatchResult.provider === 'BHARATSHIP') {
+      let labelUrl: string | undefined = dispatchResult.shipment?.labelUrl || undefined;
+      const awb = dispatchResult.shipment?.awbCode;
+      if (awb && !labelUrl) {
+        try {
+          const { BharatShipOrderService } = await import('./bharatship-order.service');
+          const lblRes = await BharatShipOrderService.getOrderLabelByAwb(awb);
+          if (lblRes.success && lblRes.labelUrl) {
+            labelUrl = lblRes.labelUrl;
+            await prisma.shipment
+              .update({
+                where: { id: shipmentId },
+                data: { labelUrl },
+              })
+              .catch(() => {});
+          }
+        } catch (lblErr: any) {
+          ShiprocketLogger.warn(
+            `[BHARATSHIP_AUTO_LABEL_WARN] Shipment ${shipmentId}: ${lblErr.message}`,
+          );
+        }
+      }
+
+      return {
+        success: true,
+        provider: 'BHARATSHIP',
+        shipmentId,
+        bharatshipOrderId: dispatchResult.shipment?.bharatshipOrderId,
+        awbCode: awb,
+        courierName: dispatchResult.shipment?.courierName,
+        labelUrl,
+      };
     }
 
     const { AwbService } = await import('./awb.service');
@@ -783,7 +855,7 @@ export class MultiSellerShipmentService {
    * Atomically restores inventory for the cancelled shipment's items.
    */
   static async cancelShipment(shipmentId: string, reason?: string) {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const shipment = await tx.shipment.findUnique({
         where: { id: shipmentId },
         include: {
@@ -899,8 +971,46 @@ export class MultiSellerShipmentService {
       return {
         shipment: updatedShipment,
         masterOrderStatus: newMasterStatus,
+        providerMeta: {
+          logisticsProvider: shipment.logisticsProvider,
+          bharatshipOrderId: shipment.bharatshipOrderId,
+          shiprocketOrderId: shipment.shiprocketOrderId,
+          awbCode: shipment.awbCode,
+        },
       };
     });
+
+    // Execute remote courier cancellation outside transaction so DB rollback never hangs on HTTP
+    let providerCancelResult: { success: boolean; message: string; provider?: string } | null =
+      null;
+    const { logisticsProvider, bharatshipOrderId, shiprocketOrderId, awbCode } =
+      result.providerMeta;
+
+    if ((logisticsProvider === 'BHARATSHIP' || bharatshipOrderId) && awbCode) {
+      const cancelRes = await BharatShipOrderService.cancelOrderByAwb(awbCode);
+      providerCancelResult = { ...cancelRes, provider: 'BHARATSHIP' };
+    } else if (shiprocketOrderId) {
+      try {
+        await shiprocketClient.post('/orders/cancel', { ids: [Number(shiprocketOrderId)] });
+        providerCancelResult = {
+          success: true,
+          provider: 'SHIPROCKET',
+          message: 'Cancelled on Shiprocket.',
+        };
+      } catch (err: any) {
+        providerCancelResult = {
+          success: false,
+          provider: 'SHIPROCKET',
+          message: err?.response?.data?.message || err?.message || 'Shiprocket cancel failed.',
+        };
+      }
+    }
+
+    return {
+      shipment: result.shipment,
+      masterOrderStatus: result.masterOrderStatus,
+      providerCancelResult,
+    };
   }
 
   /**

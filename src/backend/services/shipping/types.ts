@@ -127,10 +127,17 @@ export interface ServiceabilityQueryInput {
   isCod?: boolean;
   orderId?: string;
   selectedCourierId?: number; // Optional admin override courier ID
+  invoiceAmount?: number;
+  codAmount?: number;
+  express?: 'air' | 'surface';
+  length?: number;
+  width?: number;
+  height?: number;
 }
 
 export interface CourierCompany {
   id: number;
+  courierCode?: string;
   name: string;
   minWeight: number;
   rate: number;

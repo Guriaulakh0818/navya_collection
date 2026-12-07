@@ -1,0 +1,185 @@
+import { bharatshipClient } from '@/backend/lib/bharatship';
+import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
+
+import type { CourierCompany } from './types';
+
+export interface BharatShipRateInput {
+  sourcePincode: string;
+  destinationPincode: string;
+  paymentMode: 'COD' | 'PPD';
+  invoiceAmount: number;
+  codAmount?: number;
+  express?: 'air' | 'surface';
+  mps?: 'yes' | 'no';
+  appointment?: 'yes' | 'no';
+  courierShipType?: 1 | 2;
+  insurance?: 0 | 1;
+  boxes?: Array<{
+    noBox: number;
+    length: number;
+    width: number;
+    height: number;
+    weight: number;
+  }>;
+}
+
+export interface BharatShipRateResult {
+  success: boolean;
+  message: string;
+  couriers: CourierCompany[];
+  raw?: any;
+}
+
+function stableNumericIdFromCode(code: string, fallbackIndex: number): number {
+  let hash = 0;
+  for (let i = 0; i < code.length; i++) {
+    hash = (hash * 31 + code.charCodeAt(i)) % 1000000;
+  }
+  return hash > 0 ? hash : 900000 + fallbackIndex;
+}
+
+/**
+ * BharatShip Rate Calculator Service (POST /api/v1/rate-calculator).
+ */
+export class BharatShipRateService {
+  static async calculateRates(input: BharatShipRateInput): Promise<BharatShipRateResult> {
+    const sourcePin = String(input.sourcePincode || '')
+      .replace(/\D/g, '')
+      .slice(0, 6);
+    const destPin = String(input.destinationPincode || '')
+      .replace(/\D/g, '')
+      .slice(0, 6);
+
+    if (!/^\d{6}$/.test(sourcePin) || !/^\d{6}$/.test(destPin)) {
+      return {
+        success: false,
+        message:
+          'Both source_pincode and destination_pincode must be exact 6-digit Indian pincodes.',
+        couriers: [],
+      };
+    }
+
+    const boxes =
+      input.boxes && input.boxes.length > 0
+        ? input.boxes
+        : [{ noBox: 1, length: 10, width: 10, height: 10, weight: 0.5 }];
+
+    const invoiceAmount = Math.max(1, Math.round(Number(input.invoiceAmount || 500)));
+    const codAmount =
+      input.paymentMode === 'COD'
+        ? Math.max(0, Math.round(Number(input.codAmount ?? invoiceAmount)))
+        : 0;
+
+    const payload = {
+      source_pincode: sourcePin,
+      destination_pincode: destPin,
+      payment_mode: input.paymentMode,
+      invoice_amount: invoiceAmount,
+      express: input.express || 'surface',
+      cod_amount: codAmount,
+      mps: input.mps || 'no',
+      appointment: input.appointment || 'no',
+      courier_ship_type: input.courierShipType || 1,
+      insurance: input.insurance ?? 0,
+      no_box: boxes.map((b) => Math.max(1, Number(b.noBox || 1))),
+      length: boxes.map((b) => Math.max(1, Number(b.length || 10))),
+      width: boxes.map((b) => Math.max(1, Number(b.width || 10))),
+      height: boxes.map((b) => Math.max(1, Number(b.height || 10))),
+      weight: boxes.map((b) => Math.max(0.1, Number(b.weight || 0.5))),
+    };
+
+    try {
+      const response = await bharatshipClient.post(
+        BHARATSHIP_CONFIG.endpoints.RATE_CALCULATOR,
+        payload,
+      );
+      const respData = response.data || {};
+      const rawList: any[] = Array.isArray(respData)
+        ? respData
+        : Array.isArray(respData.data)
+          ? respData.data
+          : Array.isArray(respData.rates)
+            ? respData.rates
+            : Array.isArray(respData.couriers)
+              ? respData.couriers
+              : Array.isArray(respData.data?.rates)
+                ? respData.data.rates
+                : Array.isArray(respData.data?.couriers)
+                  ? respData.data.couriers
+                  : [];
+
+      const couriers: CourierCompany[] = rawList.map((c: any, idx: number) => {
+        const courierCode = String(
+          c.courier_code || c.code || c.courier || c.courier_name || c.name || `BS_${idx + 1}`,
+        ).trim();
+        const courierName = String(c.courier_name || c.name || c.courier || courierCode).trim();
+        const freightCharge = Number(
+          c.freight_charge ?? c.base_charge ?? c.rate ?? c.shipping_charge ?? 0,
+        );
+        const codCharges = Number(c.cod_charges ?? c.cod_charge ?? 0);
+        const totalCharge = Number(
+          c.total_charge ??
+            c.total ??
+            c.price ??
+            freightCharge + (input.paymentMode === 'COD' ? codCharges : 0),
+        );
+        const numericId = Number(c.courier_company_id ?? c.courier_id ?? c.id);
+        const id =
+          !Number.isNaN(numericId) && numericId > 0
+            ? numericId
+            : stableNumericIdFromCode(courierCode, idx);
+
+        const rawDays = String(c.estimated_delivery_days || c.etd || c.tat || '3');
+        const parsedDays = parseInt(rawDays.replace(/\D/g, ''), 10);
+        const estimatedDeliveryDays = !Number.isNaN(parsedDays) && parsedDays > 0 ? parsedDays : 3;
+
+        return {
+          id,
+          courierCode,
+          name: courierName,
+          minWeight: Number(c.min_weight || 0.5),
+          rate: totalCharge,
+          freightCharge,
+          codCharges,
+          totalCharge,
+          etd: String(c.etd || c.tat || `${estimatedDeliveryDays} Days`),
+          estimatedDeliveryDays,
+          rating: Number(c.rating || 4.3),
+          codAvailable:
+            c.cod !== undefined
+              ? Number(c.cod) === 1 || c.cod === true
+              : input.paymentMode === 'COD'
+                ? true
+                : true,
+          realtimeTracking: true,
+          recommended: false,
+        };
+      });
+
+      return {
+        success: couriers.length > 0,
+        message:
+          couriers.length > 0
+            ? 'BharatShip courier rates fetched successfully.'
+            : respData.message || 'No serviceable BharatShip couriers returned for this lane.',
+        couriers,
+        raw: respData,
+      };
+    } catch (error: any) {
+      const errData = error?.response?.data || {};
+      const msg =
+        errData?.message ||
+        (typeof errData?.errors === 'object' ? JSON.stringify(errData.errors) : '') ||
+        error?.message ||
+        'BharatShip rate calculator failed.';
+      console.error('[BHARATSHIP_RATE_CALC_ERROR]', msg, errData);
+
+      return {
+        success: false,
+        message: msg,
+        couriers: [],
+        raw: errData,
+      };
+    }
+  }
+}

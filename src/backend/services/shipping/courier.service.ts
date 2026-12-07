@@ -1,5 +1,7 @@
 import shiprocketClient from '@/lib/shiprocket';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
+import { BharatShipRateService } from './bharatship-rate.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import type {
   CourierCompany,
@@ -115,23 +117,82 @@ export class CourierService {
         `[COURIER_SERVICEABILITY_FETCH] Pickup: ${pickupPincode}, Delivery: ${deliveryPincode}, Weight: ${weight}kg, Payment: ${isCod ? 'COD' : 'Prepaid'}...`,
       );
 
-      // Query Shiprocket Courier Serviceability API
-      const response = await shiprocketClient.get(SHIPROCKET_CONSTANTS.ENDPOINTS.SERVICEABILITY, {
-        params: {
-          pickup_postcode: pickupPincode,
-          delivery_postcode: deliveryPincode,
-          weight,
-          cod: isCod ? 1 : 0,
-          order_id: input.orderId || undefined,
-        },
-      });
+      // Query Primary Provider: BharatShip Rate Calculator (Shiprocket kept as secondary/fallback)
+      let couriers: CourierCompany[] = [];
+      let providerUsed: 'BHARATSHIP' | 'SHIPROCKET' = LOGISTICS_PROVIDER_CONFIG.primary;
 
-      const rawCouriers: any[] =
-        response.data?.data?.available_courier_companies ||
-        response.data?.available_courier_companies ||
-        [];
+      if (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP') {
+        const bsRes = await BharatShipRateService.calculateRates({
+          sourcePincode: pickupPincode,
+          destinationPincode: deliveryPincode,
+          paymentMode: isCod ? 'COD' : 'PPD',
+          invoiceAmount: input.invoiceAmount || 500,
+          codAmount: isCod ? (input.codAmount ?? input.invoiceAmount ?? 500) : 0,
+          express: input.express || 'surface',
+          boxes: [
+            {
+              noBox: 1,
+              length: input.length || 10,
+              width: input.width || 10,
+              height: input.height || 10,
+              weight,
+            },
+          ],
+        });
 
-      if (!Array.isArray(rawCouriers) || rawCouriers.length === 0) {
+        if (bsRes.success && bsRes.couriers.length > 0) {
+          couriers = bsRes.couriers;
+        } else if (LOGISTICS_PROVIDER_CONFIG.autoFallbackEnabled) {
+          providerUsed = 'SHIPROCKET';
+        }
+      }
+
+      if (providerUsed === 'SHIPROCKET' && couriers.length === 0) {
+        const response = await shiprocketClient.get(SHIPROCKET_CONSTANTS.ENDPOINTS.SERVICEABILITY, {
+          params: {
+            pickup_postcode: pickupPincode,
+            delivery_postcode: deliveryPincode,
+            weight,
+            cod: isCod ? 1 : 0,
+            order_id: input.orderId || undefined,
+          },
+        });
+
+        const rawCouriers: any[] =
+          response.data?.data?.available_courier_companies ||
+          response.data?.available_courier_companies ||
+          [];
+
+        if (Array.isArray(rawCouriers) && rawCouriers.length > 0) {
+          couriers = rawCouriers.map((c: any) => {
+            const rate = Number(c.rate || c.freight_charge || 0);
+            const codCharges = Number(c.cod_charges || 0);
+            const totalCharge = Number(c.total_charge || rate + (isCod ? codCharges : 0));
+            const estimatedDays = parseInt(
+              c.estimated_delivery_days || c.etd?.replace(/\D/g, '') || '3',
+              10,
+            );
+
+            return {
+              id: Number(c.courier_company_id || c.id),
+              name: String(c.courier_name || c.name || 'Courier Partner'),
+              minWeight: Number(c.min_weight || 0.5),
+              rate,
+              freightCharge: Number(c.freight_charge || rate),
+              codCharges,
+              totalCharge,
+              etd: String(c.etd || `${estimatedDays} Days`),
+              estimatedDeliveryDays: isNaN(estimatedDays) ? 3 : estimatedDays,
+              rating: Number(c.rating || 4.0),
+              codAvailable: Number(c.cod) === 1 || c.cod === true,
+              realtimeTracking: Boolean(c.realtime_tracking ?? true),
+              recommended: false,
+            };
+          });
+        }
+      }
+
+      if (couriers.length === 0) {
         return {
           success: false,
           message: SHIPROCKET_CONSTANTS.ERRORS.NO_SERVICEABLE_COURIERS,
@@ -142,33 +203,6 @@ export class CourierService {
           },
         };
       }
-
-      // Map raw API objects to clean CourierCompany interfaces
-      const couriers: CourierCompany[] = rawCouriers.map((c: any) => {
-        const rate = Number(c.rate || c.freight_charge || 0);
-        const codCharges = Number(c.cod_charges || 0);
-        const totalCharge = Number(c.total_charge || rate + (isCod ? codCharges : 0));
-        const estimatedDays = parseInt(
-          c.estimated_delivery_days || c.etd?.replace(/\D/g, '') || '3',
-          10,
-        );
-
-        return {
-          id: Number(c.courier_company_id || c.id),
-          name: String(c.courier_name || c.name || 'Courier Partner'),
-          minWeight: Number(c.min_weight || 0.5),
-          rate,
-          freightCharge: Number(c.freight_charge || rate),
-          codCharges,
-          totalCharge,
-          etd: String(c.etd || `${estimatedDays} Days`),
-          estimatedDeliveryDays: isNaN(estimatedDays) ? 3 : estimatedDays,
-          rating: Number(c.rating || 4.0),
-          codAvailable: Number(c.cod) === 1 || c.cod === true,
-          realtimeTracking: Boolean(c.realtime_tracking ?? true),
-          recommended: false,
-        };
-      });
 
       // Filter by COD requirement if COD is requested
       const eligibleCouriers = isCod ? couriers.filter((c) => c.codAvailable) : couriers;

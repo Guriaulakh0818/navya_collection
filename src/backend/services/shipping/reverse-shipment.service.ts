@@ -1,9 +1,13 @@
 import { ReturnStatus } from '@prisma/client';
 
+import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { shiprocketClient } from '@/backend/lib/shiprocket';
 import { prisma } from '@/lib/prisma';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
+import { BharatShipOrderService } from './bharatship-order.service';
 import { ShiprocketLogger } from './logger';
+import { PickupLocationService } from './pickup-location.service';
 
 export interface ReverseShipmentResult {
   success: boolean;
@@ -24,6 +28,8 @@ export class ReverseShipmentService {
     options?: { updateStatusToPickup?: boolean },
   ): Promise<ReverseShipmentResult> {
     try {
+      await ensureBharatShipShippingSchema().catch(() => {});
+
       const returnReq = await prisma.returnRequest.findUnique({
         where: { id: returnRequestId },
         include: {
@@ -39,7 +45,9 @@ export class ReverseShipmentService {
               orderItem: true,
             },
           },
-          shop: true,
+          shop: {
+            include: { pickupLocations: true },
+          },
         },
       });
 
@@ -66,10 +74,71 @@ export class ReverseShipmentService {
       let reverseAwbCode = `AWB-REV-${timestamp}`;
       let courierName = 'Delhivery Surface Reverse';
 
-      // 2. Real Shiprocket Reverse Order API Call if configured
+      // 2. Primary Reverse Logistics Dispatch (BharatShip Primary, Shiprocket Secondary)
+      let reverseDispatched = false;
+      const hasBharatShipAuth = !!(process.env.BHARATSHIP_EMAIL && process.env.BHARATSHIP_PASSWORD);
+
+      if (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP' && hasBharatShipAuth) {
+        try {
+          const primaryPickup =
+            returnReq.shop?.pickupLocations?.find((p: any) => p.isPrimary) ||
+            returnReq.shop?.pickupLocations?.[0];
+          let warehouseId =
+            primaryPickup?.bharatshipWarehouseId || returnReq.shop?.bharatshipWarehouseId || null;
+
+          if (!warehouseId && primaryPickup?.id) {
+            const regRes = await PickupLocationService.registerWithBharatShip(primaryPickup.id);
+            warehouseId = regRes.warehouseId || null;
+          }
+
+          if (warehouseId) {
+            const bsReverse = await BharatShipOrderService.createReverseOrder({
+              clientOrderId: reverseOrderNumber,
+              pickupAddressId: warehouseId,
+              customerPhone: customerAddress?.mobile || order.user?.mobile || '',
+              customerName: customerAddress?.fullName || order.user?.name || 'Customer',
+              customerAddress: [
+                customerAddress?.addressLine1,
+                customerAddress?.addressLine2,
+                customerAddress?.city,
+                customerAddress?.state,
+              ]
+                .filter(Boolean)
+                .join(', '),
+              customerPincode: customerAddress?.pincode || '',
+              invoiceNumber: order.orderNumber || reverseOrderNumber,
+              items: returnReq.items.map((item) => ({
+                name: item.orderItem.name,
+                sku: item.orderItem.sku || `SKU-${item.orderItem.id.slice(-6)}`,
+                price: Number(item.orderItem.price),
+                quantity: item.quantity,
+              })),
+              totalAmount: Number(returnReq.refundAmount || 0) || 1,
+            });
+
+            if (bsReverse.success) {
+              reverseShipmentId = bsReverse.orderId || reverseShipmentId;
+              reverseAwbCode = bsReverse.awbCode || `BS-REV-${timestamp}`;
+              courierName = bsReverse.courierName || 'BharatShip Reverse';
+              reverseDispatched = true;
+            }
+          }
+        } catch (bsErr: any) {
+          ShiprocketLogger.warn(
+            `[BHARATSHIP_REVERSE_API_FALLBACK] Error: ${bsErr.message}`,
+            returnRequestId,
+          );
+        }
+      }
+
+      // Secondary Shiprocket Reverse Order API Call if primary didn't dispatch (fallback / Shiprocket mode)
+      const shouldTryShiprocket =
+        !reverseDispatched &&
+        (LOGISTICS_PROVIDER_CONFIG.primary === 'SHIPROCKET' ||
+          LOGISTICS_PROVIDER_CONFIG.autoFallbackEnabled);
       const hasShiprocketAuth = !!(process.env.SHIPROCKET_EMAIL && process.env.SHIPROCKET_PASSWORD);
 
-      if (hasShiprocketAuth) {
+      if (shouldTryShiprocket && hasShiprocketAuth) {
         try {
           const itemsPayload = returnReq.items.map((item) => ({
             name: item.orderItem.name,

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import shiprocketClient from '@/lib/shiprocket';
 
 import { AwbService } from './awb.service';
+import { BharatShipOrderService } from './bharatship-order.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import type {
   CreatedShipmentData,
@@ -421,7 +422,7 @@ export class ShipmentService {
   }
 
   /**
-   * Cancels shipment on Shiprocket if order is cancelled.
+   * Cancels shipment on BharatShip (if AWB exists) or Shiprocket if order is cancelled.
    */
   static async cancelShipment(orderIdOrShipmentId: string): Promise<StandardShippingResponse> {
     try {
@@ -433,9 +434,12 @@ export class ShipmentService {
             { shiprocketShipmentId: orderIdOrShipmentId },
           ],
         },
+        include: {
+          shipments: true,
+        },
       });
 
-      if (!order || !order.shiprocketOrderId) {
+      if (!order) {
         return {
           success: false,
           message: 'Shipment record not found for cancellation.',
@@ -443,10 +447,45 @@ export class ShipmentService {
         };
       }
 
-      // Call Shiprocket cancel order endpoint
-      await shiprocketClient.post('/orders/cancel', {
-        ids: [Number(order.shiprocketOrderId)],
-      });
+      const bharatshipShipments = (order.shipments || []).filter(
+        (s) => s.logisticsProvider === 'BHARATSHIP' || s.bharatshipOrderId,
+      );
+
+      if (bharatshipShipments.length > 0) {
+        const errors: string[] = [];
+        for (const shp of bharatshipShipments) {
+          if (shp.awbCode) {
+            const res = await BharatShipOrderService.cancelOrderByAwb(shp.awbCode);
+            if (!res.success) errors.push(res.message);
+          }
+        }
+        if (errors.length > 0) {
+          return {
+            success: false,
+            message: errors.join('; '),
+            statusCode: 400,
+          };
+        }
+      } else if (order.shiprocketOrderId) {
+        await shiprocketClient.post('/orders/cancel', {
+          ids: [Number(order.shiprocketOrderId)],
+        });
+      } else if (order.awbCode) {
+        const res = await BharatShipOrderService.cancelOrderByAwb(order.awbCode);
+        if (!res.success) {
+          return {
+            success: false,
+            message: res.message,
+            statusCode: 400,
+          };
+        }
+      } else {
+        return {
+          success: false,
+          message: 'Shipment record not found for cancellation.',
+          statusCode: 404,
+        };
+      }
 
       await prisma.order.update({
         where: { id: order.id },

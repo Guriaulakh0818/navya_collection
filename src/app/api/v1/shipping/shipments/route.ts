@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
 /**
  * POST /api/v1/shipping/shipments
- * Accepts { orderId: string, weight?: number, length?: number, breadth?: number, height?: number }
- * Creates shipment on Shiprocket for the given order and persists metadata in database.
+ * Creates and dispatches shipment via Primary provider (BharatShip) or Secondary (Shiprocket).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -20,6 +21,39 @@ export async function POST(request: NextRequest) {
           statusCode: 400,
         },
         { status: 400 },
+      );
+    }
+
+    if (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP') {
+      const results = await MultiSellerShipmentService.autoFulfillOrder(String(orderId));
+      if (!results || results.length === 0) {
+        await MultiSellerShipmentService.createShipmentsForOrder(String(orderId));
+        const retryResults = await MultiSellerShipmentService.autoFulfillOrder(String(orderId));
+        const allOk = retryResults.length > 0 && retryResults.every((r) => r.success);
+        return NextResponse.json(
+          {
+            success: allOk,
+            provider: 'BHARATSHIP',
+            message: allOk
+              ? 'Shipment(s) dispatched to BharatShip successfully.'
+              : retryResults[0]?.message || 'BharatShip dispatch failed.',
+            data: retryResults,
+          },
+          { status: allOk ? 200 : 400 },
+        );
+      }
+
+      const allOk = results.every((r) => r.success);
+      return NextResponse.json(
+        {
+          success: allOk,
+          provider: 'BHARATSHIP',
+          message: allOk
+            ? 'Shipment(s) dispatched to BharatShip successfully.'
+            : results[0]?.message || 'BharatShip dispatch failed.',
+          data: results,
+        },
+        { status: allOk ? 200 : 400 },
       );
     }
 

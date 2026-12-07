@@ -1,6 +1,8 @@
 import { shiprocketClient } from '@/backend/lib/shiprocket';
 import { prisma } from '@/lib/prisma';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
+import { BharatShipOrderService } from './bharatship-order.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import { ShiprocketLogger } from './logger';
 import type { GenerateLabelOptions, ShippingLabelResult, StandardShippingResponse } from './types';
@@ -30,32 +32,55 @@ export class LabelService {
         return this.generateLabelForOrder(shipmentIdOrNumber, options);
       }
 
-      if (!shipment.shiprocketShipmentId || !shipment.awbCode) {
-        // Auto-fulfill on demand (Dispatch -> AWB -> Pickup -> Label)
+      let activeShipment = shipment;
+      const isBharatShip =
+        activeShipment.logisticsProvider === 'BHARATSHIP' ||
+        Boolean(activeShipment.bharatshipOrderId) ||
+        (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP' &&
+          !activeShipment.shiprocketShipmentId);
+
+      if (
+        (isBharatShip && !activeShipment.awbCode) ||
+        (!isBharatShip && (!activeShipment.shiprocketShipmentId || !activeShipment.awbCode))
+      ) {
+        // Auto-fulfill on demand
         const { MultiSellerShipmentService } = await import('./multi-seller-shipment.service');
-        const fulfillRes = await MultiSellerShipmentService.autoFulfillShipment(shipment.id);
-        if (fulfillRes.success && fulfillRes.labelUrl) {
+        const fulfillRes = await MultiSellerShipmentService.autoFulfillShipment(activeShipment.id);
+        if (fulfillRes.success && (fulfillRes as any).labelUrl) {
           return {
             success: true,
             message: 'Shipping label generated successfully via automated pipeline.',
             statusCode: 200,
             data: {
-              orderId: shipment.masterOrderId,
-              orderNumber: shipment.shipmentNumber,
-              shiprocketShipmentId: String(shipment.shiprocketShipmentId || 'AUTO'),
+              orderId: activeShipment.masterOrderId,
+              orderNumber: activeShipment.shipmentNumber,
+              shiprocketShipmentId: String(activeShipment.shiprocketShipmentId || 'AUTO'),
               awbCode: fulfillRes.awbCode || 'N/A',
               courierName: fulfillRes.courierName || 'Standard Courier',
-              labelUrl: fulfillRes.labelUrl,
-              downloadUrl: fulfillRes.labelUrl,
+              labelUrl: (fulfillRes as any).labelUrl,
+              downloadUrl: (fulfillRes as any).labelUrl,
               generatedAt: new Date().toISOString(),
               isStoredUrl: false,
               isDevFallback: false,
             },
           };
         }
+        const reloaded = await prisma.shipment.findUnique({
+          where: { id: activeShipment.id },
+          include: { masterOrder: true },
+        });
+        if (reloaded) activeShipment = reloaded;
       }
 
-      if (!shipment.shiprocketShipmentId) {
+      if (isBharatShip && !activeShipment.awbCode) {
+        return {
+          success: false,
+          message: 'AWB code is not assigned yet for this BharatShip shipment.',
+          statusCode: 400,
+        };
+      }
+
+      if (!isBharatShip && !activeShipment.shiprocketShipmentId) {
         return {
           success: false,
           message: 'Shipment has not been registered on Shiprocket yet.',
@@ -64,54 +89,75 @@ export class LabelService {
       }
 
       // Return stored labelUrl if present and not forceRefresh
-      if (shipment.labelUrl && !options?.forceRefresh) {
+      if (activeShipment.labelUrl && !options?.forceRefresh) {
         return {
           success: true,
           message: 'Shipping label retrieved successfully.',
           statusCode: 200,
           data: {
-            orderId: shipment.masterOrderId,
-            orderNumber: shipment.shipmentNumber,
-            shiprocketShipmentId: shipment.shiprocketShipmentId,
-            awbCode: shipment.awbCode || 'N/A',
-            courierName: shipment.courierName || 'Standard Courier',
-            labelUrl: shipment.labelUrl,
-            downloadUrl: shipment.labelUrl,
-            generatedAt: shipment.updatedAt.toISOString(),
+            orderId: activeShipment.masterOrderId,
+            orderNumber: activeShipment.shipmentNumber,
+            shiprocketShipmentId:
+              activeShipment.shiprocketShipmentId ||
+              activeShipment.bharatshipOrderId ||
+              'BHARATSHIP',
+            awbCode: activeShipment.awbCode || 'N/A',
+            courierName: activeShipment.courierName || 'Standard Courier',
+            labelUrl: activeShipment.labelUrl,
+            downloadUrl: activeShipment.labelUrl,
+            generatedAt: activeShipment.updatedAt.toISOString(),
             isStoredUrl: true,
             isDevFallback: false,
           },
         };
       }
 
-      // Call Shiprocket Label API
-      const response = await shiprocketClient.post(SHIPROCKET_CONSTANTS.ENDPOINTS.GENERATE_LABEL, {
-        shipment_id: [Number(shipment.shiprocketShipmentId) || shipment.shiprocketShipmentId],
-      });
+      let labelUrl: string | undefined;
+      if (isBharatShip && activeShipment.awbCode) {
+        const bsLabel = await BharatShipOrderService.getOrderLabelByAwb(activeShipment.awbCode);
+        if (!bsLabel.success || !bsLabel.labelUrl) {
+          return {
+            success: false,
+            message: bsLabel.message || 'Failed to retrieve shipping label from BharatShip.',
+            statusCode: 502,
+          };
+        }
+        labelUrl = bsLabel.labelUrl;
+      } else {
+        // Call Shiprocket Label API (Secondary)
+        const response = await shiprocketClient.post(
+          SHIPROCKET_CONSTANTS.ENDPOINTS.GENERATE_LABEL,
+          {
+            shipment_id: [
+              Number(activeShipment.shiprocketShipmentId) || activeShipment.shiprocketShipmentId,
+            ],
+          },
+        );
 
-      const labelUrl =
-        response.data?.label_url ||
-        response.data?.response?.label_url ||
-        response.data?.data?.label_url;
+        labelUrl =
+          response.data?.label_url ||
+          response.data?.response?.label_url ||
+          response.data?.data?.label_url;
 
-      if (!labelUrl) {
-        return {
-          success: false,
-          message: response.data?.message || 'Failed to retrieve shipping label from Shiprocket.',
-          statusCode: 502,
-        };
+        if (!labelUrl) {
+          return {
+            success: false,
+            message: response.data?.message || 'Failed to retrieve shipping label from Shiprocket.',
+            statusCode: 502,
+          };
+        }
       }
 
       // Update Shipment record
       await prisma.shipment.update({
-        where: { id: shipment.id },
+        where: { id: activeShipment.id },
         data: { labelUrl },
       });
 
-      if (shipment.vendorOrderId) {
+      if (activeShipment.vendorOrderId) {
         await prisma.vendorOrder
           .update({
-            where: { id: shipment.vendorOrderId },
+            where: { id: activeShipment.vendorOrderId },
             data: { labelUrl },
           })
           .catch(() => {});
@@ -122,11 +168,12 @@ export class LabelService {
         message: 'Shipping label generated successfully.',
         statusCode: 200,
         data: {
-          orderId: shipment.masterOrderId,
-          orderNumber: shipment.shipmentNumber,
-          shiprocketShipmentId: shipment.shiprocketShipmentId,
-          awbCode: shipment.awbCode || 'N/A',
-          courierName: shipment.courierName || 'Standard Courier',
+          orderId: activeShipment.masterOrderId,
+          orderNumber: activeShipment.shipmentNumber,
+          shiprocketShipmentId:
+            activeShipment.shiprocketShipmentId || activeShipment.bharatshipOrderId || 'BHARATSHIP',
+          awbCode: activeShipment.awbCode || 'N/A',
+          courierName: activeShipment.courierName || 'Standard Courier',
           labelUrl,
           downloadUrl: labelUrl,
           generatedAt: new Date().toISOString(),

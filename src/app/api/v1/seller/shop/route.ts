@@ -345,11 +345,11 @@ export async function PUT(req: Request) {
       });
     }
 
-    // 4. Trigger background sync with Shiprocket so the new address & contact person are live
+    // 4. Trigger background sync with primary logistics provider (BharatShip / Shiprocket secondary)
     const { PickupLocationService } =
       await import('@/backend/services/shipping/pickup-location.service');
-    PickupLocationService.registerWithShiprocket(primaryPickup.id).catch((err) => {
-      console.warn('[BACKGROUND_SHIPROCKET_SYNC_ERROR]', err);
+    PickupLocationService.registerWithPrimaryProvider(primaryPickup.id).catch((err) => {
+      console.warn('[BACKGROUND_LOGISTICS_PICKUP_SYNC_ERROR]', err);
     });
 
     return NextResponse.json({

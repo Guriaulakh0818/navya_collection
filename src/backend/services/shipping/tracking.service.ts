@@ -1,6 +1,7 @@
 import { shiprocketClient } from '@/backend/lib/shiprocket';
 import { prisma } from '@/lib/prisma';
 
+import { BharatShipTrackingService } from './bharatship-tracking.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import { ShiprocketLogger } from './logger';
 import { StatusAggregatorService } from './status-aggregator.service';
@@ -291,9 +292,49 @@ export class TrackingService {
     }));
 
     let currentStatusNormalized = this.normalizeStatus(shipment.status);
+    let bharatshipStatusCode: number | undefined;
+    let bharatshipRawLabel: string | undefined;
+    let liveCourierName: string | undefined;
+    let liveEtd: string | undefined;
 
-    // Call live Shiprocket tracking API if AWB or shipmentId is available
-    if (awbCode || shipmentId) {
+    const useBharatShip =
+      Boolean(awbCode) &&
+      (shipment.logisticsProvider === 'BHARATSHIP' ||
+        Boolean(shipment.bharatshipOrderId) ||
+        !shipmentId);
+
+    // Call live BharatShip or Shiprocket tracking API
+    if (useBharatShip && awbCode) {
+      try {
+        const bsTrack = await BharatShipTrackingService.trackByAwb(awbCode);
+        if (bsTrack.success) {
+          currentStatusNormalized = bsTrack.normalizedStatus;
+          bharatshipStatusCode = bsTrack.statusCode;
+          bharatshipRawLabel = bsTrack.statusTitle;
+          liveCourierName = bsTrack.courierName;
+          liveEtd = bsTrack.etd;
+
+          await prisma.shipment.update({
+            where: { id: shipment.id },
+            data: {
+              status: currentStatusNormalized,
+              trackingStatus: currentStatusNormalized,
+              ...(bsTrack.rtoStatus ? { rtoStatus: bsTrack.rtoStatus } : {}),
+              ...(liveCourierName ? { courierName: liveCourierName } : {}),
+              ...(currentStatusNormalized === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
+            },
+          });
+
+          if (bsTrack.checkpoints.length > 0) {
+            checkpoints = bsTrack.checkpoints;
+          }
+        }
+      } catch (err: any) {
+        ShiprocketLogger.warn('[BHARATSHIP_TRACKING_LIVE_WARNING]', undefined, {
+          error: err.message,
+        });
+      }
+    } else if (awbCode || shipmentId) {
       try {
         let liveTrackingData: any = null;
         if (awbCode) {
@@ -337,7 +378,9 @@ export class TrackingService {
 
     const timeline = this.buildTimeline(currentStatusNormalized, checkpoints, shipment.createdAt);
     const trackingUrl = awbCode
-      ? `${SHIPROCKET_CONSTANTS.DEFAULTS.TRACKING_BASE_URL}${awbCode}`
+      ? useBharatShip
+        ? ''
+        : `${SHIPROCKET_CONSTANTS.DEFAULTS.TRACKING_BASE_URL}${awbCode}`
       : '';
 
     const result: StandardShippingResponse<TrackingResult> = {
@@ -349,12 +392,13 @@ export class TrackingService {
         orderNumber: shipment.shipmentNumber,
         shiprocketShipmentId: shipment.shiprocketShipmentId || 'N/A',
         awbCode: shipment.awbCode || 'N/A',
-        courierName: shipment.courierName || 'Standard Courier',
+        courierName: liveCourierName || shipment.courierName || 'Standard Courier',
         trackingUrl,
         status: currentStatusNormalized,
         currentStatus: currentStatusNormalized,
-        statusCode: 1,
-        etd: undefined,
+        rawShiprocketStatus: bharatshipRawLabel,
+        statusCode: bharatshipStatusCode ?? 1,
+        etd: liveEtd,
         originCity: (shipment.pickupAddressSnapshot as any)?.city || 'Seller Hub',
         destinationCity: (shipment.deliveryAddressSnapshot as any)?.city || 'Customer City',
         checkpoints,
