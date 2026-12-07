@@ -60,6 +60,7 @@ export function ShopManagementForm() {
     pincode: '',
     gstin: '',
     panNumber: '',
+    udyamNumber: '',
     bankAccountHolder: '',
     bankAccountNumber: '',
     bankIfscCode: '',
@@ -110,6 +111,7 @@ export function ShopManagementForm() {
           pincode: s.pincode || p.pincode || '125001',
           gstin: s.gstin || p.gstin || '',
           panNumber: s.panNumber || p.panNumber || '',
+          udyamNumber: s.udyamNumber || p.udyamNumber || '',
           bankAccountHolder: s.bankAccountHolder || p.bankAccountHolder || '',
           bankAccountNumber: s.bankAccountNumber || p.bankAccountNumber || '',
           bankIfscCode: s.bankIfscCode || p.bankIfscCode || '',
@@ -601,11 +603,38 @@ export function ShopManagementForm() {
               </p>
             </div>
 
+            <div
+              className={`rounded-2xl border p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(
+                  (formData.gstin || '').trim().toUpperCase(),
+                )
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-amber-50 border-amber-300 text-amber-950'
+              }`}
+            >
+              <div>
+                <p className="font-extrabold uppercase tracking-wider text-[11px]">
+                  {/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(
+                    (formData.gstin || '').trim().toUpperCase(),
+                  )
+                    ? '✓ Pan-India Selling Enabled (GSTIN Active)'
+                    : `⚠ Same-State Selling Only (${formData.state || 'Registered State'})`}
+                </p>
+                <p className="mt-1 font-medium opacity-90">
+                  {/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(
+                    (formData.gstin || '').trim().toUpperCase(),
+                  )
+                    ? 'Customers across all Indian states can discover and order your products.'
+                    : `Without a valid GSTIN, your products and orders are restricted strictly to customers inside ${formData.state || 'your registered state'}. Add your GSTIN below and save to unlock Pan-India selling.`}
+                </p>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
               {/* GSTIN */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                  GSTIN Number (Optional / If Registered)
+                  GSTIN Number (Required for Pan-India Selling)
                 </label>
                 <input
                   type="text"
@@ -617,8 +646,29 @@ export function ShopManagementForm() {
                   }
                   className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-mono focus:border-orange focus:outline-none uppercase shadow-xs"
                 />
-                <span className="text-[10px] text-slate-400 mt-1 block">
-                  Exempted if turnover &lt; ₹40L and only selling within your state.
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  Leave empty only if selling within {formData.state || 'your state'} (Intra-State
+                  only). Add GSTIN anytime to sell across India.
+                </span>
+              </div>
+
+              {/* Udyam Registration Number */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                  Udyam Registration Number (Optional MSME)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. UDYAM-HR-05-0012345"
+                  maxLength={22}
+                  value={formData.udyamNumber}
+                  onChange={(e) =>
+                    setFormData({ ...formData, udyamNumber: e.target.value.toUpperCase() })
+                  }
+                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-mono focus:border-orange focus:outline-none uppercase shadow-xs"
+                />
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  Optional MSME Udyam registration certificate number for non-GST / artisan sellers.
                 </span>
               </div>
 

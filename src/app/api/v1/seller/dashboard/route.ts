@@ -2,6 +2,7 @@ import { jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { SESSION_COOKIE_NAME } from '@/backend/lib/session';
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { prisma } from '@/lib/prisma';
@@ -19,6 +20,7 @@ const CACHE_TTL_MS = 15000;
 
 export async function GET(request: Request) {
   try {
+    await ensureSellerComplianceSchema();
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 

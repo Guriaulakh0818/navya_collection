@@ -397,7 +397,27 @@ export function AdminSellerReviewClient({
             <div className="flex justify-between border-b border-slate-100 pb-2">
               <span className="text-slate-500 font-medium">GSTIN Number:</span>
               <span className="font-mono font-extrabold text-navy">
-                {shop.gstin || profile.gstin || 'N/A'}
+                {shop.gstin || profile.gstin || 'N/A (Non-GST)'}
+              </span>
+            </div>
+            <div className="flex justify-between border-b border-slate-100 pb-2">
+              <span className="text-slate-500 font-medium">Udyam Registration:</span>
+              <span className="font-mono font-extrabold text-navy">
+                {shop.udyamNumber || profile.udyamNumber || 'N/A'}
+              </span>
+            </div>
+            <div className="flex justify-between border-b border-slate-100 pb-2">
+              <span className="text-slate-500 font-medium">Selling Scope:</span>
+              <span
+                className={`font-extrabold px-2 py-0.5 rounded-full text-[10px] ${
+                  shop.gstin || profile.gstin
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {shop.gstin || profile.gstin
+                  ? 'PAN-INDIA (GST Active)'
+                  : `INTRA-STATE ONLY (${shop.state || profile.state || 'Home State'})`}
               </span>
             </div>
             <div className="flex justify-between border-b border-slate-100 pb-2">
@@ -498,6 +518,20 @@ export function AdminSellerReviewClient({
                     Status: {doc.status}
                   </span>
                 </div>
+                {doc.fileUrl && (
+                  <a
+                    href={doc.fileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block rounded-xl overflow-hidden border border-slate-200 bg-white aspect-video"
+                  >
+                    <img
+                      src={doc.fileUrl}
+                      alt={doc.documentType}
+                      className="w-full h-full object-contain"
+                    />
+                  </a>
+                )}
                 <a
                   href={doc.fileUrl}
                   target="_blank"

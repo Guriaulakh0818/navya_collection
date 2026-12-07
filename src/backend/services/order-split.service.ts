@@ -62,6 +62,18 @@ export class OrderSplitService {
       throw new Error('Cart items are required to create order.');
     }
 
+    const { validateItemsStateDelivery } = await import('@/backend/services/gst-order-guard');
+    const stateCheck = await validateItemsStateDelivery({
+      items,
+      addressId,
+      requireKnownCustomerStateForNonGst: true,
+    });
+    if (!stateCheck.allowed) {
+      throw new Error(
+        `[GST_STATE_RESTRICTION] ${stateCheck.restrictedItems[0]?.reason || 'Non-GST seller can only deliver within its registered state.'}`,
+      );
+    }
+
     // 1. Group items by shopId
     const shopItemsMap = new Map<string, typeof items>();
     items.forEach((item) => {

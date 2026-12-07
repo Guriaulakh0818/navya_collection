@@ -25,6 +25,35 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShopAvatar } from '@/frontend/components/ui/default-profile-avatar';
+import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import { useLocationStore } from '@/stores';
+
+const DELIVERY_STATES = [
+  'Andhra Pradesh',
+  'Assam',
+  'Bihar',
+  'Chandigarh',
+  'Chhattisgarh',
+  'Delhi',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jammu and Kashmir',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Tamil Nadu',
+  'Telangana',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+];
 
 export function MarketplaceCatalogContent() {
   const searchParams = useSearchParams();
@@ -35,6 +64,9 @@ export function MarketplaceCatalogContent() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedShop, setSelectedShop] = useState<string>('all');
   const [selectedCity, setSelectedCity] = useState<string>('all');
+  const customerState = useLocationStore((s) => s.customerState);
+  const setLocation = useLocationStore((s) => s.setLocation);
+  const clearLocation = useLocationStore((s) => s.clearLocation);
   const [minPrice, setMinPrice] = useState<string>('');
   const [maxPrice, setMaxPrice] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('newest');
@@ -353,6 +385,8 @@ export function MarketplaceCatalogContent() {
       selectedShop === 'all' || prod.shopId === selectedShop || prod.shop?.slug === selectedShop;
 
     const matchesCity = selectedCity === 'all' || prod.shop?.city === selectedCity;
+    const matchesDeliveryState =
+      !customerState || !prod.shop || canSellerDeliverToState(prod.shop, customerState).allowed;
 
     const price = Number(prod.price || 0);
     const matchesMinPrice = !minPrice || price >= Number(minPrice);
@@ -365,6 +399,7 @@ export function MarketplaceCatalogContent() {
       matchesCurated &&
       matchesShop &&
       matchesCity &&
+      matchesDeliveryState &&
       matchesMinPrice &&
       matchesMaxPrice
     );
@@ -396,7 +431,9 @@ export function MarketplaceCatalogContent() {
       (s.state && s.state.toLowerCase().includes(q));
 
     const matchesCity = selectedCity === 'all' || s.city === selectedCity;
-    return matchesSearch && matchesCity;
+    const matchesDeliveryState =
+      !customerState || canSellerDeliverToState(s, customerState).allowed;
+    return matchesSearch && matchesCity && matchesDeliveryState;
   });
 
   // Sort Shops: Followed shops appear first!
@@ -645,6 +682,29 @@ export function MarketplaceCatalogContent() {
               </select>
             )}
 
+            {/* Customer Delivery State Filter (GST Intra-State Compliance) */}
+            <select
+              value={customerState || 'all'}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === 'all') clearLocation();
+                else setLocation({ state: val });
+              }}
+              className={`border rounded-xl px-3 py-1.5 text-xs font-bold focus:border-navy focus:outline-none cursor-pointer ${
+                customerState
+                  ? 'bg-orange/10 border-orange/40 text-navy'
+                  : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+              title="Filter products deliverable to your state"
+            >
+              <option value="all">Delivering To: All India</option>
+              {DELIVERY_STATES.map((st) => (
+                <option key={st} value={st}>
+                  Delivering To: {st}
+                </option>
+              ))}
+            </select>
+
             {/* City Filter */}
             {availableCities.length > 0 && (
               <select
@@ -873,6 +933,11 @@ export function MarketplaceCatalogContent() {
                               <ShieldCheck className="w-3 h-3 text-emerald-600" />
                               VERIFIED SHOP
                             </span>
+                            {shop.hasGst === false && shop.state && (
+                              <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                                {shop.state} Only
+                              </span>
+                            )}
                           </div>
                         </div>
 

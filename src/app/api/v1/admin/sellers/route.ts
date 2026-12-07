@@ -1,6 +1,7 @@
 import { ShopStatus } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
 
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
+    await ensureSellerComplianceSchema();
     const status = searchParams.get('status') || 'ALL';
     const query = (searchParams.get('q') || searchParams.get('query') || '').trim().toLowerCase();
 

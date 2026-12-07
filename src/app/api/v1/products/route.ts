@@ -16,6 +16,10 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const rawParams = Object.fromEntries(searchParams.entries());
+    if (!rawParams.customerState && !rawParams.state) {
+      const stateCookie = request.cookies.get('jiivaa_customer_state')?.value;
+      if (stateCookie) rawParams.customerState = stateCookie;
+    }
 
     const validation = getProductQuerySchema.safeParse(rawParams);
 

@@ -40,6 +40,7 @@ export const businessTypeSchema = z.object({
     .string()
     .toUpperCase()
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, 'Invalid PAN Card Number format (e.g. ABCDE1234F)'),
+  hasGst: z.boolean().optional(),
   gstin: z
     .string()
     .toUpperCase()
@@ -48,6 +49,15 @@ export const businessTypeSchema = z.object({
       (val) => !val || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val),
       { message: 'Invalid GSTIN format (e.g. 06ABCDE1234F1Z5)' },
     ),
+  udyamNumber: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .optional()
+    .or(z.literal(''))
+    .refine((val) => !val || /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(val), {
+      message: 'Invalid Udyam Registration format (e.g. UDYAM-HR-05-0012345)',
+    }),
 });
 
 export const shopAddressSchema = z.object({
@@ -80,6 +90,7 @@ export const documentsSchema = z.object({
   gstCertificate: z.string().optional().or(z.literal('')),
   panCard: z.string().optional().or(z.literal('')),
   shopPhoto: z.string().optional().or(z.literal('')),
+  udyamCertificate: z.string().optional().or(z.literal('')),
 });
 
 export const sellerRegistrationSchema = z.object({

@@ -1,3 +1,4 @@
+import { validateItemsStateDelivery } from '@/backend/services/gst-order-guard';
 import { AddressRepository } from '@/features/addresses/repositories/address.repository';
 import { CartService } from '@/features/cart/services/cart.service';
 
@@ -59,6 +60,35 @@ export class ShippingService {
         const cartRes = await CartService.getCart(userId);
         if (cartRes.success && cartRes.data?.items) {
           resolvedItems = cartRes.data.items;
+        }
+      }
+
+      // 3B. Enforce GST Intra-State Compliance (Non-GST sellers can ship only within their registered state)
+      if (resolvedItems.length > 0 && (state || input.addressId)) {
+        const stateCheck = await validateItemsStateDelivery({
+          items: resolvedItems,
+          customerState: state,
+          addressId: input.addressId,
+        });
+        if (!stateCheck.allowed && stateCheck.restrictedItems.length > 0) {
+          const firstReason = stateCheck.restrictedItems[0].reason;
+          return {
+            success: true,
+            message: firstReason,
+            statusCode: 200,
+            data: {
+              isServiceable: false,
+              pincode,
+              state: stateCheck.customerState || state,
+              shippingCharge: 0,
+              deliveryDays: 'State-Restricted (Non-GST Seller)',
+              isFreeShipping: false,
+              shippingMethod: 'N/A',
+              availableMethods: [],
+              stateRestrictedItems: stateCheck.restrictedItems,
+              restrictionReason: firstReason,
+            },
+          };
         }
       }
 

@@ -2,11 +2,22 @@ import { NextResponse } from 'next/server';
 
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { prisma } from '@/lib/prisma';
+import {
+  canSellerDeliverToState,
+  getSellerDeliveryScope,
+  hasValidGst,
+} from '@/shared/utils/gst-eligibility';
 
 export const revalidate = 120; // 2 minutes Edge CDN cache
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const customerState = (
+      searchParams.get('customerState') ||
+      searchParams.get('state') ||
+      ''
+    ).trim();
     let dbShops: any[] = [];
     let dbProducts: any[] = [];
     let dbCategories: any[] = [];
@@ -34,6 +45,7 @@ export async function GET() {
             foundingSlotNumber: true,
             city: true,
             state: true,
+            gstin: true,
             status: true,
             createdAt: true,
             _count: {
@@ -65,6 +77,8 @@ export async function GET() {
                 name: true,
                 slug: true,
                 city: true,
+                state: true,
+                gstin: true,
                 verificationBadge: true,
                 isFoundingSeller: true,
                 foundingSlotNumber: true,
@@ -385,12 +399,38 @@ export async function GET() {
       };
     });
 
+    const eligibleShops = (finalShops || [])
+      .filter((s: any) => !customerState || canSellerDeliverToState(s, customerState).allowed)
+      .map((s: any) => ({
+        ...s,
+        gstin: undefined,
+        hasGst: hasValidGst(s.gstin),
+        deliveryScope: getSellerDeliveryScope(s.gstin),
+      }));
+
+    const eligibleProducts = (finalProducts || [])
+      .filter(
+        (p: any) =>
+          !customerState || !p.shop || canSellerDeliverToState(p.shop, customerState).allowed,
+      )
+      .map((p: any) => ({
+        ...p,
+        shop: p.shop
+          ? {
+              ...p.shop,
+              gstin: undefined,
+              hasGst: hasValidGst(p.shop.gstin),
+              deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+            }
+          : null,
+      }));
+
     return NextResponse.json(
       {
         success: true,
         data: {
-          shops: finalShops,
-          products: finalProducts,
+          shops: eligibleShops,
+          products: eligibleProducts,
           categories: dbCategories,
         },
       },

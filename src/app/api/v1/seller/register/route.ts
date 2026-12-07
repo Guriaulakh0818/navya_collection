@@ -2,10 +2,16 @@ import { Role, ShopStatus, SubscriptionTier, VerificationBadge } from '@prisma/c
 import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { createUserSession } from '@/backend/lib/session';
 import { generateShopCode } from '@/backend/lib/sku-generator';
 import { NotificationService } from '@/backend/services/notification.service';
 import { prisma } from '@/lib/prisma';
+import {
+  getSellerDeliveryScope,
+  hasValidGst,
+  normalizeUdyamNumber,
+} from '@/shared/utils/gst-eligibility';
 import { sellerRegistrationSchema } from '@/shared/validations/seller-registration.schema';
 
 export async function POST(req: Request) {
@@ -26,6 +32,12 @@ export async function POST(req: Request) {
 
     const { basicInfo, shopDetails, businessType, address, bankDetails, documents } =
       validationResult.data;
+
+    await ensureSellerComplianceSchema();
+
+    const effectiveGstin =
+      businessType.hasGst === false ? null : businessType.gstin?.trim().toUpperCase() || null;
+    const normalizedUdyam = normalizeUdyamNumber(businessType.udyamNumber);
 
     // Check for existing user with email or mobile
     const existingUser = await prisma.user.findFirst({
@@ -117,8 +129,9 @@ export async function POST(req: Request) {
           update: {
             businessName: shopDetails.shopName,
             legalName: businessType.legalName,
-            gstin: businessType.gstin || null,
+            gstin: effectiveGstin,
             panNumber: businessType.pan,
+            udyamNumber: normalizedUdyam,
             city: address.city,
             state: address.state,
             pincode: address.pincode,
@@ -134,8 +147,9 @@ export async function POST(req: Request) {
             userId: user.id,
             businessName: shopDetails.shopName,
             legalName: businessType.legalName,
-            gstin: businessType.gstin || null,
+            gstin: effectiveGstin,
             panNumber: businessType.pan,
+            udyamNumber: normalizedUdyam,
             city: address.city,
             state: address.state,
             pincode: address.pincode,
@@ -163,8 +177,9 @@ export async function POST(req: Request) {
               banner: '/images/default-shop-banner.png',
               phone: shopDetails.phone,
               email: shopDetails.email,
-              gstin: businessType.gstin || null,
+              gstin: effectiveGstin,
               panNumber: businessType.pan,
+              udyamNumber: normalizedUdyam,
               city: address.city,
               state: address.state,
               pincode: address.pincode,
@@ -189,8 +204,9 @@ export async function POST(req: Request) {
               banner: '/images/default-shop-banner.png',
               phone: shopDetails.phone,
               email: shopDetails.email,
-              gstin: businessType.gstin || null,
+              gstin: effectiveGstin,
               panNumber: businessType.pan,
+              udyamNumber: normalizedUdyam,
               city: address.city,
               state: address.state,
               pincode: address.pincode,
@@ -280,7 +296,13 @@ export async function POST(req: Request) {
         }
 
         // 5. Create SellerDocuments if provided
-        if (documents && (documents.gstCertificate || documents.panCard || documents.shopPhoto)) {
+        if (
+          documents &&
+          (documents.gstCertificate ||
+            documents.panCard ||
+            documents.shopPhoto ||
+            documents.udyamCertificate)
+        ) {
           if (existingShop) {
             await tx.sellerDocument.deleteMany({
               where: { shopId: shop.id },
@@ -312,6 +334,16 @@ export async function POST(req: Request) {
                 shopId: shop.id,
                 documentType: 'SHOP_PHOTO',
                 fileUrl: documents.shopPhoto,
+                status: 'PENDING',
+              },
+            });
+          }
+          if (documents.udyamCertificate) {
+            await tx.sellerDocument.create({
+              data: {
+                shopId: shop.id,
+                documentType: 'UDYAM_CERTIFICATE',
+                fileUrl: documents.udyamCertificate,
                 status: 'PENDING',
               },
             });
@@ -368,6 +400,8 @@ export async function POST(req: Request) {
           slug: result.shop.slug,
           status: result.shop.status,
           approvalStatus: result.user.approvalStatus,
+          hasGst: hasValidGst(effectiveGstin),
+          deliveryScope: getSellerDeliveryScope(effectiveGstin),
         },
       },
       { status: 201 },

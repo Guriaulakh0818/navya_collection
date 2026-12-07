@@ -58,6 +58,11 @@ export interface OrderPreviewData {
     availabilityMessage?: string;
     image?: string;
     subtotal: number;
+    sellerState?: string;
+    sellerHasGst?: boolean;
+    shopName?: string;
+    isStateRestricted?: boolean;
+    stateRestrictionMessage?: string;
   }[];
   itemCount?: number;
   subtotal: number;
@@ -73,6 +78,16 @@ export interface OrderPreviewData {
   totalSavings: number;
   estimatedDelivery: string;
   isServiceable?: boolean;
+  hasStateRestrictedItems?: boolean;
+  stateRestrictedItems?: {
+    productId: string;
+    name: string;
+    shopId: string;
+    shopName: string;
+    sellerState: string;
+    customerState: string;
+    reason: string;
+  }[];
   hasUnavailableItems?: boolean;
   unavailableCount?: number;
   availableCount?: number;
@@ -644,6 +659,25 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
           )}
         </div>
 
+        {/* Top Warning Banner if state-restricted non-GST items are present */}
+        {previewData.hasStateRestrictedItems && (
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-col gap-2 shadow-xs">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-extrabold text-amber-950 text-xs sm:text-sm">
+                  Out-of-State Delivery Not Available for Non-GST Seller Item(s)
+                </p>
+                <p className="text-amber-900 text-[11px] sm:text-xs leading-relaxed">
+                  Some sellers in your cart operate without GSTIN and can only accept orders within
+                  their registered home state. Please remove the highlighted item(s) or select a
+                  same-state delivery address.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Top Warning Banner if unavailable items are present */}
         {previewData.hasUnavailableItems && (
           <div className="p-3.5 sm:p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
@@ -677,12 +711,17 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
         <div className="space-y-2.5">
           {previewData.items.map((item) => {
             const isUnavailable = item.isAvailable === false || item.inStock === false;
+            const isStateRestricted = Boolean(item.isStateRestricted);
 
             return (
               <div
                 key={item.id || item.productId}
                 className={`flex items-center justify-between gap-2.5 sm:gap-3 rounded-xl sm:rounded-2xl border p-2.5 sm:p-3.5 bg-white min-w-0 transition-all ${
-                  isUnavailable ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200'
+                  isUnavailable
+                    ? 'border-rose-200 bg-rose-50/20'
+                    : isStateRestricted
+                      ? 'border-amber-300 bg-amber-50/30'
+                      : 'border-slate-200'
                 }`}
               >
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -725,6 +764,23 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
                         Qty: {item.quantity} × ₹{item.price.toLocaleString('en-IN')}
                       </span>
                     </div>
+
+                    {isStateRestricted && !isUnavailable && (
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <span className="inline-flex items-center gap-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                          <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                          Delivers in {item.sellerState || 'Seller State'} only (Non-GST)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(item.id, item.variantId)}
+                          className="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-600 hover:text-rose-800 underline cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Remove Item
+                        </button>
+                      </div>
+                    )}
 
                     {isUnavailable && (
                       <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -853,7 +909,9 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
               (previewData.availableCount !== undefined && previewData.availableCount === 0)
             }
             className={`w-full sm:w-auto flex-1 sm:flex-initial rounded-full font-extrabold text-xs sm:text-sm px-6 py-3.5 sm:py-4 transition-all flex items-center justify-center gap-2 text-center break-words ${
-              previewData.availableCount === 0
+              previewData.availableCount === 0 ||
+              previewData.hasStateRestrictedItems ||
+              !previewData.isServiceable
                 ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                 : 'bg-orange hover:bg-orange-600 text-white shadow-lg active:scale-[0.99] cursor-pointer'
             }`}
@@ -862,6 +920,10 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
               <Loader light size="sm" text="Processing Order..." />
             ) : previewData.availableCount === 0 ? (
               'No Available Items to Order'
+            ) : previewData.hasStateRestrictedItems ? (
+              'Remove Out-of-State Non-GST Item(s)'
+            ) : !previewData.isServiceable ? (
+              'Address Not Serviceable'
             ) : selectedPaymentMethod === 'ONLINE' ? (
               `Pay ₹${previewData.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Now`
             ) : (

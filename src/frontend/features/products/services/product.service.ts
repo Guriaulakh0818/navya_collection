@@ -1,6 +1,11 @@
 import { Prisma } from '@prisma/client';
 
 import { prisma } from '@/lib/prisma';
+import {
+  canSellerDeliverToState,
+  getSellerDeliveryScope,
+  hasValidGst,
+} from '@/shared/utils/gst-eligibility';
 
 import { ProductRepository } from '../repositories/product.repository';
 import {
@@ -163,14 +168,60 @@ export class ProductService {
         where.shopId = params.shopId;
       }
 
+      const targetCustomerState = (params.customerState || params.state || '').trim();
+      if (targetCustomerState) {
+        const stateCondition: Prisma.ProductWhereInput = {
+          OR: [
+            { shopId: null },
+            {
+              shop: {
+                AND: [{ gstin: { not: null } }, { gstin: { not: '' } }],
+              },
+            },
+            {
+              shop: {
+                state: { equals: targetCustomerState, mode: 'insensitive' },
+              },
+            },
+          ],
+        };
+        if (Array.isArray(where.AND)) {
+          where.AND.push(stateCondition);
+        } else if (where.AND) {
+          where.AND = [where.AND, stateCondition];
+        } else {
+          where.AND = [stateCondition];
+        }
+      }
+
       const orderBy: Prisma.ProductOrderByWithRelationInput = {
         [sortBy]: sortOrder,
       };
 
-      const [products, total] = await Promise.all([
+      const [rawProducts, total] = await Promise.all([
         ProductRepository.findMany(where, skip, limit, orderBy),
         ProductRepository.count(where),
       ]);
+
+      const filteredByState = targetCustomerState
+        ? rawProducts.filter(
+            (p: any) => !p.shop || canSellerDeliverToState(p.shop, targetCustomerState).allowed,
+          )
+        : rawProducts;
+
+      const products = filteredByState.map((p: any) =>
+        p.shop
+          ? {
+              ...p,
+              shop: {
+                ...p.shop,
+                gstin: undefined,
+                hasGst: hasValidGst(p.shop.gstin),
+                deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+              },
+            }
+          : p,
+      );
 
       const totalPages = Math.ceil(total / limit) || 1;
 

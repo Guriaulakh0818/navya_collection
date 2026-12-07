@@ -2,8 +2,14 @@ import { jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { SESSION_COOKIE_NAME } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
+import {
+  getSellerDeliveryScope,
+  hasValidGst,
+  normalizeUdyamNumber,
+} from '@/shared/utils/gst-eligibility';
 import { shopManagementSchema } from '@/shared/validations/shop-management.schema';
 
 function getJwtSecretKey(): Uint8Array {
@@ -36,6 +42,8 @@ export async function GET(req: Request) {
       where: { id: userId },
       select: { id: true, role: true, name: true, email: true, mobile: true },
     });
+
+    await ensureSellerComplianceSchema();
 
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found.' }, { status: 401 });
@@ -87,6 +95,8 @@ export async function GET(req: Request) {
         shop,
         sellerProfile: shop.sellerProfile,
         owner: shop.owner || user,
+        hasGst: hasValidGst(shop.gstin),
+        deliveryScope: getSellerDeliveryScope(shop.gstin),
       },
     });
   } catch (error: any) {
@@ -155,6 +165,11 @@ export async function PUT(req: Request) {
     }
 
     const data = validationResult.data;
+
+    await ensureSellerComplianceSchema();
+
+    const effectiveGstin = data.gstin?.trim().toUpperCase() || null;
+    const normalizedUdyam = normalizeUdyamNumber(data.udyamNumber);
 
     // Flexibly find seller shop
     let shop = null;
@@ -234,8 +249,9 @@ export async function PUT(req: Request) {
         returnPolicy: data.returnPolicy || null,
         metaTitle: data.metaTitle || null,
         metaDescription: data.metaDescription || null,
-        gstin: data.gstin || null,
+        gstin: effectiveGstin,
         panNumber: data.panNumber || null,
+        udyamNumber: normalizedUdyam,
         bankAccountHolder: data.bankAccountHolder || null,
         bankAccountNumber: data.bankAccountNumber || null,
         bankIfscCode: data.bankIfscCode || null,
@@ -275,8 +291,9 @@ export async function PUT(req: Request) {
             city: data.city,
             state: data.state,
             pincode: data.pincode,
-            gstin: data.gstin || null,
+            gstin: effectiveGstin,
             panNumber: data.panNumber || null,
+            udyamNumber: normalizedUdyam,
             bankAccountHolder: data.bankAccountHolder || null,
             bankAccountNumber: data.bankAccountNumber || null,
             bankIfscCode: data.bankIfscCode || null,
@@ -340,6 +357,8 @@ export async function PUT(req: Request) {
       message:
         'Shop details, address, settlement bank, and Shiprocket pickup location updated successfully!',
       data: updatedShop,
+      hasGst: hasValidGst(updatedShop.gstin),
+      deliveryScope: getSellerDeliveryScope(updatedShop.gstin),
     });
   } catch (error: any) {
     console.error('❌ PUT Seller Shop API Error:', error);

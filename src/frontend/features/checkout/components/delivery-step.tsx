@@ -1,6 +1,6 @@
 'use client';
 
-import { Gift, Sparkles, Truck } from 'lucide-react';
+import { AlertTriangle, Gift, Sparkles, Truck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -101,6 +101,21 @@ export function DeliveryStep() {
           Choose standard, express, or same day delivery speed for your order.
         </p>
       </div>
+
+      {/* GST / Pincode Non-Serviceable Alert */}
+      {shippingData && shippingData.isServiceable === false && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm font-semibold flex items-start gap-2.5 shadow-xs">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-extrabold">Delivery Restricted for Selected State</p>
+            <p className="text-xs text-amber-900 leading-relaxed">
+              {(shippingData as any).restrictionReason ||
+                (shippingData as any).stateRestrictedItems?.[0]?.reason ||
+                'One or more items from a non-GST seller cannot be delivered outside their registered state.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Guest Login Prompt for First Order Free Delivery */}
       {shippingData?.guestOfferPrompt && (
@@ -212,7 +227,7 @@ export function DeliveryStep() {
         <button
           className="flex-1 sm:flex-initial rounded-full bg-orange hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm px-4 sm:px-8 h-11 sm:h-12 shadow-md transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
           onClick={nextStep}
-          disabled={!deliveryMethod}
+          disabled={!deliveryMethod || shippingData?.isServiceable === false}
         >
           <span>Continue to Payment</span>
           <span>→</span>

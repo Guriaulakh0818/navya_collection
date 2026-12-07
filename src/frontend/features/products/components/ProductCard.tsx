@@ -88,6 +88,11 @@ export function ProductCard({ product }: ProductCardProps) {
               className="text-[9px] px-1.5 py-0.5 font-black tracking-tight"
             />
           ) : null}
+          {(product.shop as any)?.hasGst === false && (product.shop as any)?.state ? (
+            <span className="text-[9px] px-1.5 py-0.5 rounded-md font-extrabold bg-amber-100/95 text-amber-900 border border-amber-300 shadow-2xs">
+              {(product.shop as any).state} Only
+            </span>
+          ) : null}
         </div>
 
         {/* Wishlist Button */}

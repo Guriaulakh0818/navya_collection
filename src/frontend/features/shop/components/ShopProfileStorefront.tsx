@@ -155,6 +155,12 @@ export function ShopProfileStorefront({
                       Founding Seller {shop.foundingSlotNumber ? `#${shop.foundingSlotNumber}` : ''}
                     </span>
                   )}
+                  {shop.hasGst === false && shop.state && (
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-950 border border-amber-300 flex items-center gap-1 shadow-xs">
+                      <MapPin className="w-3.5 h-3.5 text-amber-700" />
+                      Delivers in {shop.state} Only
+                    </span>
+                  )}
                 </div>
 
                 {(() => {

@@ -47,9 +47,19 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('❌ POST Checkout Create Order Error:', error);
+    const isClientBlocked =
+      typeof error?.message === 'string' &&
+      (error.message.includes('[GST_STATE_RESTRICTION]') ||
+        error.message.includes('Cart items are required'));
     return NextResponse.json(
-      { success: false, message: error.message || 'Checkout order split execution failed.' },
-      { status: 500 },
+      {
+        success: false,
+        message: (error.message || 'Checkout order split execution failed.').replace(
+          '[GST_STATE_RESTRICTION] ',
+          '',
+        ),
+      },
+      { status: isClientBlocked ? 400 : 500 },
     );
   }
 }

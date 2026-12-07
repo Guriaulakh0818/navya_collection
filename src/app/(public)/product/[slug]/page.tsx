@@ -7,6 +7,7 @@ import { generateProductJsonLdSchemas, generateProductMetadata, JsonLd } from '@
 import { ProductDetailClient } from '@/frontend/features/products/components/ProductDetailClient';
 import { ProductService } from '@/frontend/features/products/services/product.service';
 import { prisma } from '@/lib/prisma';
+import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
 
 export const revalidate = 600; // Incremental Static Revalidation (ISR) every 10 minutes
 export const dynamicParams = true;
@@ -178,6 +179,9 @@ const getFormattedProduct = cache(async (slug: string) => {
               id: dbProd.shop.id,
               name: dbProd.shop.name,
               slug: dbProd.shop.slug,
+              state: dbProd.shop.state || null,
+              hasGst: hasValidGst(dbProd.shop.gstin),
+              deliveryScope: getSellerDeliveryScope(dbProd.shop.gstin),
               isFoundingSeller: Boolean(dbProd.shop.isFoundingSeller),
               foundingSlotNumber: dbProd.shop.foundingSlotNumber || null,
             }
@@ -211,6 +215,8 @@ const getCachedProductDiscoveryRaw = unstable_cache(
             logo: true,
             verificationBadge: true,
             city: true,
+            state: true,
+            gstin: true,
           },
         },
         category: {
@@ -252,6 +258,9 @@ const getCachedProductDiscoveryRaw = unstable_cache(
               logo: p.shop.logo,
               verificationBadge: p.shop.verificationBadge || 'NONE',
               city: p.shop.city || null,
+              state: p.shop.state || null,
+              hasGst: hasValidGst(p.shop.gstin),
+              deliveryScope: getSellerDeliveryScope(p.shop.gstin),
             }
           : null,
         category: p.category

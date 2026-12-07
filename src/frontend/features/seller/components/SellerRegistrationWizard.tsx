@@ -12,6 +12,7 @@ import {
   MapPin,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   User,
   Wallet,
@@ -91,6 +92,10 @@ export function SellerRegistrationWizard({
     message: string;
   } | null>(null);
 
+  const [uploadingDoc, setUploadingDoc] = useState<
+    'gstCertificate' | 'panCard' | 'shopPhoto' | 'udyamCertificate' | null
+  >(null);
+
   // Form State
   const [formData, setFormData] = useState({
     basicInfo: {
@@ -111,7 +116,9 @@ export function SellerRegistrationWizard({
       businessType: 'PROPRIETORSHIP' as const,
       legalName: '',
       pan: '',
+      hasGst: true,
       gstin: '',
+      udyamNumber: '',
     },
     address: {
       fullAddress: '',
@@ -131,6 +138,7 @@ export function SellerRegistrationWizard({
       gstCertificate: '',
       panCard: '',
       shopPhoto: '',
+      udyamCertificate: '',
     },
   });
 
@@ -229,7 +237,9 @@ export function SellerRegistrationWizard({
           businessType: 'PROPRIETORSHIP' as const,
           legalName: '',
           pan: '',
+          hasGst: true,
           gstin: '',
+          udyamNumber: '',
         },
         address: { fullAddress: '', city: '', state: '', pincode: '', landmark: '' },
         bankDetails: {
@@ -239,7 +249,7 @@ export function SellerRegistrationWizard({
           ifscCode: '',
           upiId: '',
         },
-        documents: { gstCertificate: '', panCard: '', shopPhoto: '' },
+        documents: { gstCertificate: '', panCard: '', shopPhoto: '', udyamCertificate: '' },
       });
       showToast('Registration draft cleared. Starting fresh.', 'success');
     }
@@ -508,9 +518,9 @@ export function SellerRegistrationWizard({
     try {
       const uploadFormData = new FormData();
       uploadFormData.append('file', file);
-      uploadFormData.append('folder', 'seller_shops');
+      uploadFormData.append('docType', `shop-${field}`);
 
-      const res = await fetch('/api/v1/upload', {
+      const res = await fetch('/api/v1/seller/register/upload', {
         method: 'POST',
         body: uploadFormData,
       });
@@ -531,6 +541,42 @@ export function SellerRegistrationWizard({
     } catch (err: any) {
       console.error('Failed to upload shop asset:', err);
       showToast('Failed to upload shop asset.');
+    }
+  };
+
+  const handleDocumentPhotoUpload = async (
+    file: File,
+    field: 'gstCertificate' | 'panCard' | 'shopPhoto' | 'udyamCertificate',
+  ) => {
+    setUploadingDoc(field);
+    try {
+      const uploadFormData = new FormData();
+      uploadFormData.append('file', file);
+      uploadFormData.append('docType', field);
+
+      const res = await fetch('/api/v1/seller/register/upload', {
+        method: 'POST',
+        body: uploadFormData,
+      });
+
+      const data = await res.json();
+      const uploadedItem = Array.isArray(data.data) ? data.data[0] : data.data;
+      const imageUrl = uploadedItem?.secureUrl || uploadedItem?.url || data.secureUrl || data.url;
+
+      if (data.success && imageUrl) {
+        setFormData((prev) => ({
+          ...prev,
+          documents: { ...prev.documents, [field]: imageUrl },
+        }));
+        showToast('Document photo uploaded successfully!', 'success');
+      } else {
+        showToast(data.message || 'Failed to upload document photo.');
+      }
+    } catch (err: any) {
+      console.error('Failed to upload document photo:', err);
+      showToast('Failed to upload document photo.');
+    } finally {
+      setUploadingDoc(null);
     }
   };
 
@@ -605,7 +651,9 @@ export function SellerRegistrationWizard({
   const validateStep4 = () => {
     const legalName = (formData.businessType.legalName || '').trim();
     const pan = (formData.businessType.pan || '').trim().toUpperCase();
-    const gstin = (formData.businessType.gstin || '').trim().toUpperCase();
+    const hasGst = formData.businessType.hasGst !== false;
+    const gstin = hasGst ? (formData.businessType.gstin || '').trim().toUpperCase() : '';
+    const udyamNumber = (formData.businessType.udyamNumber || '').trim().toUpperCase();
 
     if (!legalName || legalName.length < 2) {
       showToast('Please enter your Legal Registered Business Name.');
@@ -615,9 +663,15 @@ export function SellerRegistrationWizard({
       showToast('Please enter a valid 10-character PAN Card Number (e.g. ABCDE1234F).');
       return false;
     }
-    if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
+    if (hasGst && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
       showToast(
-        'Please enter a valid 15-character GSTIN (e.g. 06ABCDE1234F1Z5) or leave it empty.',
+        'Please enter a valid 15-character GSTIN (e.g. 06ABCDE1234F1Z5) or select "Without GSTIN (Same-State Only)".',
+      );
+      return false;
+    }
+    if (udyamNumber && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(udyamNumber)) {
+      showToast(
+        'Please enter a valid Udyam Registration Number (e.g. UDYAM-HR-05-0012345) or leave it blank.',
       );
       return false;
     }
@@ -628,7 +682,9 @@ export function SellerRegistrationWizard({
         ...prev.businessType,
         legalName,
         pan,
+        hasGst,
         gstin,
+        udyamNumber,
       },
     }));
 
@@ -1401,75 +1457,183 @@ export function SellerRegistrationWizard({
               )}
             </div>
 
-            {/* GSTIN Verification Input */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  GSTIN Number (Optional)
-                </label>
-                {gstVerifiedData?.isValid && (
-                  <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    Verified
-                  </span>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="e.g. 06ABCDE1234F1Z5"
-                  maxLength={15}
-                  value={formData.businessType.gstin}
-                  onChange={(e) => {
+            {/* GST Registration Status Selection & GSTIN Verification */}
+            <div className="md:col-span-2 space-y-3 pt-2 border-t border-slate-100">
+              <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                GST Registration Status &amp; Selling Coverage *
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      businessType: { ...prev.businessType, hasGst: true },
+                    }))
+                  }
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    formData.businessType.hasGst !== false
+                      ? 'border-emerald-500 bg-emerald-50/60 ring-2 ring-emerald-500/20'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-navy">
+                      With GSTIN — Pan-India Selling
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      All India
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    Sell and ship across every Indian state &amp; union territory.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     setGstVerifiedData(null);
                     setFormData((prev) => ({
                       ...prev,
-                      businessType: { ...prev.businessType, gstin: e.target.value.toUpperCase() },
+                      businessType: { ...prev.businessType, hasGst: false, gstin: '' },
                     }));
                   }}
-                  className={`flex-1 bg-white border rounded-xl px-4 py-3 text-navy font-mono uppercase focus:outline-none transition-all placeholder:text-slate-400 ${
-                    gstVerifiedData?.isValid
-                      ? 'border-emerald-400 bg-emerald-50/20'
-                      : 'border-slate-200 focus:border-orange'
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    formData.businessType.hasGst === false
+                      ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-500/20'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
-                />
-                <button
-                  type="button"
-                  onClick={handleVerifyGst}
-                  disabled={isVerifyingGst || formData.businessType.gstin.length !== 15}
-                  className="px-4 py-3 bg-navy hover:bg-navy-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs active:scale-95 disabled:opacity-50 flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
-                  {isVerifyingGst ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Verifying...</span>
-                    </>
-                  ) : gstVerifiedData?.isValid ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-950" />
-                      <span>Verified ✓</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Verify GSTIN</span>
-                    </>
-                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-navy">
+                      Without GST — Same-State Only
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      Intra-State
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    Orders restricted to customers in your registered state only.
+                  </p>
                 </button>
               </div>
 
-              {/* GSTIN Status Badge */}
-              {gstVerifiedData && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2 shadow-2xs animate-fadeIn">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              {formData.businessType.hasGst === false ? (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-extrabold block">
-                      State Registered: {gstVerifiedData.stateName}
-                    </span>
-                    <span className="text-[11px] text-emerald-700">{gstVerifiedData.message}</span>
+                    <p className="font-extrabold">Intra-State Compliance Rule</p>
+                    <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+                      Without a GSTIN, your products and orders will only be visible &amp;
+                      deliverable to customers inside your shop&apos;s state. You can add your GSTIN
+                      anytime later from Seller Shop Settings to unlock Pan-India selling.
+                    </p>
                   </div>
                 </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                      GSTIN Number *
+                    </label>
+                    {gstVerifiedData?.isValid && (
+                      <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        Verified
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="e.g. 06ABCDE1234F1Z5"
+                      maxLength={15}
+                      value={formData.businessType.gstin}
+                      onChange={(e) => {
+                        setGstVerifiedData(null);
+                        setFormData((prev) => ({
+                          ...prev,
+                          businessType: {
+                            ...prev.businessType,
+                            gstin: e.target.value.toUpperCase(),
+                          },
+                        }));
+                      }}
+                      className={`flex-1 bg-white border rounded-xl px-4 py-3 text-navy font-mono uppercase focus:outline-none transition-all placeholder:text-slate-400 ${
+                        gstVerifiedData?.isValid
+                          ? 'border-emerald-400 bg-emerald-50/20'
+                          : 'border-slate-200 focus:border-orange'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyGst}
+                      disabled={isVerifyingGst || formData.businessType.gstin.length !== 15}
+                      className="px-4 py-3 bg-navy hover:bg-navy-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs active:scale-95 disabled:opacity-50 flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      {isVerifyingGst ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Verifying...</span>
+                        </>
+                      ) : gstVerifiedData?.isValid ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-950" />
+                          <span>Verified ✓</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Verify GSTIN</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* GSTIN Status Badge */}
+                  {gstVerifiedData && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2 shadow-2xs animate-fadeIn">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <span className="font-extrabold block">
+                          State Registered: {gstVerifiedData.stateName}
+                        </span>
+                        <span className="text-[11px] text-emerald-700">
+                          {gstVerifiedData.message}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
+            </div>
+
+            {/* Udyam Registration Number (Optional MSME) */}
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                Udyam Registration Number (Optional MSME)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. UDYAM-HR-05-0012345"
+                maxLength={22}
+                value={formData.businessType.udyamNumber}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    businessType: {
+                      ...prev.businessType,
+                      udyamNumber: e.target.value.toUpperCase(),
+                    },
+                  }))
+                }
+                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-mono uppercase focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
+              />
+              <p className="text-[11px] text-slate-500">
+                Recommended for micro/artisan sellers &amp; non-GST businesses registered under MSME
+                Udyam Portal.
+              </p>
             </div>
           </div>
         </div>
@@ -1805,68 +1969,145 @@ export function SellerRegistrationWizard({
         </div>
       )}
 
-      {/* STEP 7: Documents */}
+      {/* STEP 7: Documents (Direct Photo Uploads) */}
       {currentStep === 7 && (
         <div className="space-y-6">
-          <h2 className="text-lg font-extrabold text-navy flex items-center gap-2">
-            <FileCheck className="w-5 h-5 text-orange" />
-            Step 7: Upload Business Documents (Optional)
-          </h2>
+          <div>
+            <h2 className="text-lg font-extrabold text-navy flex items-center gap-2">
+              <FileCheck className="w-5 h-5 text-orange" />
+              Step 7: Upload Verification Document Photos
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Upload clear photos of your business KYC documents directly from your device (JPG,
+              PNG, WEBP up to 4MB).
+            </p>
+          </div>
 
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                GST Certificate Document URL
-              </label>
-              <input
-                type="url"
-                placeholder="https://res.cloudinary.com/demo/gst-cert.pdf"
-                value={formData.documents.gstCertificate}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    documents: { ...prev.documents, gstCertificate: e.target.value },
-                  }))
-                }
-                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
-              />
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(
+              [
+                {
+                  key: 'panCard' as const,
+                  label: 'PAN Card Photo',
+                  hint: 'Clear front photo of business or proprietor PAN card',
+                  show: true,
+                },
+                {
+                  key: 'shopPhoto' as const,
+                  label: 'Store Front / Dukan Photo',
+                  hint: 'Front photo of your physical boutique, studio, or workshop',
+                  show: true,
+                },
+                {
+                  key: 'gstCertificate' as const,
+                  label:
+                    formData.businessType.hasGst !== false
+                      ? 'GST Certificate Photo'
+                      : 'GST Certificate Photo (If Available)',
+                  hint: 'First page of GST registration certificate (REG-06)',
+                  show:
+                    formData.businessType.hasGst !== false || !!formData.documents.gstCertificate,
+                },
+                {
+                  key: 'udyamCertificate' as const,
+                  label: 'Udyam Registration Certificate Photo (Optional)',
+                  hint: 'Photo/screenshot of MSME Udyam Registration Certificate',
+                  show: true,
+                },
+              ] as const
+            )
+              .filter((item) => item.show)
+              .map((item) => {
+                const uploadedUrl = formData.documents[item.key];
+                const isUploadingThis = uploadingDoc === item.key;
 
-            <div>
-              <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                PAN Card Copy URL
-              </label>
-              <input
-                type="url"
-                placeholder="https://res.cloudinary.com/demo/pan-card.jpg"
-                value={formData.documents.panCard}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    documents: { ...prev.documents, panCard: e.target.value },
-                  }))
-                }
-                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
-              />
-            </div>
+                return (
+                  <div
+                    key={item.key}
+                    className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <span className="block text-xs font-extrabold text-navy uppercase tracking-wider">
+                        {item.label}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">{item.hint}</span>
+                    </div>
 
-            <div>
-              <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                Store Front / Dukan Photo URL
-              </label>
-              <input
-                type="url"
-                placeholder="https://images.unsplash.com/photo-1610030469983-98e550d6193c"
-                value={formData.documents.shopPhoto}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    documents: { ...prev.documents, shopPhoto: e.target.value },
-                  }))
-                }
-                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
-              />
-            </div>
+                    {uploadedUrl ? (
+                      <div className="space-y-2.5">
+                        <div className="relative h-36 w-full rounded-xl overflow-hidden border border-emerald-200 bg-white">
+                          <Image
+                            src={uploadedUrl}
+                            alt={item.label}
+                            fill
+                            unoptimized
+                            className="object-contain p-1"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex-1 text-center py-2 px-3 rounded-xl bg-white border border-slate-200 hover:border-orange text-xs font-bold text-navy cursor-pointer transition-all">
+                            Change Photo
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              className="hidden"
+                              disabled={isUploadingThis}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleDocumentPhotoUpload(file, item.key);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                documents: { ...prev.documents, [item.key]: '' },
+                              }))
+                            }
+                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-all cursor-pointer"
+                            title="Remove photo"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center h-36 rounded-xl border-2 border-dashed border-slate-300 hover:border-orange bg-white cursor-pointer transition-all p-4 text-center">
+                        {isUploadingThis ? (
+                          <div className="flex flex-col items-center gap-2 text-orange">
+                            <Loader2 className="w-6 h-6 animate-spin" />
+                            <span className="text-xs font-bold">Uploading photo...</span>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center gap-1.5 text-slate-600">
+                            <Upload className="w-6 h-6 text-orange" />
+                            <span className="text-xs font-extrabold text-navy">
+                              Click to Upload Photo
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              JPG, PNG, WEBP (Max 4MB)
+                            </span>
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/avif"
+                          className="hidden"
+                          disabled={isUploadingThis}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleDocumentPhotoUpload(file, item.key);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         </div>
       )}
@@ -1922,18 +2163,28 @@ export function SellerRegistrationWizard({
                       Pending Verification
                     </span>
                   )}
-                  {formData.businessType.gstin && (
+                  {formData.businessType.gstin ? (
                     <>
                       <span className="text-slate-400">|</span>
                       <span className="font-mono font-bold text-navy">
                         {formData.businessType.gstin}
                       </span>
-                      {gstVerifiedData?.isValid && (
-                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-md border border-emerald-300">
-                          ✓ GST Verified
-                        </span>
-                      )}
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-md border border-emerald-300">
+                        {gstVerifiedData?.isValid ? '✓ GST Verified (Pan-India)' : 'Pan-India'}
+                      </span>
                     </>
+                  ) : (
+                    <>
+                      <span className="text-slate-400">|</span>
+                      <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300">
+                        No GST ({formData.address.state || 'Same-State'} Only)
+                      </span>
+                    </>
+                  )}
+                  {formData.businessType.udyamNumber && (
+                    <span className="text-[10px] font-mono font-bold text-navy bg-slate-100 px-1.5 py-0.5 rounded-md">
+                      Udyam: {formData.businessType.udyamNumber}
+                    </span>
                   )}
                 </div>
               </div>

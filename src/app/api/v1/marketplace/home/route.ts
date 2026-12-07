@@ -1,11 +1,22 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import {
+  canSellerDeliverToState,
+  getSellerDeliveryScope,
+  hasValidGst,
+} from '@/shared/utils/gst-eligibility';
 
 export const revalidate = 120; // 2 minutes Edge CDN cache
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const customerState = (
+      searchParams.get('customerState') ||
+      searchParams.get('state') ||
+      ''
+    ).trim();
     // Execute all 7 queries concurrently via Promise.all for sub-60ms database response
     const [
       featuredShops,
@@ -35,6 +46,7 @@ export async function GET() {
           verificationBadge: true,
           city: true,
           state: true,
+          gstin: true,
           _count: {
             select: { products: { where: { deletedAt: null, status: 'active' } } },
           },
@@ -56,6 +68,7 @@ export async function GET() {
           verificationBadge: true,
           city: true,
           state: true,
+          gstin: true,
           createdAt: true,
         },
       }),
@@ -77,7 +90,16 @@ export async function GET() {
             take: 1,
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           },
-          shop: { select: { id: true, name: true, slug: true, verificationBadge: true } },
+          shop: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              verificationBadge: true,
+              state: true,
+              gstin: true,
+            },
+          },
           category: { select: { id: true, name: true, slug: true } },
         },
       }),
@@ -95,7 +117,7 @@ export async function GET() {
             take: 1,
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           },
-          shop: { select: { id: true, name: true, slug: true } },
+          shop: { select: { id: true, name: true, slug: true, state: true, gstin: true } },
           category: { select: { id: true, name: true, slug: true } },
         },
       }),
@@ -113,7 +135,7 @@ export async function GET() {
             take: 1,
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           },
-          shop: { select: { id: true, name: true, slug: true } },
+          shop: { select: { id: true, name: true, slug: true, state: true, gstin: true } },
           category: { select: { id: true, name: true, slug: true } },
         },
       }),
@@ -150,33 +172,50 @@ export async function GET() {
       }),
     ]);
 
+    const sanitizeShopCompliance = (s: any) => ({
+      ...s,
+      gstin: undefined,
+      hasGst: hasValidGst(s.gstin),
+      deliveryScope: getSellerDeliveryScope(s.gstin),
+      banner: '/images/default-shop-banner.png',
+      logo:
+        s.slug === 'navya-collection' || s.name?.toLowerCase().trim() === 'navya collection'
+          ? '/images/navya-logo.png'
+          : s.logo === '/images/navya-logo.png' || s.logo === '/images/logo.png'
+            ? null
+            : s.logo,
+    });
+
+    const filterAndSanitizeProduct = (p: any) => ({
+      ...p,
+      shop: p.shop
+        ? {
+            ...p.shop,
+            gstin: undefined,
+            hasGst: hasValidGst(p.shop.gstin),
+            deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+          }
+        : null,
+    });
+
+    const matchesState = (shop: any) =>
+      !customerState || !shop || canSellerDeliverToState(shop, customerState).allowed;
+
     return NextResponse.json(
       {
         success: true,
         data: {
-          featuredShops: (featuredShops || []).map((s) => ({
-            ...s,
-            banner: '/images/default-shop-banner.png',
-            logo:
-              s.slug === 'navya-collection' || s.name?.toLowerCase().trim() === 'navya collection'
-                ? '/images/navya-logo.png'
-                : s.logo === '/images/navya-logo.png' || s.logo === '/images/logo.png'
-                  ? null
-                  : s.logo,
-          })),
-          recentShops: (recentShops || []).map((s) => ({
-            ...s,
-            banner: '/images/default-shop-banner.png',
-            logo:
-              s.slug === 'navya-collection' || s.name?.toLowerCase().trim() === 'navya collection'
-                ? '/images/navya-logo.png'
-                : s.logo === '/images/navya-logo.png' || s.logo === '/images/logo.png'
-                  ? null
-                  : s.logo,
-          })),
-          trendingProducts,
-          newArrivals,
-          bestSellers,
+          featuredShops: (featuredShops || []).filter(matchesState).map(sanitizeShopCompliance),
+          recentShops: (recentShops || []).filter(matchesState).map(sanitizeShopCompliance),
+          trendingProducts: (trendingProducts || [])
+            .filter((p) => matchesState(p.shop))
+            .map(filterAndSanitizeProduct),
+          newArrivals: (newArrivals || [])
+            .filter((p) => matchesState(p.shop))
+            .map(filterAndSanitizeProduct),
+          bestSellers: (bestSellers || [])
+            .filter((p) => matchesState(p.shop))
+            .map(filterAndSanitizeProduct),
           categories,
           coupons,
         },

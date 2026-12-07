@@ -1,4 +1,5 @@
 import { CommissionService } from '@/backend/services/commission.service';
+import { validateItemsStateDelivery } from '@/backend/services/gst-order-guard';
 import { CustomerShippingService } from '@/backend/services/shipping/customer-shipping.service';
 import { AddressRepository } from '@/features/addresses/repositories/address.repository';
 import { CartRepository } from '@/features/cart/repositories/cart.repository';
@@ -10,6 +11,7 @@ import { TaxService } from '@/features/tax/services/tax.service';
 import { ensureUserExists } from '@/lib/ensure-user';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
+import { hasValidGst } from '@/shared/utils/gst-eligibility';
 
 import { OrderPreviewQueryInput } from '../schemas/order-preview.schema';
 
@@ -91,6 +93,14 @@ export class OrderPreviewService {
               },
               variants: {
                 where: { deletedAt: null },
+              },
+              shop: {
+                select: {
+                  id: true,
+                  name: true,
+                  state: true,
+                  gstin: true,
+                },
               },
             },
           });
@@ -501,6 +511,49 @@ export class OrderPreviewService {
         shipping = 0;
       }
 
+      // 5B. GST Intra-State Compliance Check (Non-GST sellers can sell ONLY in their registered state)
+      const stateCheck =
+        availableItems.length > 0
+          ? await validateItemsStateDelivery({
+              items: availableItems,
+              customerState: address?.state,
+              addressId: address?.id,
+            })
+          : {
+              allowed: true,
+              customerState: address?.state || '',
+              restrictedItems: [],
+              shopByProductId: new Map(),
+              shopById: new Map(),
+            };
+
+      const restrictedProductIds = new Set(
+        stateCheck.restrictedItems.map((r) => r.productId).filter(Boolean),
+      );
+      const restrictionByProduct = new Map(stateCheck.restrictedItems.map((r) => [r.productId, r]));
+
+      for (const item of validatedItems) {
+        const shop =
+          stateCheck.shopByProductId.get(item.productId) ||
+          (item.shopId ? stateCheck.shopById.get(item.shopId) : undefined);
+        const restriction = restrictionByProduct.get(item.productId);
+        if (shop) {
+          item.sellerState = shop.state;
+          item.sellerHasGst = hasValidGst(shop.gstin);
+          item.shopName = item.shopName || shop.name;
+        }
+        item.isStateRestricted = restrictedProductIds.has(item.productId);
+        if (restriction) {
+          item.stateRestrictionMessage = restriction.reason;
+        }
+      }
+
+      if (!stateCheck.allowed) {
+        isServiceable = false;
+        const uniqueReasons = Array.from(new Set(stateCheck.restrictedItems.map((r) => r.reason)));
+        warnings.push(...uniqueReasons);
+      }
+
       // 6. Calculate Dynamic Tax (BM-06 Rule Engine)
       let tax = 0;
       let taxBreakdown: any = null;
@@ -726,10 +779,12 @@ export class OrderPreviewService {
           shippingData: shipRes || null,
           paymentMethods,
           warnings,
+          hasStateRestrictedItems: !stateCheck.allowed,
+          stateRestrictedItems: stateCheck.restrictedItems,
           hasUnavailableItems: unavailableItems.length > 0,
           unavailableCount: unavailableItems.length,
           availableCount: availableItems.length,
-          isOrderable: availableItems.length > 0,
+          isOrderable: availableItems.length > 0 && isServiceable && stateCheck.allowed,
         },
       };
     } catch (error: any) {

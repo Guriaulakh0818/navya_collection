@@ -2,6 +2,7 @@
 'use client';
 
 import {
+  AlertTriangle,
   Award,
   Building2,
   Check,
@@ -11,6 +12,7 @@ import {
   Heart,
   HelpCircle,
   Layers,
+  MapPin,
   Minus,
   Package,
   Plus,
@@ -31,7 +33,14 @@ import { useRouter } from 'next/navigation';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
-import { useAuthStore, useCartStore, useRewardsStore, useWishlistStore } from '@/stores';
+import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import {
+  useAuthStore,
+  useCartStore,
+  useLocationStore,
+  useRewardsStore,
+  useWishlistStore,
+} from '@/stores';
 
 import { ProductCard } from './ProductCard';
 import { ProductDescriptionShowcase } from './ProductDescriptionShowcase';
@@ -121,6 +130,54 @@ export function ProductDetailClient({
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [activeTab, setActiveTab] = useState<'specs' | 'reviews' | 'shipping'>('specs');
+
+  const customerState = useLocationStore((s) => s.customerState);
+  const customerCity = useLocationStore((s) => s.customerCity);
+  const customerPincode = useLocationStore((s) => s.customerPincode);
+  const setLocation = useLocationStore((s) => s.setLocation);
+  const [pincodeInput, setPincodeInput] = useState(customerPincode || '');
+  const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+  const [pincodeCheckError, setPincodeCheckError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (customerPincode && !pincodeInput) {
+      setPincodeInput(customerPincode);
+    }
+  }, [customerPincode, pincodeInput]);
+
+  const shopDeliveryCheck = useMemo(
+    () => canSellerDeliverToState(product?.shop || {}, mounted ? customerState : ''),
+    [product?.shop, customerState, mounted],
+  );
+  const isNonGstIntraStateSeller =
+    product?.shop && product.shop.hasGst === false && Boolean(product.shop.state);
+
+  const handleCheckPincode = async () => {
+    const cleanPin = pincodeInput.replace(/\D/g, '').slice(0, 6);
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      setPincodeCheckError('Enter a valid 6-digit Indian pincode.');
+      return;
+    }
+    setIsCheckingPincode(true);
+    setPincodeCheckError(null);
+    try {
+      const res = await fetch(`/api/v1/pincode/${cleanPin}`);
+      const json = await res.json();
+      if (json.success && json.data?.state) {
+        setLocation({
+          state: json.data.state,
+          city: json.data.city || json.data.district || '',
+          pincode: cleanPin,
+        });
+      } else {
+        setPincodeCheckError(json.message || 'Could not resolve delivery state for this pincode.');
+      }
+    } catch {
+      setPincodeCheckError('Network error while checking pincode.');
+    } finally {
+      setIsCheckingPincode(false);
+    }
+  };
 
   // --- Amazon / Flipkart / Myntra / Meesho style Discovery & Recommendation States ---
   const [exploreFilter, setExploreFilter] = useState<
@@ -1106,6 +1163,76 @@ export function ProductDetailClient({
             additionalSpecs={specifications}
           />
 
+          {/* Delivery Eligibility & Pincode Check (GST Intra-State Compliance) */}
+          <div
+            className={`rounded-xl border p-3 space-y-2 text-xs ${
+              mounted && !shopDeliveryCheck.allowed
+                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                : isNonGstIntraStateSeller
+                  ? 'bg-slate-50 border-slate-200 text-slate-800'
+                  : 'bg-slate-50/70 border-slate-200 text-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 font-bold text-navy">
+                <MapPin className="w-3.5 h-3.5 text-orange shrink-0" />
+                {isNonGstIntraStateSeller ? (
+                  <span>
+                    Delivers within <strong>{product.shop.state}</strong> only (Non-GST Seller)
+                  </span>
+                ) : (
+                  <span>Pan-India Express Delivery Available</span>
+                )}
+              </div>
+              {mounted && customerState && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
+                  {customerCity ? `${customerCity}, ` : ''}
+                  {customerState}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Enter delivery pincode"
+                value={pincodeInput}
+                onChange={(e) => {
+                  setPincodeCheckError(null);
+                  setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                }}
+                className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-navy focus:border-orange focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleCheckPincode}
+                disabled={isCheckingPincode || pincodeInput.length !== 6}
+                className="px-3 py-1.5 rounded-lg bg-navy hover:bg-navy-hover text-white font-extrabold text-[11px] disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {isCheckingPincode ? 'Checking...' : 'Check'}
+              </button>
+            </div>
+
+            {pincodeCheckError && (
+              <p className="text-[11px] font-semibold text-rose-600">{pincodeCheckError}</p>
+            )}
+
+            {mounted && customerState && !shopDeliveryCheck.allowed && (
+              <div className="flex items-start gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-100/80 border border-amber-300 rounded-lg p-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                <span>{shopDeliveryCheck.reason}</span>
+              </div>
+            )}
+
+            {mounted && customerState && shopDeliveryCheck.allowed && isNonGstIntraStateSeller && (
+              <p className="text-[11px] font-bold text-emerald-700">
+                ✓ Deliverable to your selected state ({customerState}).
+              </p>
+            )}
+          </div>
+
           {/* Action Buttons: Dynamic Add to Cart / Quantity Controller & Buy Now */}
           <div className="flex flex-row items-center gap-1.5 xs:gap-2 sm:gap-3 w-full flex-nowrap">
             {currentVariantQuantity > 0 ? (
@@ -1148,7 +1275,9 @@ export function ProductDetailClient({
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={stockStatus.label === 'Out of Stock'}
+                disabled={
+                  stockStatus.label === 'Out of Stock' || (mounted && !shopDeliveryCheck.allowed)
+                }
                 className="flex-1 min-w-0 h-[42px] sm:h-[46px] px-2 xs:px-3 sm:px-6 rounded-xl sm:rounded-2xl font-extrabold text-[11px] xs:text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-98 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed bg-orange hover:bg-orange-600 text-white"
               >
                 <ShoppingBag className="w-4 h-4 shrink-0" />
@@ -1159,7 +1288,9 @@ export function ProductDetailClient({
             <button
               type="button"
               onClick={handleBuyNow}
-              disabled={stockStatus.label === 'Out of Stock'}
+              disabled={
+                stockStatus.label === 'Out of Stock' || (mounted && !shopDeliveryCheck.allowed)
+              }
               className="flex-1 min-w-0 h-[42px] sm:h-[46px] px-2 xs:px-3 sm:px-6 bg-navy hover:bg-navy-hover text-white rounded-xl sm:rounded-2xl font-extrabold text-[11px] xs:text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-1 sm:gap-2 cursor-pointer text-center active:scale-98 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange shrink-0" />
@@ -1208,7 +1339,9 @@ export function ProductDetailClient({
                   Free Delivery
                 </strong>
                 <span className="text-[9.5px] sm:text-[10px] text-slate-500 leading-tight">
-                  Pan-India express
+                  {isNonGstIntraStateSeller
+                    ? `${product.shop.state} state only`
+                    : 'Pan-India express'}
                 </span>
               </div>
             </div>
@@ -1427,11 +1560,14 @@ export function ProductDetailClient({
                 <Truck className="w-5 h-5" />
               </div>
               <h4 className="font-extrabold text-navy text-xs sm:text-sm">
-                Pan-India Express Delivery
+                {isNonGstIntraStateSeller
+                  ? `Intra-State Delivery (${product.shop.state} Only)`
+                  : 'Pan-India Express Delivery'}
               </h4>
               <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
-                Free shipping on all prepaid orders. Dispatched within 24-48 hours via top express
-                couriers with live WhatsApp &amp; SMS tracking.
+                {isNonGstIntraStateSeller
+                  ? `This seller operates without GST and ships orders strictly within ${product.shop.state}. Orders placed outside ${product.shop.state} are blocked.`
+                  : 'Free shipping on all prepaid orders. Dispatched within 24-48 hours via top express couriers with live WhatsApp & SMS tracking.'}
               </p>
             </div>
 

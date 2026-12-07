@@ -2,6 +2,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 
 import { executeBackgroundTask } from '@/backend/lib/background-task';
 import { CommissionService } from '@/backend/services/commission.service';
+import { validateItemsStateDelivery } from '@/backend/services/gst-order-guard';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
 import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
@@ -152,6 +153,19 @@ export class OrderRepository {
   ) {
     // 0. Ensure critical order and item columns exist in the database (self-healing migration guard)
     await ensureOrderSchemaSynced();
+
+    // 0B. Enforce GST Intra-State compliance guard on order creation
+    const stateCheck = await validateItemsStateDelivery({
+      items: input.items,
+      addressId: input.addressId,
+      requireKnownCustomerStateForNonGst: true,
+    });
+    if (!stateCheck.allowed) {
+      throw new Error(
+        stateCheck.restrictedItems[0]?.reason ||
+          'Non-GST seller can only accept orders within its registered state.',
+      );
+    }
 
     const orderNumber = this.generateOrderNumber();
     const finalOrderStatus =

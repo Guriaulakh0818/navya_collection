@@ -1064,6 +1064,7 @@ model SellerProfile {
   legalName         String?
   gstin             String?
   panNumber         String?
+  udyamNumber       String?
   city              String
   state             String
   pincode           String
@@ -1100,6 +1101,7 @@ model Shop {
   email                String
   gstin                String?
   panNumber            String?
+  udyamNumber          String?
   city                 String
   state                String
   pincode              String
@@ -1203,7 +1205,7 @@ model ShopAddress {
 model SellerDocument {
   id              String   @id @default(cuid())
   shopId          String
-  documentType    String // GST_CERTIFICATE, PAN_CARD, AADHAR, CANCELLED_CHEQUE, SHOP_PHOTO
+  documentType    String // GST_CERTIFICATE, PAN_CARD, AADHAR, CANCELLED_CHEQUE, SHOP_PHOTO, UDYAM_CERTIFICATE
   fileUrl         String
   status          String   @default("PENDING") // PENDING, APPROVED, REJECTED
   rejectionReason String?

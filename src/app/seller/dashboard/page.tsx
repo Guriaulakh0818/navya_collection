@@ -188,6 +188,34 @@ export default function SellerDashboardPage() {
         </div>
       </div>
 
+      {/* GST Selling Scope Compliance Alert */}
+      {shop?.id &&
+        !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(
+          (shop.gstin || '').trim().toUpperCase(),
+        ) && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-900 bg-amber-200/70 px-2.5 py-0.5 rounded-full">
+                Same-State Only Mode ({shop.state || 'Registered State'})
+              </div>
+              <p className="text-xs sm:text-sm font-bold text-slate-900">
+                Your store is currently registered without GSTIN — orders are restricted to{' '}
+                {shop.state || 'your state'} customers only.
+              </p>
+              <p className="text-[11px] sm:text-xs text-slate-600">
+                To sell across India and accept out-of-state orders, please update your GSTIN in Tax
+                &amp; Bank Settings.
+              </p>
+            </div>
+            <Link
+              href="/seller/shop?tab=kyc"
+              className="shrink-0 inline-flex items-center justify-center px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all"
+            >
+              Add GSTIN to Sell Pan-India →
+            </Link>
+          </div>
+        )}
+
       {/* JiivaaKart Founding 50 Privilege Card */}
       {data?.founding50?.isFoundingSeller && (
         <div className="rounded-3xl border border-amber-300/80 bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-amber-500/10 p-5 sm:p-6 shadow-sm space-y-4">

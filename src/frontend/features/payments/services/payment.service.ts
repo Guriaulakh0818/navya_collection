@@ -65,9 +65,13 @@ export class PaymentService {
       const preview = previewRes.data;
 
       if (!preview.isServiceable) {
+        const restrictionMsg =
+          (preview as any).stateRestrictedItems?.[0]?.reason ||
+          (preview as any).warnings?.[0] ||
+          'The selected delivery address is non-serviceable for shipping.';
         return {
           success: false,
-          message: 'The selected delivery address is non-serviceable for shipping.',
+          message: restrictionMsg,
           statusCode: 400,
         };
       }
@@ -417,6 +421,18 @@ export class PaymentService {
       }
 
       const preview = previewRes.data;
+
+      if (!preview.isServiceable) {
+        const restrictionMsg =
+          (preview as any).stateRestrictedItems?.[0]?.reason ||
+          (preview as any).warnings?.[0] ||
+          'The selected delivery address is non-serviceable for shipping.';
+        return {
+          success: false,
+          message: restrictionMsg,
+          statusCode: 400,
+        };
+      }
 
       // 2. Authoritative ₹5,000 Selling-Price Subtotal Cap (BM-07 Section 2)
       // The ₹5,000 limit applies ONLY to the product selling-price subtotal.
