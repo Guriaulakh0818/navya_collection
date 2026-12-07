@@ -6,5 +6,6 @@
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "files.eol": "\n",
   "typescript.tsdk": "node_modules/typescript/lib",
-  "prisma.pinToPrisma6": true
+  "prisma.pinToPrisma6": true,
+  "json.schemaDownload.enable": false
 }
