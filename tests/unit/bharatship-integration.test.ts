@@ -7,7 +7,7 @@ import {
   normalizeBharatShipStatus,
 } from '@/backend/services/shipping/bharatship-tracking.service';
 import { buildBharatShipWarehouseName } from '@/backend/services/shipping/pickup-location.service';
-import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
+import { BHARATSHIP_CONFIG, formatBharatShipWeight } from '@/shared/config/bharatship';
 import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
 describe('BharatShip Primary Logistics Integration', () => {
@@ -69,5 +69,19 @@ describe('BharatShip Primary Logistics Integration', () => {
     });
     expect(rateRes.success).toBe(false);
     expect(rateRes.message).toContain('6-digit');
+  });
+
+  it('formats package weight according to BHARATSHIP_WEIGHT_UNIT', () => {
+    const prevUnit = process.env.BHARATSHIP_WEIGHT_UNIT;
+    try {
+      process.env.BHARATSHIP_WEIGHT_UNIT = 'kg';
+      expect(formatBharatShipWeight(0.5)).toBe(0.5);
+
+      process.env.BHARATSHIP_WEIGHT_UNIT = 'grams';
+      expect(formatBharatShipWeight(0.5)).toBe(500);
+    } finally {
+      if (prevUnit === undefined) delete process.env.BHARATSHIP_WEIGHT_UNIT;
+      else process.env.BHARATSHIP_WEIGHT_UNIT = prevUnit;
+    }
   });
 });

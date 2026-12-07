@@ -1,3 +1,21 @@
+export type BharatShipWeightUnit = 'kg' | 'grams';
+
+export function getBharatShipWeightUnit(): BharatShipWeightUnit {
+  const raw = (process.env.BHARATSHIP_WEIGHT_UNIT || 'kg').trim().toLowerCase();
+  return raw === 'grams' || raw === 'g' || raw === 'gm' ? 'grams' : 'kg';
+}
+
+/**
+ * Converts internal package weight (stored in kg) to BharatShip's configured unit (`kg` or `grams`).
+ */
+export function formatBharatShipWeight(weightKg?: number | null): number {
+  const safeKg = Math.max(0.1, Number(weightKg || 0.5));
+  if (getBharatShipWeightUnit() === 'grams') {
+    return Math.max(50, Math.round(safeKg * 1000));
+  }
+  return Math.round(safeKg * 100) / 100;
+}
+
 export const BHARATSHIP_CONFIG = {
   email: process.env.BHARATSHIP_EMAIL || '',
   password: process.env.BHARATSHIP_PASSWORD || '',

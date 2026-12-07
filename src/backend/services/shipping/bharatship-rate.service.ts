@@ -1,5 +1,5 @@
 import { bharatshipClient } from '@/backend/lib/bharatship';
-import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
+import { BHARATSHIP_CONFIG, formatBharatShipWeight } from '@/shared/config/bharatship';
 
 import type { CourierCompany } from './types';
 
@@ -85,7 +85,7 @@ export class BharatShipRateService {
       length: boxes.map((b) => Math.max(1, Number(b.length || 10))),
       width: boxes.map((b) => Math.max(1, Number(b.width || 10))),
       height: boxes.map((b) => Math.max(1, Number(b.height || 10))),
-      weight: boxes.map((b) => Math.max(0.1, Number(b.weight || 0.5))),
+      weight: boxes.map((b) => formatBharatShipWeight(b.weight)),
     };
 
     try {

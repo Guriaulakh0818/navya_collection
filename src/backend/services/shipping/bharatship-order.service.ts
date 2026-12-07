@@ -1,7 +1,7 @@
 import { bharatshipClient } from '@/backend/lib/bharatship';
 import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { prisma } from '@/lib/prisma';
-import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
+import { BHARATSHIP_CONFIG, formatBharatShipWeight } from '@/shared/config/bharatship';
 
 import { PickupLocationService } from './pickup-location.service';
 
@@ -240,7 +240,7 @@ export class BharatShipOrderService {
         appointment: 'no',
         mps: 'no',
         insurance: 0,
-        weight: [String(Number(shipment.packageWeight || 0.5))],
+        weight: [String(formatBharatShipWeight(Number(shipment.packageWeight || 0.5)))],
         length: [String(Number(shipment.packageLength || 10))],
         width: [String(Number(shipment.packageBreadth || 10))],
         height: [String(Number(shipment.packageHeight || 10))],
@@ -402,10 +402,38 @@ export class BharatShipOrderService {
         };
       }
 
-      const response = await bharatshipClient.post(BHARATSHIP_CONFIG.endpoints.ORDER_LABEL, {
-        awb: cleanAwb,
-      });
-      const respData = response.data || {};
+      const response = await bharatshipClient.post(
+        BHARATSHIP_CONFIG.endpoints.ORDER_LABEL,
+        { awb: cleanAwb },
+        { responseType: 'arraybuffer' },
+      );
+
+      const contentType = String(response.headers?.['content-type'] || '').toLowerCase();
+      const rawBuffer = Buffer.from(response.data);
+
+      // Case 1: BharatShip returned raw binary PDF directly
+      if (contentType.includes('application/pdf') || rawBuffer.slice(0, 4).toString() === '%PDF') {
+        const base64Pdf = rawBuffer.toString('base64');
+        const labelUrl = `data:application/pdf;base64,${base64Pdf}`;
+        return {
+          success: true,
+          message: 'BharatShip PDF shipping label retrieved successfully.',
+          labelUrl,
+          data: { contentType, sizeBytes: rawBuffer.length },
+        };
+      }
+
+      // Case 2: JSON payload containing URL or base64 PDF
+      let respData: any = {};
+      try {
+        respData = JSON.parse(rawBuffer.toString('utf8'));
+      } catch {
+        respData = {};
+      }
+
+      const rawBase64 =
+        respData.label_base64 || respData.pdf_base64 || respData.data?.label_base64 || undefined;
+
       const labelUrl: string | undefined =
         respData.label_url ||
         respData.labelUrl ||
@@ -417,6 +445,11 @@ export class BharatShipOrderService {
         respData.data?.url ||
         (typeof respData.data === 'string' && respData.data.startsWith('http')
           ? respData.data
+          : undefined) ||
+        (typeof rawBase64 === 'string' && rawBase64.length > 20
+          ? rawBase64.startsWith('data:')
+            ? rawBase64
+            : `data:application/pdf;base64,${rawBase64}`
           : undefined);
 
       if (!labelUrl) {
@@ -550,7 +583,7 @@ export class BharatShipOrderService {
         appointment: 'no',
         mps: 'no',
         insurance: 0,
-        weight: String(Number(input.weight || 0.5)),
+        weight: String(formatBharatShipWeight(Number(input.weight || 0.5))),
         length: String(Number(input.length || 10)),
         width: String(Number(input.width || 10)),
         height: String(Number(input.height || 5)),
