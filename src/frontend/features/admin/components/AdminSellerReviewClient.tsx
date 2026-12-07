@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 export function AdminSellerReviewClient({
@@ -523,12 +524,14 @@ export function AdminSellerReviewClient({
                     href={doc.fileUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="block rounded-xl overflow-hidden border border-slate-200 bg-white aspect-video"
+                    className="relative block rounded-xl overflow-hidden border border-slate-200 bg-white aspect-video"
                   >
-                    <img
+                    <Image
                       src={doc.fileUrl}
                       alt={doc.documentType}
-                      className="w-full h-full object-contain"
+                      fill
+                      unoptimized
+                      className="object-contain p-1"
                     />
                   </a>
                 )}
