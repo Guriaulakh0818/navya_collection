@@ -6,13 +6,42 @@
  * Ensures DB columns exist, authenticates with BharatShip, lists existing warehouses,
  * syncs all seller shops to BharatShip, and runs a non-destructive Rate Calculator check.
  */
-import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { ensureSellerComplianceSchema } from '../src/backend/lib/seller-schema-guard';
 import { ensureBharatShipShippingSchema } from '../src/backend/lib/shipping-schema-guard';
 import { authenticateBharatShip } from '../src/backend/services/shipping/bharatship-auth';
 import { BharatShipRateService } from '../src/backend/services/shipping/bharatship-rate.service';
 import { PickupLocationService } from '../src/backend/services/shipping/pickup-location.service';
+
+function loadEnvFiles() {
+  const candidates = process.env.ENV_FILE ? [process.env.ENV_FILE] : ['.env.local', '.env'];
+  for (const rel of candidates) {
+    const abs = path.resolve(process.cwd(), rel);
+    if (!fs.existsSync(abs)) continue;
+    const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      if (process.env.ENV_FILE || !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  }
+}
+
+loadEnvFiles();
 
 async function main() {
   console.log('1. Ensuring DB compliance & BharatShip schema columns exist...');
