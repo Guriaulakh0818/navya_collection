@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 
+import { BlogHighlightSection } from '@/frontend/features/blog/components/BlogHighlightSection';
 import { FeaturedBoutiquesSection } from '@/frontend/features/marketplace/components/FeaturedBoutiquesSection';
 import { FreshArrivalsSection } from '@/frontend/features/marketplace/components/FreshArrivalsSection';
 import { HowNavyaWorksSection } from '@/frontend/features/marketplace/components/HowNavyaWorksSection';
@@ -111,6 +112,9 @@ export default async function MultiVendorMarketplaceHomePage() {
 
         {/* 9. WHY SHOP ON JIIVAAKART? (Customer Value Trust Cards) */}
         <WhyShopNavyaSection />
+
+        {/* 10. JIIVAAKART STYLE JOURNAL & BLOG SECTION */}
+        <BlogHighlightSection />
       </div>
     </div>
   );

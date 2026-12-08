@@ -3,6 +3,7 @@ import Link from 'next/link';
 export const footerLinks = {
   company: [
     { href: '/about', label: 'About Us' },
+    { href: '/blog', label: 'Blog & Style Journal' },
     { href: '/contact', label: 'Contact' },
     { href: '/become-seller', label: 'Sell on JiivaaKart' },
     { href: '/seller-agreement', label: 'Seller Agreement' },

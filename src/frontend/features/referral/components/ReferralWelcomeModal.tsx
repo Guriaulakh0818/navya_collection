@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
 import { generateUniqueReferralCode, REWARDS_CONFIG } from '@/shared/config/rewards.config';
@@ -59,7 +60,9 @@ export function ReferralWelcomeModal({
   const isStoreModalOpen = useRewardsStore((s) => s.isWelcomeModalOpen);
   const closeStoreModal = useRewardsStore((s) => s.closeWelcomeModal);
 
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
+  const [isPillDismissed, setIsPillDismissed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInstagram, setCopiedInstagram] = useState(false);
   const [originUrl, setOriginUrl] = useState('http://localhost:3000');
@@ -68,6 +71,9 @@ export function ReferralWelcomeModal({
   useEffect(() => {
     setMounted(true);
     if (typeof window !== 'undefined') {
+      if (localStorage.getItem('jiivaa_referral_pill_dismissed') === 'true') {
+        setIsPillDismissed(true);
+      }
       const p = new window.Image();
       p.src = '/brand/jiivaa/crops/journey/11-share.png';
     }
@@ -171,19 +177,39 @@ export function ReferralWelcomeModal({
 
   if (!mounted) return null;
 
-  // When modal is closed, show a neat floating pill launcher in the corner
+  // When modal is closed, show a dismissible corner launcher pill on the homepage only
   if (!isOpen) {
+    if (isPillDismissed || pathname !== '/') {
+      return null;
+    }
+
     return (
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="fixed bottom-4 left-3 sm:bottom-5 sm:left-5 z-40 inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-white/95 backdrop-blur-md border border-orange/30 shadow-lg shadow-orange/15 hover:shadow-orange/25 text-[11px] sm:text-xs font-black text-navy hover:text-orange transition-all hover:scale-105 active:scale-95 cursor-pointer"
-        title="Open Refer & Earn"
-        aria-label="Open Refer and Earn rewards popup"
-      >
-        <Gift className="w-3.5 h-3.5 text-orange animate-pulse" />
-        <span>Refer & Earn (₹{settings.referralRefereeDiscountInr})</span>
-      </button>
+      <div className="fixed bottom-4 left-3 sm:bottom-5 sm:left-5 z-40 inline-flex items-center rounded-full bg-white/95 backdrop-blur-md border border-orange/30 shadow-lg shadow-orange/15 hover:shadow-orange/25 transition-all">
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          className="inline-flex items-center gap-1.5 sm:gap-2 pl-3 pr-2 py-1.5 sm:pl-3.5 sm:py-2 text-[11px] sm:text-xs font-black text-navy hover:text-orange transition-colors cursor-pointer"
+          title="Open Refer & Earn"
+          aria-label="Open Refer and Earn rewards popup"
+        >
+          <Gift className="w-3.5 h-3.5 text-orange animate-pulse" />
+          <span>Refer &amp; Earn (₹{settings.referralRefereeDiscountInr})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setIsPillDismissed(true);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('jiivaa_referral_pill_dismissed', 'true');
+            }
+          }}
+          aria-label="Dismiss Refer and Earn badge"
+          title="Hide badge"
+          className="pr-2.5 pl-1 py-1.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </div>
     );
   }
 

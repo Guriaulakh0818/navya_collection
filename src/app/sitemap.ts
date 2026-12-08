@@ -8,6 +8,7 @@ import {
 import { CITY_SEO_THRESHOLDS, slugifyCity } from '@/features/seo';
 import { CATEGORIES } from '@/frontend/features/categories/constants/category.constants';
 import { prisma } from '@/lib/prisma';
+import { BLOG_POSTS } from '@/shared/config/blog-posts';
 
 /**
  * Dynamic Production XML Sitemap Generator for JiivaaKart Marketplace.
@@ -49,6 +50,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.8,
     },
+    {
+      url: `${baseUrl}/blog`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    },
+    ...BLOG_POSTS.filter((p) => !p.externalUrl).map((p) => ({
+      url: `${baseUrl}/blog/${p.slug}`,
+      lastModified: now,
+      changeFrequency: 'monthly' as const,
+      priority: 0.7,
+    })),
     {
       url: `${baseUrl}/faq`,
       lastModified: now,

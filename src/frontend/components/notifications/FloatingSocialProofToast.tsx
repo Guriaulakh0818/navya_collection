@@ -1,87 +1,152 @@
 'use client';
 
 import { Award, Gift, ShoppingBag, Star, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 
-const SOCIAL_ACTIVITIES = [
+interface SocialToastItem {
+  icon: typeof ShoppingBag;
+  iconColor: string;
+  bgColor: string;
+  title: string;
+  desc: string;
+  link: string;
+  time: string;
+}
+
+const DISMISS_STORAGE_KEY = 'jiivaa_social_toast_dismissed';
+
+const FALLBACK_ACTIVITIES: SocialToastItem[] = [
   {
     icon: ShoppingBag,
     iconColor: 'text-orange',
     bgColor: 'bg-orange-50',
     title: 'New Boutique Collection',
-    desc: 'Navya Collection (Hisar) just listed new festive styles!',
-    link: '/shop/navya-collection',
-    time: '2 mins ago',
+    desc: 'Verified local boutiques just listed fresh festive styles!',
+    link: '/shop?filter=new',
+    time: 'Recently',
   },
   {
     icon: Gift,
     iconColor: 'text-emerald-600',
     bgColor: 'bg-emerald-50',
     title: 'Refer & Earn Reward',
-    desc: 'A shopper from Fatehabad just earned ₹50 referral credits!',
-    link: '/account/referrals',
-    time: '5 mins ago',
-  },
-  {
-    icon: Award,
-    iconColor: 'text-amber-600',
-    bgColor: 'bg-amber-50',
-    title: 'Founding Boutique Partner',
-    desc: 'SK Boutique (Fatehabad) joined as Founding Seller #4!',
-    link: '/shop/sk-boutique',
-    time: '12 mins ago',
-  },
-  {
-    icon: Star,
-    iconColor: 'text-purple-600',
-    bgColor: 'bg-purple-50',
-    title: 'Verified 5-Star Order',
-    desc: 'Customer in Delhi received an express delivery order!',
-    link: '/shop',
-    time: '18 mins ago',
+    desc: 'Share your invite link and earn wallet rewards on first order!',
+    link: '/referral',
+    time: 'Active Offer',
   },
 ];
 
 export function FloatingSocialProofToast() {
+  const [activities, setActivities] = useState<SocialToastItem[]>(FALLBACK_ACTIVITIES);
   const [currentToastIndex, setCurrentToastIndex] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
-  const [isDismissedPermanently, setIsDismissedPermanently] = useState(false);
+  const [isDismissedPermanently, setIsDismissedPermanently] = useState(true);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    // Initial delay before showing first toast (10s)
-    const initialTimer = setTimeout(() => {
-      if (!isDismissedPermanently) {
-        setIsVisible(true);
-      }
-    }, 10000);
+    if (typeof window === 'undefined') return;
+    const dismissed = localStorage.getItem(DISMISS_STORAGE_KEY) === 'true';
+    setIsDismissedPermanently(dismissed);
+    if (dismissed) return;
 
-    // Periodic toast interval (shows for 6s, hides for 24s)
-    const interval = setInterval(() => {
-      if (isDismissedPermanently) return;
+    // Fetch real recent products & shops from live marketplace home data
+    fetch('/api/v1/marketplace/home')
+      .then((res) => res.json())
+      .then((json) => {
+        if (!json?.success || !json?.data) return;
+        const liveItems: SocialToastItem[] = [];
+        const newArrivals: any[] = Array.isArray(json.data.newArrivals)
+          ? json.data.newArrivals
+          : [];
+        const featuredShops: any[] = Array.isArray(json.data.featuredShops)
+          ? json.data.featuredShops
+          : [];
 
-      setIsVisible(true);
-      setCurrentToastIndex((prev) => (prev + 1) % SOCIAL_ACTIVITIES.length);
+        if (newArrivals[0]?.name) {
+          const item = newArrivals[0];
+          const shopLabel = item.shop?.name ? `${item.shop.name}` : 'Partner Boutique';
+          liveItems.push({
+            icon: ShoppingBag,
+            iconColor: 'text-orange',
+            bgColor: 'bg-orange-50',
+            title: 'Fresh Arrival Live',
+            desc: `${shopLabel} listed ${item.name}`,
+            link: item.slug ? `/product/${item.slug}` : '/shop',
+            time: 'New Drop',
+          });
+        }
 
-      // Auto-hide after 6 seconds
-      setTimeout(() => {
+        if (featuredShops[0]?.name) {
+          const shop = featuredShops[0];
+          liveItems.push({
+            icon: Award,
+            iconColor: 'text-amber-600',
+            bgColor: 'bg-amber-50',
+            title: 'Verified Boutique Partner',
+            desc: `${shop.name}${shop.city ? ` (${shop.city})` : ''} is open for orders`,
+            link: shop.slug ? `/shop/${shop.slug}` : '/shop',
+            time: 'Verified',
+          });
+        }
+
+        if (newArrivals[1]?.name) {
+          const item = newArrivals[1];
+          liveItems.push({
+            icon: Star,
+            iconColor: 'text-purple-600',
+            bgColor: 'bg-purple-50',
+            title: 'Trending Now',
+            desc: `${item.name}${item.price ? ` • ₹${Number(item.price)}` : ''}`,
+            link: item.slug ? `/product/${item.slug}` : '/shop',
+            time: 'Popular',
+          });
+        }
+
+        if (liveItems.length > 0) {
+          setActivities(liveItems);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (isDismissedPermanently) return;
+
+    const scheduleAutoHide = () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = setTimeout(() => {
         setIsVisible(false);
       }, 6000);
-    }, 30000);
+    };
+
+    // Show first toast at 10s AND auto-hide after 6s (fixes sticky first toast)
+    const initialTimer = setTimeout(() => {
+      setIsVisible(true);
+      scheduleAutoHide();
+    }, 10000);
+
+    // Cycle quietly every 35s (6s visible, 29s hidden)
+    const interval = setInterval(() => {
+      setCurrentToastIndex((prev) => (prev + 1) % Math.max(1, activities.length));
+      setIsVisible(true);
+      scheduleAutoHide();
+    }, 35000);
 
     return () => {
       clearTimeout(initialTimer);
       clearInterval(interval);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
-  }, [isDismissedPermanently]);
+  }, [isDismissedPermanently, activities.length]);
 
   if (!isVisible || isDismissedPermanently) return null;
 
-  const current = SOCIAL_ACTIVITIES[currentToastIndex];
+  const current = activities[currentToastIndex % activities.length] || FALLBACK_ACTIVITIES[0];
   const IconComponent = current.icon;
 
   return (
-    <div className="fixed bottom-14 left-3 sm:bottom-16 sm:left-5 z-30 max-w-xs w-[calc(100%-2rem)] sm:w-80 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl p-3 animate-in slide-in-from-bottom-5 duration-300">
+    <div className="fixed bottom-16 left-3 sm:bottom-16 sm:left-5 z-30 max-w-xs w-[calc(100%-2rem)] sm:w-80 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-xl p-3 animate-in slide-in-from-bottom-5 duration-300">
       <div className="flex items-start gap-2.5">
         <div
           className={`w-9 h-9 rounded-xl ${current.bgColor} flex items-center justify-center shrink-0 shadow-2xs`}
@@ -90,11 +155,11 @@ export function FloatingSocialProofToast() {
         </div>
 
         <div className="flex-1 pr-1 overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">
               {current.title}
             </span>
-            <span className="text-[9px] font-semibold text-slate-400 font-mono">
+            <span className="text-[9px] font-semibold text-slate-400 font-mono shrink-0">
               {current.time}
             </span>
           </div>
@@ -108,11 +173,17 @@ export function FloatingSocialProofToast() {
         </div>
 
         <button
+          type="button"
           onClick={() => {
+            if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
             setIsVisible(false);
             setIsDismissedPermanently(true);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(DISMISS_STORAGE_KEY, 'true');
+            }
           }}
-          className="text-slate-300 hover:text-slate-600 p-0.5 transition-colors cursor-pointer"
+          aria-label="Dismiss notification"
+          className="text-slate-400 hover:text-slate-700 p-0.5 transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>

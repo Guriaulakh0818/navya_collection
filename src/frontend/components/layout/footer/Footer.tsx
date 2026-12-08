@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { BRAND_ASSETS } from '@/shared/config/brand-assets';
 
 import { FooterNewsletter } from './FooterNewsletter';
+import { FooterSocial } from './FooterSocial';
+import { KnowAboutJiivaaKartBar } from './KnowAboutJiivaaKartBar';
 
 export function Footer() {
   return (
@@ -142,6 +144,13 @@ export function Footer() {
                 </a>
               </div>
             </div>
+
+            <div className="pt-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/50 mb-2.5">
+                Follow Us
+              </p>
+              <FooterSocial />
+            </div>
           </div>
 
           {/* Categories & Policies - 1 line (2 columns side-by-side) on mobile */}
@@ -189,6 +198,11 @@ export function Footer() {
                 <li>
                   <Link href="/about" className="hover:text-orange transition-colors">
                     About Us
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/blog" className="hover:text-orange transition-colors">
+                    Blog &amp; Style Journal
                   </Link>
                 </li>
                 <li>
@@ -244,16 +258,30 @@ export function Footer() {
           </div>
 
           {/* Newsletter */}
-          <div className="col-span-1 sm:col-span-2 lg:col-span-4">
-            <h4 className="font-heading text-sm font-bold text-white tracking-normal mb-3 sm:mb-4">
-              Join Our VIP Club
-            </h4>
-            <p className="text-xs text-white/80 mb-3 leading-relaxed">
-              Subscribe for exclusive discount codes, early access to new launches & insider sales.
-            </p>
-            <FooterNewsletter />
+          <div className="col-span-1 sm:col-span-2 lg:col-span-4 space-y-5">
+            <div>
+              <h4 className="font-heading text-sm font-bold text-white tracking-normal mb-3 sm:mb-4">
+                Join Our VIP Club
+              </h4>
+              <p className="text-xs text-white/80 mb-3 leading-relaxed">
+                Subscribe for exclusive discount codes, early access to new launches & insider
+                sales.
+              </p>
+              <FooterNewsletter />
+            </div>
+
+            {/* Mobile-only Social Links */}
+            <div className="sm:hidden pt-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/50 mb-2">
+                Follow JiivaaKart
+              </p>
+              <FooterSocial />
+            </div>
           </div>
         </div>
+
+        {/* Know About JiivaaKart (Ask AI Platforms) */}
+        <KnowAboutJiivaaKartBar />
 
         {/* Footer Bottom */}
         <div className="pt-6 sm:pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
