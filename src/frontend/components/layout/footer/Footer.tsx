@@ -179,7 +179,7 @@ export function Footer() {
           </div>
 
           {/* Newsletter */}
-          <div className="col-span-1 sm:col-span-2 lg:col-span-4 space-y-5">
+          <div className="col-span-1 sm:col-span-2 lg:col-span-4 space-y-4">
             <div>
               <h4 className="font-heading text-sm font-bold text-white tracking-normal mb-3 sm:mb-4">
                 Join Our VIP Club
@@ -191,6 +191,9 @@ export function Footer() {
               <FooterNewsletter />
             </div>
 
+            {/* Know About JiivaaKart (AI Models Row) directly under Join Our VIP Club */}
+            <KnowAboutJiivaaKartBar />
+
             {/* Mobile-only Social Links */}
             <div className="sm:hidden pt-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-white/50 mb-2">
@@ -200,9 +203,6 @@ export function Footer() {
             </div>
           </div>
         </div>
-
-        {/* Know About JiivaaKart (Ask AI Platforms) */}
-        <KnowAboutJiivaaKartBar />
 
         {/* Footer Bottom */}
         <div className="pt-6 sm:pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
