@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getAdminUser } from '@/backend/lib/session';
+import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { getShiprocketMetrics } from '@/backend/lib/shiprocket';
+import { getBharatShipTokenStatus } from '@/backend/services/shipping/bharatship-auth';
 import { prisma } from '@/lib/prisma';
+import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/v1/admin/shipping
- * Returns all marketplace shipments, logistics statistics, and Shiprocket connection health.
+ * Returns all marketplace shipments, logistics statistics, and BharatShip/Shiprocket connection health.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -24,6 +28,9 @@ export async function GET(request: NextRequest) {
         { status: 403 },
       );
     }
+
+    await ensureBharatShipShippingSchema();
+    const isBharatShipPrimary = LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP';
 
     const { searchParams } = new URL(request.url);
     const shopId = searchParams.get('shopId');
@@ -102,6 +109,9 @@ export async function GET(request: NextRequest) {
                     contactName: true,
                     contactPhone: true,
                     shiprocketStatus: true,
+                    bharatshipWarehouseId: true,
+                    bharatshipWarehouseName: true,
+                    bharatshipStatus: true,
                     isPrimary: true,
                   },
                 },
@@ -127,6 +137,9 @@ export async function GET(request: NextRequest) {
                 contactName: true,
                 contactPhone: true,
                 shiprocketStatus: true,
+                bharatshipWarehouseId: true,
+                bharatshipWarehouseName: true,
+                bharatshipStatus: true,
               },
             },
             items: true,
@@ -155,6 +168,8 @@ export async function GET(request: NextRequest) {
             pincode: true,
             bankAccountHolder: true,
             shiprocketPickupName: true,
+            bharatshipWarehouseId: true,
+            bharatshipWarehouseName: true,
             status: true,
             owner: {
               select: {
@@ -185,6 +200,10 @@ export async function GET(request: NextRequest) {
                 shiprocketPickupName: true,
                 shiprocketStatus: true,
                 shiprocketResponse: true,
+                bharatshipWarehouseId: true,
+                bharatshipWarehouseName: true,
+                bharatshipStatus: true,
+                bharatshipResponse: true,
                 isPrimary: true,
                 updatedAt: true,
               },
@@ -212,7 +231,9 @@ export async function GET(request: NextRequest) {
       prisma.pickupLocation.count().catch(() => 0),
       prisma.pickupLocation
         .count({
-          where: { shiprocketStatus: 'CONNECTED' },
+          where: isBharatShipPrimary
+            ? { bharatshipStatus: 'CONNECTED' }
+            : { shiprocketStatus: 'CONNECTED' },
         })
         .catch(() => 0),
     ]);
@@ -285,9 +306,13 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    // Shiprocket API Connection Health
+    // Logistics API Connection Health (BharatShip Primary + Shiprocket Secondary)
     const hasCredentials = Boolean(process.env.SHIPROCKET_EMAIL && process.env.SHIPROCKET_PASSWORD);
+    const hasBharatShipCredentials = Boolean(
+      process.env.BHARATSHIP_EMAIL && process.env.BHARATSHIP_PASSWORD,
+    );
     const metrics = getShiprocketMetrics();
+    const bharatshipTokenStatus = getBharatShipTokenStatus();
 
     return NextResponse.json({
       success: true,
@@ -302,9 +327,31 @@ export async function GET(request: NextRequest) {
           totalPickupLocations,
           connectedPickupLocations,
         },
+        logisticsHealth: {
+          primaryProvider: LOGISTICS_PROVIDER_CONFIG.primary,
+          secondaryProvider: LOGISTICS_PROVIDER_CONFIG.secondary,
+          autoFallbackEnabled: LOGISTICS_PROVIDER_CONFIG.autoFallbackEnabled,
+          primaryLabel: isBharatShipPrimary ? 'BharatShip' : 'Shiprocket',
+          webhookEndpoint: isBharatShipPrimary
+            ? '/api/v1/webhooks/logistics'
+            : '/api/v1/webhooks/shiprocket',
+          bharatship: {
+            isConfigured: hasBharatShipCredentials,
+            status: hasBharatShipCredentials ? 'ACTIVE' : 'PENDING_CREDENTIALS',
+            baseUrl: BHARATSHIP_CONFIG.baseUrl,
+            ...bharatshipTokenStatus,
+          },
+          shiprocket: {
+            isConfigured: hasCredentials,
+            status: hasCredentials ? 'ACTIVE' : 'PENDING_CREDENTIALS',
+            metrics,
+          },
+        },
         shiprocketHealth: {
-          isConfigured: hasCredentials,
-          status: hasCredentials ? 'ACTIVE' : 'PENDING_CREDENTIALS',
+          isConfigured: isBharatShipPrimary ? hasBharatShipCredentials : hasCredentials,
+          status: (isBharatShipPrimary ? hasBharatShipCredentials : hasCredentials)
+            ? 'ACTIVE'
+            : 'PENDING_CREDENTIALS',
           metrics,
         },
       },
@@ -343,13 +390,16 @@ export async function POST(request: NextRequest) {
     const { PickupLocationService } =
       await import('@/backend/services/shipping/pickup-location.service');
 
+    const primaryLabel =
+      LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP' ? 'BharatShip' : 'Shiprocket';
+
     if (action === 'SYNC_ALL_PICKUP_LOCATIONS') {
       const syncResult = await PickupLocationService.syncAllShopPickupLocations();
       return NextResponse.json({
         success: syncResult.success,
         message: syncResult.success
-          ? `Successfully synced all ${syncResult.synced} shop pickup locations to Shiprocket!`
-          : `Synced ${syncResult.synced} of ${syncResult.totalShops} pickup locations. Some failed.`,
+          ? `Successfully synced all ${syncResult.synced} shop pickup locations to ${primaryLabel}!`
+          : `Synced ${syncResult.synced} of ${syncResult.totalShops} pickup locations to ${primaryLabel}. ${syncResult.details?.[0]?.message || 'Some failed.'}`,
         data: syncResult,
       });
     }
@@ -364,14 +414,14 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'REGISTER_PICKUP_LOCATION' && pickupLocationId) {
-      const regResult = await PickupLocationService.registerWithShiprocket(pickupLocationId);
+      const regResult = await PickupLocationService.registerWithPrimaryProvider(pickupLocationId);
       return NextResponse.json(regResult);
     }
 
     if (action === 'DISPATCH_SHIPMENT' && body.shipmentId) {
       const { MultiSellerShipmentService } =
         await import('@/backend/services/shipping/multi-seller-shipment.service');
-      const dispatchResult = await MultiSellerShipmentService.dispatchShipmentToShiprocket(
+      const dispatchResult = await MultiSellerShipmentService.dispatchShipmentToPrimaryProvider(
         body.shipmentId,
       );
       return NextResponse.json(dispatchResult);

@@ -787,7 +787,7 @@ export default function SellerOrdersPage() {
                   done: trackingOrder.status !== 'PENDING',
                 },
                 {
-                  title: 'Shiprocket Pickup',
+                  title: 'Courier Pickup',
                   desc: 'Courier picked up package from warehouse',
                   done: trackingOrder.status === 'SHIPPED' || trackingOrder.status === 'DELIVERED',
                 },

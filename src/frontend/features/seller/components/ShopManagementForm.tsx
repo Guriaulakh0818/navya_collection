@@ -508,7 +508,7 @@ export function ShopManagementForm() {
                   className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:border-orange focus:outline-none font-bold shadow-xs"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">
-                  This owner name is synced with Shiprocket logistics pickup hubs, official
+                  This owner name is synced with BharatShip / logistics pickup hubs, official
                   invoices, and vendor registry.
                 </span>
               </div>
@@ -549,8 +549,8 @@ export function ShopManagementForm() {
                   className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:border-orange focus:outline-none font-semibold shadow-xs"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">
-                  Please include Shop/Plot/House number or Road name for automated Shiprocket pickup
-                  dispatch approval.
+                  Please include Shop/Plot/House number or Road name for automated BharatShip /
+                  courier pickup dispatch approval.
                 </span>
               </div>
 

@@ -31,6 +31,7 @@ export default function AdminShippingPage() {
     connectedPickupLocations: 0,
   });
   const [shiprocketHealth, setShiprocketHealth] = useState<any>(null);
+  const [logisticsHealth, setLogisticsHealth] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -40,6 +41,14 @@ export default function AdminShippingPage() {
   const [syncingShopId, setSyncingShopId] = useState<string | null>(null);
   const [syncingShipmentId, setSyncingShipmentId] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+
+  const primaryProvider = logisticsHealth?.primaryProvider || 'BHARATSHIP';
+  const isBharatShipPrimary = primaryProvider === 'BHARATSHIP';
+  const primaryLabel =
+    logisticsHealth?.primaryLabel || (isBharatShipPrimary ? 'BharatShip' : 'Shiprocket');
+  const activeEngineHealth = isBharatShipPrimary
+    ? logisticsHealth?.bharatship || shiprocketHealth
+    : logisticsHealth?.shiprocket || shiprocketHealth;
 
   const fetchShippingData = useCallback(async () => {
     setIsLoading(true);
@@ -56,6 +65,7 @@ export default function AdminShippingPage() {
         setShops(json.data.shops || []);
         setStats(json.data.stats || {});
         setShiprocketHealth(json.data.shiprocketHealth || null);
+        setLogisticsHealth(json.data.logisticsHealth || null);
       }
     } catch (err) {
       console.error('Failed to fetch admin shipping data:', err);
@@ -99,7 +109,7 @@ export default function AdminShippingPage() {
       const data = await res.json();
       if (data.success) {
         setSyncFeedback(
-          `✅ ${shopName}: ${data.message || 'Pickup location registered with Shiprocket successfully!'}`,
+          `✅ ${shopName}: ${data.message || `Pickup location registered with ${primaryLabel} successfully!`}`,
         );
       } else {
         setSyncFeedback(`❌ ${shopName}: ${data.message || 'Failed to push pickup location.'}`);
@@ -124,11 +134,11 @@ export default function AdminShippingPage() {
       const data = await res.json();
       if (data.success) {
         setSyncFeedback(
-          `✅ ${shipmentNumber}: ${data.message || 'Shipment registered with Shiprocket successfully!'}`,
+          `✅ ${shipmentNumber}: ${data.message || `Shipment registered with ${primaryLabel} successfully!`}`,
         );
       } else {
         setSyncFeedback(
-          `❌ ${shipmentNumber}: ${data.message || 'Failed to dispatch to Shiprocket.'}`,
+          `❌ ${shipmentNumber}: ${data.message || `Failed to dispatch to ${primaryLabel}.`}`,
         );
       }
       await fetchShippingData();
@@ -153,7 +163,7 @@ export default function AdminShippingPage() {
             Marketplace Shipping & Logistics Hub
           </h1>
           <p className="text-xs text-slate-500 mt-1 font-medium">
-            Monitor multi-seller shipments, track Shiprocket courier dispatches, inspect pickup
+            Monitor multi-seller shipments, track {primaryLabel} courier dispatches, inspect pickup
             locations, and audit AWBs.
           </p>
         </div>
@@ -165,7 +175,9 @@ export default function AdminShippingPage() {
             className="px-4 py-2 bg-orange hover:bg-orange-600 text-white font-extrabold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60 active:scale-95"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncingPickups ? 'animate-spin' : ''}`} />
-            {isSyncingPickups ? 'Syncing All with Shiprocket...' : '⚡ Push All to Shiprocket'}
+            {isSyncingPickups
+              ? `Syncing All with ${primaryLabel}...`
+              : `⚡ Push All to ${primaryLabel}`}
           </button>
 
           <button
@@ -237,30 +249,36 @@ export default function AdminShippingPage() {
         </div>
       </div>
 
-      {/* Shiprocket Connection Health Card */}
+      {/* Logistics Engine Connection Health Card */}
       <div className="bg-slate-900 text-white rounded-3xl p-6 shadow-md border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-orange/10 border border-orange/20 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6 text-orange" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-extrabold text-base text-white">
-                Shiprocket API Multi-Seller Engine
+                {primaryLabel} API Multi-Seller Engine
               </h3>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                  shiprocketHealth?.isConfigured
+                  activeEngineHealth?.isConfigured
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                     : 'bg-orange/10 text-orange border border-orange/30'
                 }`}
               >
-                {shiprocketHealth?.status || 'PENDING_CREDENTIALS'}
+                {activeEngineHealth?.status || 'PENDING_CREDENTIALS'}
               </span>
+              {isBharatShipPrimary && (
+                <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                  Secondary: Shiprocket ({logisticsHealth?.shiprocket?.status || 'STANDBY'})
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Automated multi-pickup token caching, rate limiting (100 req/min), AWB generation &
-              webhook receiver active.
+              {isBharatShipPrimary
+                ? 'Automated multi-seller warehouse sync, live rate calculator, AWB label generation & unified webhook receiver active.'
+                : 'Automated multi-pickup token caching, rate limiting (100 req/min), AWB generation & webhook receiver active.'}
             </p>
           </div>
         </div>
@@ -276,7 +294,9 @@ export default function AdminShippingPage() {
           </button>
           <div className="text-right">
             <p className="text-slate-400 text-[11px]">Webhook Endpoint</p>
-            <code className="text-orange font-mono text-[11px]">/api/v1/webhooks/shiprocket</code>
+            <code className="text-orange font-mono text-[11px]">
+              {logisticsHealth?.webhookEndpoint || '/api/v1/webhooks/logistics'}
+            </code>
           </div>
         </div>
       </div>
@@ -307,7 +327,7 @@ export default function AdminShippingPage() {
           }`}
         >
           <Building2 className="w-4 h-4" />
-          <span>Shops & Pickup Hubs (Shiprocket Addresses)</span>
+          <span>Shops & Pickup Hubs ({primaryLabel} Warehouses)</span>
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-navy/10 text-navy font-bold">
             {shops.length}
           </span>
@@ -322,11 +342,11 @@ export default function AdminShippingPage() {
               <div>
                 <h2 className="font-extrabold text-navy text-sm flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-orange" />
-                  Registered Boutique Shops & Shiprocket Pickup Locations
+                  Registered Boutique Shops & {primaryLabel} Pickup Locations
                 </h2>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  View seller addresses, contact persons, registered Shiprocket pickup nicknames,
-                  and push them individually to Shiprocket.
+                  View seller addresses, contact persons, registered {primaryLabel} warehouse IDs,
+                  and push them individually to {primaryLabel}.
                 </p>
               </div>
               <span className="text-xs font-bold text-slate-600 bg-white px-3 py-1 rounded-xl border border-slate-200">
@@ -347,8 +367,8 @@ export default function AdminShippingPage() {
                       <th className="p-4">Shop Name & Code</th>
                       <th className="p-4">Contact Person / Owner</th>
                       <th className="p-4">Pickup Warehouse Address</th>
-                      <th className="p-4">Shiprocket Pickup Nickname</th>
-                      <th className="p-4">Shiprocket Status</th>
+                      <th className="p-4">{primaryLabel} Hub / Warehouse ID</th>
+                      <th className="p-4">{primaryLabel} Status</th>
                       <th className="p-4 text-right">Direct Action</th>
                     </tr>
                   </thead>
@@ -377,8 +397,21 @@ export default function AdminShippingPage() {
                         primaryLocation?.locationCode ||
                         shop.shiprocketPickupName ||
                         `${shop.shopCode || 'SHOP'}-PKP1`;
-                      const shiprocketStatus = primaryLocation?.shiprocketStatus || 'PENDING';
-                      const isConnected = shiprocketStatus === 'CONNECTED';
+                      const bharatshipWarehouseId =
+                        primaryLocation?.bharatshipWarehouseId ||
+                        shop.bharatshipWarehouseId ||
+                        null;
+                      const bharatshipWarehouseName =
+                        primaryLocation?.bharatshipWarehouseName ||
+                        shop.bharatshipWarehouseName ||
+                        null;
+                      const primaryStatus = isBharatShipPrimary
+                        ? primaryLocation?.bharatshipStatus || 'PENDING'
+                        : primaryLocation?.shiprocketStatus || 'PENDING';
+                      const primaryResponse = isBharatShipPrimary
+                        ? primaryLocation?.bharatshipResponse
+                        : primaryLocation?.shiprocketResponse;
+                      const isConnected = primaryStatus === 'CONNECTED';
                       const isPushing = syncingShopId === shop.id;
 
                       return (
@@ -421,8 +454,13 @@ export default function AdminShippingPage() {
 
                           <td className="p-4 font-mono">
                             <div className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded-lg inline-block text-[11px] border border-slate-200">
-                              {locationCode}
+                              {bharatshipWarehouseName || locationCode}
                             </div>
+                            {bharatshipWarehouseId && (
+                              <div className="text-[10px] text-emerald-700 font-bold mt-1">
+                                Warehouse ID: #{bharatshipWarehouseId}
+                              </div>
+                            )}
                           </td>
 
                           <td className="p-4">
@@ -431,7 +469,7 @@ export default function AdminShippingPage() {
                                 className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold flex items-center gap-1 w-fit ${
                                   isConnected
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
-                                    : shiprocketStatus === 'FAILED'
+                                    : primaryStatus === 'FAILED'
                                       ? 'bg-rose-50 text-rose-700 border border-rose-300'
                                       : 'bg-orange/10 text-orange border border-orange/30'
                                 }`}
@@ -441,16 +479,13 @@ export default function AdminShippingPage() {
                                 ) : (
                                   <Clock className="w-3 h-3 text-orange" />
                                 )}
-                                {shiprocketStatus}
+                                {primaryStatus}
                               </span>
-                              {shiprocketStatus === 'FAILED' &&
-                                (primaryLocation?.shiprocketResponse?.message ||
-                                  primaryLocation?.shiprocketResponse?.error) && (
+                              {primaryStatus === 'FAILED' &&
+                                (primaryResponse?.message || primaryResponse?.error) && (
                                   <p className="text-[10px] text-rose-600 max-w-[200px] leading-tight break-words font-medium">
                                     {String(
-                                      primaryLocation.shiprocketResponse?.message ||
-                                        primaryLocation.shiprocketResponse?.error ||
-                                        '',
+                                      primaryResponse?.message || primaryResponse?.error || '',
                                     )}
                                   </p>
                                 )}
@@ -471,8 +506,8 @@ export default function AdminShippingPage() {
                               {isPushing
                                 ? 'Pushing...'
                                 : isConnected
-                                  ? 'Re-Sync with Shiprocket'
-                                  : '⚡ Push to Shiprocket'}
+                                  ? `Re-Sync with ${primaryLabel}`
+                                  : `⚡ Push to ${primaryLabel}`}
                             </button>
                           </td>
                         </tr>
@@ -652,14 +687,14 @@ export default function AdminShippingPage() {
 
                           <td className="p-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
-                              {!shp.shiprocketOrderId ? (
+                              {!(shp.bharatshipOrderId || shp.shiprocketOrderId) ? (
                                 <button
                                   onClick={() =>
                                     handlePushSingleShipment(shp.id, shp.shipmentNumber)
                                   }
                                   disabled={syncingShipmentId === shp.id}
                                   className="px-2.5 py-1 bg-orange hover:bg-orange-600 text-white font-extrabold rounded-lg text-[11px] flex items-center gap-1 shadow-xs cursor-pointer disabled:opacity-60 transition-all active:scale-95"
-                                  title="Push Order to Shiprocket"
+                                  title={`Push Order to ${primaryLabel}`}
                                 >
                                   <RefreshCw
                                     className={`w-3 h-3 ${syncingShipmentId === shp.id ? 'animate-spin' : ''}`}
@@ -671,11 +706,15 @@ export default function AdminShippingPage() {
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  <span>Synced</span>
+                                  <span>
+                                    {shp.bharatshipOrderId
+                                      ? 'BharatShip Synced'
+                                      : 'Shiprocket Synced'}
+                                  </span>
                                 </span>
                               )}
 
-                              {shp.awbCode && (
+                              {shp.awbCode && shp.logisticsProvider === 'SHIPROCKET' && (
                                 <a
                                   href={`https://shiprocket.co/tracking/${shp.awbCode}`}
                                   target="_blank"
@@ -814,18 +853,26 @@ export default function AdminShippingPage() {
               </div>
             </div>
 
-            {/* Shiprocket Meta status */}
+            {/* Logistics Meta status */}
             <div className="bg-slate-50 p-3 rounded-2xl flex items-center justify-between text-xs">
               <div>
-                <p className="font-bold text-slate-700">Shiprocket Status</p>
+                <p className="font-bold text-slate-700">
+                  {selectedShipment.bharatshipOrderId
+                    ? 'BharatShip Status'
+                    : selectedShipment.shiprocketOrderId
+                      ? 'Shiprocket Status'
+                      : `${primaryLabel} Status`}
+                </p>
                 <p className="text-[11px] text-slate-500 font-mono">
-                  {selectedShipment.shiprocketOrderId
-                    ? `Order ID: ${selectedShipment.shiprocketOrderId} • Shipment ID: ${selectedShipment.shiprocketShipmentId || 'N/A'}`
-                    : 'Not yet pushed to Shiprocket'}
+                  {selectedShipment.bharatshipOrderId
+                    ? `BharatShip Order ID: ${selectedShipment.bharatshipOrderId}${selectedShipment.awbCode ? ` • AWB: ${selectedShipment.awbCode}` : ''}`
+                    : selectedShipment.shiprocketOrderId
+                      ? `Order ID: ${selectedShipment.shiprocketOrderId} • Shipment ID: ${selectedShipment.shiprocketShipmentId || 'N/A'}`
+                      : `Not yet pushed to ${primaryLabel}`}
                 </p>
               </div>
               <div>
-                {selectedShipment.shiprocketOrderId ? (
+                {selectedShipment.bharatshipOrderId || selectedShipment.shiprocketOrderId ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                     Synced
@@ -841,7 +888,7 @@ export default function AdminShippingPage() {
 
             {/* Action Buttons in Modal */}
             <div className="flex items-center gap-3 pt-2">
-              {!selectedShipment.shiprocketOrderId && (
+              {!(selectedShipment.bharatshipOrderId || selectedShipment.shiprocketOrderId) && (
                 <button
                   onClick={() => {
                     handlePushSingleShipment(selectedShipment.id, selectedShipment.shipmentNumber);
@@ -855,8 +902,8 @@ export default function AdminShippingPage() {
                   />
                   <span>
                     {syncingShipmentId === selectedShipment.id
-                      ? 'Pushing to Shiprocket...'
-                      : '⚡ Push to Shiprocket Now'}
+                      ? `Pushing to ${primaryLabel}...`
+                      : `⚡ Push to ${primaryLabel} Now`}
                   </span>
                 </button>
               )}
