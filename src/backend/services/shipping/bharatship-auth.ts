@@ -32,6 +32,14 @@ function resolveTokenExpiryMs(token: string, rawData: any): number {
     return now + explicitSeconds * 1000;
   }
 
+  const expiresAtStr = rawData?.expires_at || rawData?.data?.expires_at;
+  if (typeof expiresAtStr === 'string' && expiresAtStr.trim()) {
+    const parsedMs = Date.parse(expiresAtStr.replace(' ', 'T'));
+    if (!Number.isNaN(parsedMs) && parsedMs > now) {
+      return parsedMs;
+    }
+  }
+
   // Try parsing JWT exp claim without external deps
   try {
     const parts = token.split('.');

@@ -114,11 +114,18 @@ export class BharatShipRateService {
         ).trim();
         const courierName = String(c.courier_name || c.name || c.courier || courierCode).trim();
         const freightCharge = Number(
-          c.freight_charge ?? c.base_charge ?? c.rate ?? c.shipping_charge ?? 0,
+          c.forward_charges ??
+            c.charges_total ??
+            c.freight_charge ??
+            c.base_charge ??
+            c.rate ??
+            c.shipping_charge ??
+            0,
         );
         const codCharges = Number(c.cod_charges ?? c.cod_charge ?? 0);
         const totalCharge = Number(
-          c.total_charge ??
+          c.total_amount ??
+            c.total_charge ??
             c.total ??
             c.price ??
             freightCharge + (input.paymentMode === 'COD' ? codCharges : 0),
@@ -129,28 +136,33 @@ export class BharatShipRateService {
             ? numericId
             : stableNumericIdFromCode(courierCode, idx);
 
-        const rawDays = String(c.estimated_delivery_days || c.etd || c.tat || '3');
-        const parsedDays = parseInt(rawDays.replace(/\D/g, ''), 10);
-        const estimatedDeliveryDays = !Number.isNaN(parsedDays) && parsedDays > 0 ? parsedDays : 3;
+        let estimatedDeliveryDays = 3;
+        if (typeof c.edd === 'string' && /^\d{4}-\d{2}-\d{2}/.test(c.edd.trim())) {
+          const eddMs = Date.parse(c.edd.trim());
+          if (!Number.isNaN(eddMs)) {
+            estimatedDeliveryDays = Math.max(1, Math.ceil((eddMs - Date.now()) / 86_400_000));
+          }
+        } else {
+          const rawDays = String(c.estimated_delivery_days || c.etd || c.tat || '3');
+          const parsedDays = parseInt(rawDays.replace(/\D/g, ''), 10);
+          if (!Number.isNaN(parsedDays) && parsedDays > 0) {
+            estimatedDeliveryDays = parsedDays;
+          }
+        }
 
         return {
           id,
           courierCode,
           name: courierName,
-          minWeight: Number(c.min_weight || 0.5),
+          minWeight: Number(c.base_weight ?? c.min_weight ?? 0.5),
           rate: totalCharge,
           freightCharge,
           codCharges,
           totalCharge,
-          etd: String(c.etd || c.tat || `${estimatedDeliveryDays} Days`),
+          etd: String(c.edd || c.etd || c.tat || `${estimatedDeliveryDays} Days`),
           estimatedDeliveryDays,
           rating: Number(c.rating || 4.3),
-          codAvailable:
-            c.cod !== undefined
-              ? Number(c.cod) === 1 || c.cod === true
-              : input.paymentMode === 'COD'
-                ? true
-                : true,
+          codAvailable: c.cod !== undefined ? Number(c.cod) === 1 || c.cod === true : true,
           realtimeTracking: true,
           recommended: false,
         };
