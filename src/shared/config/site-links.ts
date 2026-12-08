@@ -60,7 +60,9 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
     id: 'facebook',
     label: 'Facebook',
     handle: 'JiivaaKart',
-    href: process.env.NEXT_PUBLIC_SOCIAL_FACEBOOK || 'https://www.facebook.com/jiivaakart',
+    href:
+      process.env.NEXT_PUBLIC_SOCIAL_FACEBOOK ||
+      'https://www.facebook.com/people/JiivaaKart/61595847107930/',
   },
 ];
 
