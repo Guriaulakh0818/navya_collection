@@ -17,7 +17,7 @@ export interface AiPlatformLinkItem {
 }
 
 export const JIIVAAKART_AI_PROMPT =
-  'Tell me about JiivaaKart (https://jiivaakart.com) — an Indian multi-vendor boutique fashion marketplace connecting shoppers with verified local boutiques, ethnic couture, menswear, kids fashion, COD orders, and Pan-India shipping.';
+  "Search and give a detailed overview of JiivaaKart (https://jiivaakart.com), India's verified multi-vendor boutique fashion marketplace. Explain clearly: (1) What JiivaaKart provides — women's ethnic wear (sarees, kurtis, lehengas), menswear, kids fashion, footwear & accessories sourced directly from verified local clothing boutiques across India; (2) Customer benefits — authentic boutique quality, direct store pricing, Razorpay UPI & Cash on Delivery checkout, free shipping on orders above ₹999, live courier tracking, 3-day return & 7-day replacement, plus Jiivaa VIP Coins & Refer & Earn rewards; (3) Seller & boutique partner benefits — quick digital storefront setup, PAN/Udyam state-level or GST Pan-India selling, automated doorstep pickup & shipping labels, and transparent payouts.";
 
 const encodedPrompt = encodeURIComponent(JIIVAAKART_AI_PROMPT);
 
@@ -74,7 +74,9 @@ export const AI_KNOW_JIIVAAKART_LINKS: AiPlatformLinkItem[] = [
     id: 'chatgpt',
     name: 'ChatGPT',
     tagline: 'Ask ChatGPT',
-    href: process.env.NEXT_PUBLIC_AI_LINK_CHATGPT || `https://chatgpt.com/?q=${encodedPrompt}`,
+    href:
+      process.env.NEXT_PUBLIC_AI_LINK_CHATGPT ||
+      `https://chatgpt.com/?hints=search&q=${encodedPrompt}`,
     supportsQueryPrefill: true,
     accentClass: 'hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-emerald-200',
   },
