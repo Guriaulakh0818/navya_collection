@@ -17,6 +17,7 @@ import {
   generateCategoryMetadata,
   JsonLd,
 } from '@/frontend/features/seo';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 function optimizeCloudinaryUrl(url?: string | null, width: number = 500): string {
   if (!url) return '';
@@ -996,9 +997,10 @@ const getCachedCategoryPageData = unstable_cache(
       };
     });
 
-    return { dbCategory, category, products };
+    const diversifiedProducts = diversifyProductOrder(products);
+    return { dbCategory, category, products: diversifiedProducts };
   },
-  ['category-page-data-v1'],
+  ['category-page-data-v2'],
   { revalidate: 300, tags: ['products', 'categories'] },
 );
 

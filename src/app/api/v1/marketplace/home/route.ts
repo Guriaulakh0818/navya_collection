@@ -6,6 +6,7 @@ import {
   getSellerDeliveryScope,
   hasValidGst,
 } from '@/shared/utils/gst-eligibility';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export const revalidate = 120; // 2 minutes Edge CDN cache
 
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
           createdAt: true,
         },
       }),
-      // 3. Trending Products (Only from Approved Shops)
+      // 3. Trending Products (Only from Approved Shops - wider pool for diversity)
       prisma.product.findMany({
         where: {
           status: 'active',
@@ -82,8 +83,8 @@ export async function GET(request: Request) {
             deletedAt: null,
           },
         },
-        take: 8,
-        orderBy: { rating: 'desc' },
+        take: 32,
+        orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
         include: {
           images: {
             select: { imageUrl: true },
@@ -108,8 +109,12 @@ export async function GET(request: Request) {
         where: {
           status: 'active',
           deletedAt: null,
+          shop: {
+            status: 'APPROVED',
+            deletedAt: null,
+          },
         },
-        take: 12,
+        take: 48,
         orderBy: { createdAt: 'desc' },
         include: {
           images: {
@@ -126,9 +131,13 @@ export async function GET(request: Request) {
         where: {
           status: 'active',
           deletedAt: null,
+          shop: {
+            status: 'APPROVED',
+            deletedAt: null,
+          },
         },
-        take: 12,
-        orderBy: { price: 'desc' },
+        take: 32,
+        orderBy: [{ price: 'desc' }, { createdAt: 'desc' }],
         include: {
           images: {
             select: { imageUrl: true },
@@ -201,21 +210,32 @@ export async function GET(request: Request) {
     const matchesState = (shop: any) =>
       !customerState || !shop || canSellerDeliverToState(shop, customerState).allowed;
 
+    const diversifiedTrending = diversifyProductOrder(
+      (trendingProducts || []).filter((p) => matchesState(p.shop)).map(filterAndSanitizeProduct),
+      { limit: 8 },
+    );
+    const trendingIds = diversifiedTrending.map((p: any) => String(p.id));
+
+    const diversifiedNewArrivals = diversifyProductOrder(
+      (newArrivals || []).filter((p) => matchesState(p.shop)).map(filterAndSanitizeProduct),
+      { limit: 12, preferDistinctFromIds: trendingIds },
+    );
+    const seenIds = [...trendingIds, ...diversifiedNewArrivals.map((p: any) => String(p.id))];
+
+    const diversifiedBestSellers = diversifyProductOrder(
+      (bestSellers || []).filter((p) => matchesState(p.shop)).map(filterAndSanitizeProduct),
+      { limit: 12, preferDistinctFromIds: seenIds },
+    );
+
     return NextResponse.json(
       {
         success: true,
         data: {
           featuredShops: (featuredShops || []).filter(matchesState).map(sanitizeShopCompliance),
           recentShops: (recentShops || []).filter(matchesState).map(sanitizeShopCompliance),
-          trendingProducts: (trendingProducts || [])
-            .filter((p) => matchesState(p.shop))
-            .map(filterAndSanitizeProduct),
-          newArrivals: (newArrivals || [])
-            .filter((p) => matchesState(p.shop))
-            .map(filterAndSanitizeProduct),
-          bestSellers: (bestSellers || [])
-            .filter((p) => matchesState(p.shop))
-            .map(filterAndSanitizeProduct),
+          trendingProducts: diversifiedTrending,
+          newArrivals: diversifiedNewArrivals,
+          bestSellers: diversifiedBestSellers,
           categories,
           coupons,
         },

@@ -32,6 +32,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { ProductCard } from '@/frontend/features/products/components/ProductCard';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export interface CategoryFilteredViewProps {
   initialProducts: any[];
@@ -1096,6 +1097,10 @@ export function CategoryFilteredView({
     }
 
     // Sorting
+    if (sortBy === 'popularity') {
+      return diversifyProductOrder(list);
+    }
+
     list.sort((a, b) => {
       if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
       if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);

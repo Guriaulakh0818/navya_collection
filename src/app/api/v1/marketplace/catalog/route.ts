@@ -7,6 +7,7 @@ import {
   getSellerDeliveryScope,
   hasValidGst,
 } from '@/shared/utils/gst-eligibility';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export const revalidate = 120; // 2 minutes Edge CDN cache
 
@@ -425,12 +426,14 @@ export async function GET(request: Request) {
           : null,
       }));
 
+    const diversifiedProducts = diversifyProductOrder(eligibleProducts);
+
     return NextResponse.json(
       {
         success: true,
         data: {
           shops: eligibleShops,
-          products: eligibleProducts,
+          products: diversifiedProducts,
           categories: dbCategories,
         },
       },

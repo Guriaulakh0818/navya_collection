@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export interface MarketplaceSearchOptions {
   q?: string;
@@ -208,9 +209,12 @@ export class MarketplaceSearchService {
         : [],
     ]);
 
+    const finalProducts =
+      !options.sort || options.sort === 'relevance' ? diversifyProductOrder(products) : products;
+
     return {
       query: q,
-      products,
+      products: finalProducts,
       shops,
       categories,
       pagination: {

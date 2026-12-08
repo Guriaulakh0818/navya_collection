@@ -7,6 +7,7 @@ import { generateShopJsonLdSchemas, generateShopMetadata, JsonLd } from '@/featu
 import { ShopProfileStorefront } from '@/frontend/features/shop/components/ShopProfileStorefront';
 import { prisma } from '@/lib/prisma';
 import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export const revalidate = 300; // Incremental Static Revalidation (ISR) every 5 minutes
 export const dynamicParams = true;
@@ -133,19 +134,21 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
         hasGst: hasValidGst(shop.gstin),
         deliveryScope: getSellerDeliveryScope(shop.gstin),
       },
-      products: products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        slug: p.slug,
-        sku: p.sku,
-        price: Number(p.price || 0),
-        compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
-        stock: p.stock || 0,
-        rating: p.rating || 0,
-        reviewCount: p.reviewCount || 0,
-        images: p.images,
-        category: p.category,
-      })),
+      products: diversifyProductOrder(
+        products.map((p) => ({
+          id: p.id,
+          name: p.name,
+          slug: p.slug,
+          sku: p.sku,
+          price: Number(p.price || 0),
+          compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
+          stock: p.stock || 0,
+          rating: p.rating || 0,
+          reviewCount: p.reviewCount || 0,
+          images: p.images,
+          category: p.category,
+        })),
+      ),
       categories,
     };
   } catch (error) {

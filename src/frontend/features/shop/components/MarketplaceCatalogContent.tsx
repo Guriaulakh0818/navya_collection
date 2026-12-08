@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShopAvatar } from '@/frontend/components/ui/default-profile-avatar';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 import { useLocationStore } from '@/stores';
 
 const DELIVERY_STATES = [
@@ -69,7 +70,7 @@ export function MarketplaceCatalogContent() {
   const clearLocation = useLocationStore((s) => s.clearLocation);
   const [minPrice, setMinPrice] = useState<string>('');
   const [maxPrice, setMaxPrice] = useState<string>('');
-  const [sortBy, setSortBy] = useState<string>('newest');
+  const [sortBy, setSortBy] = useState<string>('featured');
 
   const [shops, setShops] = useState<any[]>([]);
   const [followedShopIds, setFollowedShopIds] = useState<string[]>([]);
@@ -102,7 +103,7 @@ export function MarketplaceCatalogContent() {
     } else if (filter === 'offers' || filter === 'sale' || filter === 'discount') {
       setSortBy('discount');
     } else {
-      setSortBy('newest');
+      setSortBy('featured');
     }
     if (view === 'shops' || view === 'shops-grid' || view === 'shops_grid') {
       setActiveView('shops');
@@ -406,20 +407,23 @@ export function MarketplaceCatalogContent() {
   });
 
   // Sort Products
-  const sortedProducts = [...filteredProducts].sort((a, b) => {
-    if (sortBy === 'price_asc') return Number(a.price) - Number(b.price);
-    if (sortBy === 'price_desc') return Number(b.price) - Number(a.price);
-    if (sortBy === 'popular') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
-    if (sortBy === 'discount') {
-      const getDiscPct = (item: any) => {
-        const p = Number(item.price || 0);
-        const cp = Number(item.compareAtPrice || 0);
-        return cp > p && cp > 0 ? (cp - p) / cp : 0;
-      };
-      return getDiscPct(b) - getDiscPct(a);
-    }
-    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-  });
+  const sortedProducts =
+    sortBy === 'featured'
+      ? diversifyProductOrder(filteredProducts)
+      : [...filteredProducts].sort((a, b) => {
+          if (sortBy === 'price_asc') return Number(a.price) - Number(b.price);
+          if (sortBy === 'price_desc') return Number(b.price) - Number(a.price);
+          if (sortBy === 'popular') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+          if (sortBy === 'discount') {
+            const getDiscPct = (item: any) => {
+              const p = Number(item.price || 0);
+              const cp = Number(item.compareAtPrice || 0);
+              return cp > p && cp > 0 ? (cp - p) / cp : 0;
+            };
+            return getDiscPct(b) - getDiscPct(a);
+          }
+          return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
 
   // Filter Shops
   const filteredShops = shops.filter((s) => {
@@ -728,6 +732,7 @@ export function MarketplaceCatalogContent() {
                 onChange={(e) => setSortBy(e.target.value)}
                 className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-bold focus:border-navy focus:outline-none cursor-pointer ml-auto"
               >
+                <option value="featured">Recommended (Mixed)</option>
                 <option value="newest">Newest Arrivals</option>
                 <option value="discount">Biggest Discounts</option>
                 <option value="price_asc">Price: Low to High</option>

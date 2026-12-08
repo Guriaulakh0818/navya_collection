@@ -3,6 +3,7 @@ import { unstable_cache } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
 import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 const safeCache = typeof cache === 'function' ? cache : (fn: any) => fn;
 
@@ -128,11 +129,12 @@ const fetchMarketplaceHomeData = async () => {
             },
             products: {
               where: { deletedAt: null, status: 'active' },
-              take: 4,
+              take: 10,
               orderBy: { createdAt: 'desc' },
               select: {
                 id: true,
                 name: true,
+                category: { select: { id: true, name: true, slug: true } },
                 images: {
                   select: { imageUrl: true },
                   take: 1,
@@ -144,7 +146,7 @@ const fetchMarketplaceHomeData = async () => {
         })
         .catch(() => []),
 
-      // 2. Trending Products (Only from Approved Shops)
+      // 2. Trending Products (Only from Approved Shops - wider pool for diverse interleaving)
       prisma.product
         .findMany({
           where: {
@@ -152,8 +154,8 @@ const fetchMarketplaceHomeData = async () => {
             deletedAt: null,
             shop: { status: 'APPROVED', deletedAt: null },
           },
-          take: 8,
-          orderBy: { rating: 'desc' },
+          take: 32,
+          orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
           select: {
             id: true,
             name: true,
@@ -197,7 +199,7 @@ const fetchMarketplaceHomeData = async () => {
         })
         .catch(() => []),
 
-      // 3. New Arrivals Products (Only from Approved Active Shops)
+      // 3. New Arrivals Products (Only from Approved Active Shops - wider pool for diversity)
       prisma.product
         .findMany({
           where: {
@@ -205,7 +207,7 @@ const fetchMarketplaceHomeData = async () => {
             deletedAt: null,
             shop: { status: 'APPROVED', deletedAt: null },
           },
-          take: 12,
+          take: 48,
           orderBy: { createdAt: 'desc' },
           select: {
             id: true,
@@ -249,8 +251,8 @@ const fetchMarketplaceHomeData = async () => {
             deletedAt: null,
             shop: { status: 'APPROVED', deletedAt: null },
           },
-          take: 6,
-          orderBy: { price: 'desc' },
+          take: 32,
+          orderBy: [{ price: 'desc' }, { createdAt: 'desc' }],
           select: {
             id: true,
             name: true,
@@ -274,12 +276,38 @@ const fetchMarketplaceHomeData = async () => {
 
     const isNonNullable = <T>(val: T): val is NonNullable<T> => Boolean(val);
 
+    const sanitizedShops = (featuredShops || [])
+      .map((s: any) =>
+        sanitizeShop({
+          ...s,
+          products: diversifyProductOrder(s.products || [], { limit: 4 }),
+        }),
+      )
+      .filter(isNonNullable);
+
+    const diversifiedTrending = diversifyProductOrder(
+      (trendingProducts || []).map(sanitizeProduct).filter(isNonNullable),
+      { limit: 8 },
+    );
+    const trendingIds = diversifiedTrending.map((p) => p.id);
+
+    const diversifiedNewArrivals = diversifyProductOrder(
+      (newArrivals || []).map(sanitizeProduct).filter(isNonNullable),
+      { limit: 12, preferDistinctFromIds: trendingIds },
+    );
+    const seenIds = [...trendingIds, ...diversifiedNewArrivals.map((p) => p.id)];
+
+    const diversifiedBestSellers = diversifyProductOrder(
+      (bestSellers || []).map(sanitizeProduct).filter(isNonNullable),
+      { limit: 6, preferDistinctFromIds: seenIds },
+    );
+
     return {
-      featuredShops: (featuredShops || []).map(sanitizeShop).filter(isNonNullable),
+      featuredShops: sanitizedShops,
       recentShops: [],
-      trendingProducts: (trendingProducts || []).map(sanitizeProduct).filter(isNonNullable),
-      newArrivals: (newArrivals || []).map(sanitizeProduct).filter(isNonNullable),
-      bestSellers: (bestSellers || []).map(sanitizeProduct).filter(isNonNullable),
+      trendingProducts: diversifiedTrending,
+      newArrivals: diversifiedNewArrivals,
+      bestSellers: diversifiedBestSellers,
       categories: [],
       offers: [],
     };

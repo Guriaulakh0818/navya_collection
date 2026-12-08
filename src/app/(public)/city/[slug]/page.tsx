@@ -16,6 +16,7 @@ import {
   SEO_CONSTANTS,
   slugifyCity,
 } from '@/frontend/features/seo';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -242,7 +243,7 @@ export default async function CityMarketplacePage({ params }: Props) {
       notFound();
     }
 
-    cityProducts = rawProducts.slice(0, 24).map((p) => {
+    cityProducts = diversifyProductOrder(rawProducts, { limit: 24 }).map((p) => {
       const primary = p.images.find((img) => img.isPrimary) || p.images[0];
       return {
         ...p,

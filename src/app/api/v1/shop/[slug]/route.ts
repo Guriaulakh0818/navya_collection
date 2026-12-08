@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -164,7 +165,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                   ? null
                   : shop.logo,
           },
-          products,
+          products: sort === 'newest' ? diversifyProductOrder(products) : products,
           categories: shopCategories,
           relatedProducts,
         },
