@@ -296,7 +296,14 @@ export function ShopManagementForm() {
       if (data.success) {
         showToast('Shop branding, policies & SEO updated successfully!', 'success');
       } else {
-        showToast(data.message || 'Failed to update shop customization.', 'error');
+        const firstFieldErr =
+          data.errors && typeof data.errors === 'object'
+            ? Object.values(data.errors).flat().find(Boolean)
+            : null;
+        showToast(
+          (firstFieldErr as string) || data.message || 'Failed to update shop customization.',
+          'error',
+        );
       }
     } catch (err: any) {
       showToast(err.message || 'An error occurred while saving.', 'error');

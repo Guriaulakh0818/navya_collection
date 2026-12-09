@@ -184,11 +184,16 @@ export async function PUT(req: Request) {
     const validationResult = shopManagementSchema.safeParse(body);
 
     if (!validationResult.success) {
+      const fieldErrors = validationResult.error.flatten().fieldErrors;
+      const firstError =
+        Object.values(fieldErrors)
+          .flat()
+          .find((m) => typeof m === 'string' && m.length > 0) || 'Validation failed';
       return NextResponse.json(
         {
           success: false,
-          message: 'Validation failed',
-          errors: validationResult.error.flatten().fieldErrors,
+          message: firstError,
+          errors: fieldErrors,
         },
         { status: 400 },
       );

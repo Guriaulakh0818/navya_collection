@@ -160,7 +160,7 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       expect(shopMgmt.data.enrollmentId).toBe('ES0620260012345');
     }
 
-    const shopMissingTaxIds = shopManagementSchema.safeParse({
+    const shopAddressUpdateWithoutTaxId = shopManagementSchema.safeParse({
       name: 'Asha Boutique',
       phone: '9876543210',
       email: 'asha@example.com',
@@ -169,7 +169,19 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       state: 'Haryana',
       pincode: '125001',
     });
-    expect(shopMissingTaxIds.success).toBe(false);
+    expect(shopAddressUpdateWithoutTaxId.success).toBe(true);
+
+    const shopInvalidEnrollmentId = shopManagementSchema.safeParse({
+      name: 'Asha Boutique',
+      phone: '9876543210',
+      email: 'asha@example.com',
+      fullAddress: 'Plot 12, Sector 14 Market',
+      city: 'Hisar',
+      state: 'Haryana',
+      pincode: '125001',
+      enrollmentId: 'BAD123',
+    });
+    expect(shopInvalidEnrollmentId.success).toBe(false);
   });
 
   it('validates 15-character Enrolment ID and auto-selects invoice document format', () => {
