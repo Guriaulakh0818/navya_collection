@@ -14,6 +14,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 const CACHE_KEY = 'navya_seller_dashboard_cache_v3';
@@ -587,33 +588,69 @@ export default function SellerDashboardPage() {
                 <tr>
                   <th className="py-3.5 px-6 font-bold">Order Ref</th>
                   <th className="py-3.5 px-6 font-bold">Customer</th>
-                  <th className="py-3.5 px-6 font-bold">Items Count</th>
+                  <th className="py-3.5 px-6 font-bold">Products to Pack</th>
                   <th className="py-3.5 px-6 font-bold">Total Amount</th>
                   <th className="py-3.5 px-6 font-bold">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {recentOrders.map((order: any) => (
-                  <tr key={order.id} className="hover:bg-slate-50 transition-all">
-                    <td className="py-3.5 px-6 font-mono text-navy font-semibold">
-                      {order.vendorOrderNumber ||
-                        order.masterOrder?.orderNumber ||
-                        order.id.substring(0, 10)}
-                    </td>
-                    <td className="py-3.5 px-6 font-medium text-slate-900">
-                      {order.masterOrder?.user?.name || 'Customer'}
-                    </td>
-                    <td className="py-3.5 px-6">{order.items?.length || 1} Item(s)</td>
-                    <td className="py-3.5 px-6 font-semibold text-emerald-600 font-mono">
-                      ₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3.5 px-6">
-                      <span className="px-2.5 py-1 text-[10px] font-bold rounded-full bg-orange/10 text-orange border border-orange/30">
-                        {order.status || 'PENDING'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {recentOrders.map((order: any) => {
+                  const firstItem = order.items?.[0];
+                  const firstThumb =
+                    firstItem?.variant?.imageUrl || firstItem?.product?.images?.[0]?.imageUrl || '';
+                  const firstTitle = firstItem?.product?.name || firstItem?.name || 'Order Item';
+                  const extraCount = Math.max(0, (order.items?.length || 0) - 1);
+
+                  return (
+                    <tr key={order.id} className="hover:bg-slate-50 transition-all">
+                      <td className="py-3.5 px-6 font-mono text-navy font-semibold">
+                        {order.vendorOrderNumber ||
+                          order.masterOrder?.orderNumber ||
+                          order.id.substring(0, 10)}
+                      </td>
+                      <td className="py-3.5 px-6 font-medium text-slate-900">
+                        {order.masterOrder?.user?.name || 'Customer'}
+                      </td>
+                      <td className="py-3.5 px-6">
+                        <Link href="/seller/orders" className="flex items-center gap-2.5 group">
+                          <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                            {firstThumb ? (
+                              <Image
+                                src={firstThumb}
+                                alt={firstTitle}
+                                width={36}
+                                height={36}
+                                unoptimized
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Package className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 group-hover:text-orange truncate max-w-[200px]">
+                              {firstTitle} (x{firstItem?.quantity || 1})
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              {firstItem?.variant?.size ? `Size: ${firstItem.variant.size} • ` : ''}
+                              {extraCount > 0
+                                ? `+${extraCount} more item(s)`
+                                : `SKU: ${firstItem?.variant?.sku || firstItem?.sku || 'Standard'}`}
+                            </p>
+                          </div>
+                        </Link>
+                      </td>
+                      <td className="py-3.5 px-6 font-semibold text-emerald-600 font-mono">
+                        ₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3.5 px-6">
+                        <span className="px-2.5 py-1 text-[10px] font-bold rounded-full bg-orange/10 text-orange border border-orange/30">
+                          {order.status || 'PENDING'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

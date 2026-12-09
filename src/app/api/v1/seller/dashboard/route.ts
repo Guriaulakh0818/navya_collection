@@ -266,11 +266,23 @@ export async function GET(request: Request) {
           items: {
             select: {
               id: true,
+              name: true,
+              sku: true,
               quantity: true,
               price: true,
               total: true,
+              variant: {
+                select: {
+                  size: true,
+                  color: true,
+                  sku: true,
+                  imageUrl: true,
+                },
+              },
               product: {
                 select: {
+                  id: true,
+                  slug: true,
                   name: true,
                   images: {
                     select: { imageUrl: true },

@@ -398,10 +398,23 @@ export async function GET(request: NextRequest) {
           },
           items: {
             include: {
+              variant: {
+                select: {
+                  id: true,
+                  name: true,
+                  size: true,
+                  color: true,
+                  sku: true,
+                  imageUrl: true,
+                },
+              },
               product: {
                 select: {
+                  id: true,
+                  slug: true,
                   name: true,
                   sku: true,
+                  brand: true,
                   returnPolicyType: true,
                   returnAllowed: true,
                   returnWindowDays: true,
@@ -433,14 +446,28 @@ export async function GET(request: NextRequest) {
           },
           items: {
             include: {
+              variant: {
+                select: {
+                  id: true,
+                  name: true,
+                  size: true,
+                  color: true,
+                  sku: true,
+                  imageUrl: true,
+                },
+              },
               product: {
                 select: {
+                  id: true,
+                  slug: true,
                   name: true,
                   sku: true,
+                  brand: true,
                   returnPolicyType: true,
                   images: {
                     select: { imageUrl: true },
                     take: 1,
+                    orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
                   },
                 },
               },
