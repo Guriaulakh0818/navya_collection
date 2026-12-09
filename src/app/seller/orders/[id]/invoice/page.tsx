@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Building2, CheckCircle2, FileText, Printer } from 'lucide-react';
 import React, { use, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
@@ -560,10 +561,13 @@ export default function PrintableInvoicePage({ params }: InvoicePageProps) {
             </p>
             <div className="my-2 min-h-10 flex flex-col items-center justify-center">
               {sellerSignatureUrl ? (
-                <img
+                <Image
                   src={sellerSignatureUrl}
                   alt="Seller Digital Signature"
-                  className="max-h-12 max-w-36 object-contain mx-auto mix-blend-multiply"
+                  width={144}
+                  height={48}
+                  unoptimized
+                  className="max-h-12 w-auto object-contain mx-auto mix-blend-multiply"
                 />
               ) : null}
               <span className="font-heading font-black text-navy text-xs italic tracking-tight mt-1">
