@@ -59,6 +59,7 @@ export interface BankVerificationResult {
   status: 'VERIFIED' | 'INVALID_IFSC' | 'INVALID_ACCOUNT' | 'ACCOUNT_DOES_NOT_EXIST';
   message: string;
   beneficiaryName?: string;
+  beneficiaryNameMatches?: boolean;
 }
 
 // Indian GST State Code Mapping (01 to 38)
@@ -424,6 +425,22 @@ export class KycVerificationService {
               },
             };
           }
+
+          return {
+            isValid: false,
+            gstin: cleanGstin,
+            stateCode,
+            stateName,
+            panFromGst,
+            panMatchesEnteredPan: true,
+            status: 'INVALID_GSTIN',
+            message: `GSTIN '${cleanGstin}' status on GST Portal is '${status}' (must be Active).`,
+            details: {
+              legalName,
+              tradeName,
+              status,
+            },
+          };
         }
       }
     } catch (err) {
@@ -528,6 +545,14 @@ export class KycVerificationService {
           if (bankData.account_exists === true) {
             const beneficiaryName =
               bankData.full_name || bankData.name_at_bank || accountHolderName;
+            const cleanBankName = (beneficiaryName || '').toLowerCase();
+            const cleanEntered = (accountHolderName || '').toLowerCase().trim();
+            const enteredTokens = cleanEntered.split(/\s+/).filter((t) => t.length >= 3);
+            const nameMatches =
+              !cleanEntered ||
+              !cleanBankName ||
+              enteredTokens.length === 0 ||
+              enteredTokens.some((tok) => cleanBankName.includes(tok));
 
             return {
               isValid: true,
@@ -538,8 +563,26 @@ export class KycVerificationService {
               ifsc: cleanIfsc,
               accountNumberMasked: maskedAccount,
               status: 'VERIFIED',
-              message: `Bank account actively verified with ${ifscResult.bank} (${ifscResult.branch}). Beneficiary: ${beneficiaryName}.`,
+              message: nameMatches
+                ? `Bank account actively verified with ${ifscResult.bank} (${ifscResult.branch}). Beneficiary: ${beneficiaryName}.`
+                : `Bank account exists (${ifscResult.bank}), but account holder name at bank (${beneficiaryName}) differs from '${accountHolderName}'. Please verify name match.`,
               beneficiaryName,
+              beneficiaryNameMatches: nameMatches,
+            };
+          }
+
+          if (bankData.account_exists === false) {
+            return {
+              isValid: false,
+              bankName: ifscResult.bank || 'Bank',
+              branch: ifscResult.branch || 'Branch',
+              city: ifscResult.city || '',
+              state: ifscResult.state || '',
+              ifsc: cleanIfsc,
+              accountNumberMasked: maskedAccount,
+              status: 'ACCOUNT_DOES_NOT_EXIST',
+              message: `Bank account '${maskedAccount}' could not be confirmed at ${ifscResult.bank} (${ifscResult.branch}). Please verify Account Number and IFSC.`,
+              beneficiaryNameMatches: false,
             };
           }
         }

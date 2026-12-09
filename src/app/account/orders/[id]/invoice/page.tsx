@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { ProtectedRoute } from '@/features/auth/components/protected-route';
+import { hasValidGst, normalizeEnrollmentId } from '@/shared/utils/gst-eligibility';
 
 // Indian State Codes for GST
 const STATE_GST_CODES: Record<string, string> = {
@@ -175,17 +176,45 @@ export default function OrderInvoicePage() {
     year: 'numeric',
   });
 
+  const primarySeller = order.sellers?.[0] || null;
+  const sellerGstin = (primarySeller?.gstin || '').trim().toUpperCase();
+  const isGstSeller = hasValidGst(sellerGstin);
+  const sellerEnrollmentId = normalizeEnrollmentId(primarySeller?.enrollmentId || '');
+  const sellerSignatureUrl = primarySeller?.digitalSignatureUrl || '';
+  const sellerState = primarySeller?.state || 'Haryana';
+  const sellerStateCode = getStateCode(sellerState);
+
   const customerState = order.address?.state || 'Haryana';
   const customerStateCode = getStateCode(customerState);
-  const isInterState = customerStateCode !== '06'; // Seller is registered in Haryana (06)
+  const isInterState = customerStateCode !== sellerStateCode;
 
-  // GST Breakdown calculations (Apparel typically 5% GST: 2.5% CGST + 2.5% SGST or 5% IGST)
-  const gstRate = 0.05; // 5%
-  const taxableAmount = Math.round((order.subtotal / (1 + gstRate)) * 100) / 100;
-  const totalTax = Math.round((order.subtotal - taxableAmount) * 100) / 100;
-  const cgstAmount = isInterState ? 0 : Math.round((totalTax / 2) * 100) / 100;
-  const sgstAmount = isInterState ? 0 : Math.round((totalTax / 2) * 100) / 100;
-  const igstAmount = isInterState ? totalTax : 0;
+  const itemRows = (order.items || []).map((item: any) => {
+    const itemGross = Number(item.total || item.price * item.quantity);
+    const ratePct = isGstSeller ? Number(item.taxRate ?? 5) : 0;
+    const rateFrac = ratePct / 100;
+    const itemTaxable = isGstSeller
+      ? Math.round((itemGross / (1 + rateFrac)) * 100) / 100
+      : itemGross;
+    const itemTax = isGstSeller ? Math.round((itemGross - itemTaxable) * 100) / 100 : 0;
+    const itemCgst = isInterState || !isGstSeller ? 0 : Math.round((itemTax / 2) * 100) / 100;
+    const itemSgst = isInterState || !isGstSeller ? 0 : Math.round((itemTax / 2) * 100) / 100;
+    const itemIgst = isInterState && isGstSeller ? itemTax : 0;
+    const hsnCode = item.hsnCode || '6204';
+    return { item, itemGross, ratePct, itemTaxable, itemCgst, itemSgst, itemIgst, hsnCode };
+  });
+
+  const taxableAmount = isGstSeller
+    ? Math.round(itemRows.reduce((s: number, r: any) => s + r.itemTaxable, 0) * 100) / 100
+    : Number(order.subtotal || 0);
+  const cgstAmount = isGstSeller
+    ? Math.round(itemRows.reduce((s: number, r: any) => s + r.itemCgst, 0) * 100) / 100
+    : 0;
+  const sgstAmount = isGstSeller
+    ? Math.round(itemRows.reduce((s: number, r: any) => s + r.itemSgst, 0) * 100) / 100
+    : 0;
+  const igstAmount = isGstSeller
+    ? Math.round(itemRows.reduce((s: number, r: any) => s + r.itemIgst, 0) * 100) / 100
+    : 0;
 
   return (
     <ProtectedRoute>
@@ -224,12 +253,28 @@ export default function OrderInvoicePage() {
                 </span>
               </div>
               <p className="text-xs font-semibold text-slate-700 mt-1">
-                JiivaaKart Private Limited
+                {primarySeller?.name || 'JiivaaKart Private Limited'}
               </p>
-              <p className="text-[11px] text-slate-500">Main Market, Fatehabad, Haryana - 125050</p>
               <p className="text-[11px] text-slate-500">
-                GSTIN: <span className="font-mono font-bold text-slate-800">06AABCN1234F1Z8</span> |
-                State: Haryana (06)
+                {primarySeller?.fullAddress
+                  ? `${primarySeller.fullAddress}, ${primarySeller.city || ''} ${primarySeller.state || ''} - ${primarySeller.pincode || ''}`
+                  : 'Main Market, Fatehabad, Haryana - 125050'}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {isGstSeller ? (
+                  <>
+                    GSTIN: <span className="font-mono font-bold text-slate-800">{sellerGstin}</span>{' '}
+                    | State: {sellerState} ({sellerStateCode})
+                  </>
+                ) : (
+                  <>
+                    Enrolment ID:{' '}
+                    <span className="font-mono font-bold text-slate-800">
+                      {sellerEnrollmentId || 'Pending Enrolment ID'}
+                    </span>{' '}
+                    | State: {sellerState} ({sellerStateCode})
+                  </>
+                )}
               </p>
               <p className="text-[11px] text-slate-500">
                 Email: helpdesk@jiivaakart.com | WhatsApp: +91 9053883125
@@ -238,10 +283,12 @@ export default function OrderInvoicePage() {
 
             <div className="sm:text-right">
               <h1 className="text-xl font-black tracking-tight text-navy uppercase">
-                Tax Invoice / Bill of Supply
+                {isGstSeller ? 'Tax Invoice' : 'Bill of Supply'}
               </h1>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Issued Under Section 31 of CGST Act, 2017
+                {isGstSeller
+                  ? 'Issued Under Section 31 of CGST Act, 2017'
+                  : 'Non-GST Supplier (CBIC Notification 34/2023)'}
               </p>
               <div className="mt-3 space-y-0.5 text-xs">
                 <p>
@@ -323,26 +370,36 @@ export default function OrderInvoicePage() {
                   <th className="py-2.5 px-3 text-center">HSN</th>
                   <th className="py-2.5 px-3 text-center">Qty</th>
                   <th className="py-2.5 px-3 text-right">Gross (₹)</th>
-                  <th className="py-2.5 px-3 text-right">Taxable (₹)</th>
-                  {isInterState ? (
-                    <th className="py-2.5 px-3 text-right">IGST 5% (₹)</th>
-                  ) : (
+                  {isGstSeller ? (
                     <>
-                      <th className="py-2.5 px-3 text-right">CGST 2.5% (₹)</th>
-                      <th className="py-2.5 px-3 text-right">SGST 2.5% (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Taxable (₹)</th>
+                      {isInterState ? (
+                        <th className="py-2.5 px-3 text-right">IGST (₹)</th>
+                      ) : (
+                        <>
+                          <th className="py-2.5 px-3 text-right">CGST (₹)</th>
+                          <th className="py-2.5 px-3 text-right">SGST (₹)</th>
+                        </>
+                      )}
                     </>
+                  ) : (
+                    <th className="py-2.5 px-3 text-right">GST</th>
                   )}
                   <th className="py-2.5 px-3 text-right">Total (₹)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {order.items.map((item: any, idx: number) => {
-                  const itemGross = item.total || item.price * item.quantity;
-                  const itemTaxable = Math.round((itemGross / (1 + gstRate)) * 100) / 100;
-                  const itemTax = Math.round((itemGross - itemTaxable) * 100) / 100;
-                  const itemCgst = isInterState ? 0 : Math.round((itemTax / 2) * 100) / 100;
-                  const itemSgst = isInterState ? 0 : Math.round((itemTax / 2) * 100) / 100;
-                  const itemIgst = isInterState ? itemTax : 0;
+                {itemRows.map((row: any, idx: number) => {
+                  const {
+                    item,
+                    itemGross,
+                    ratePct,
+                    itemTaxable,
+                    itemCgst,
+                    itemSgst,
+                    itemIgst,
+                    hsnCode,
+                  } = row;
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/50">
@@ -353,27 +410,33 @@ export default function OrderInvoicePage() {
                           Unit Price: ₹{item.price}
                         </p>
                       </td>
-                      <td className="py-3 px-3 text-center font-mono text-slate-600">6204</td>
+                      <td className="py-3 px-3 text-center font-mono text-slate-600">{hsnCode}</td>
                       <td className="py-3 px-3 text-center font-bold">{item.quantity}</td>
                       <td className="py-3 px-3 text-right font-semibold">
                         ₹{itemGross.toFixed(2)}
                       </td>
-                      <td className="py-3 px-3 text-right font-semibold">
-                        ₹{itemTaxable.toFixed(2)}
-                      </td>
-                      {isInterState ? (
-                        <td className="py-3 px-3 text-right font-mono text-slate-700">
-                          ₹{itemIgst.toFixed(2)}
-                        </td>
-                      ) : (
+                      {isGstSeller ? (
                         <>
-                          <td className="py-3 px-3 text-right font-mono text-slate-700">
-                            ₹{itemCgst.toFixed(2)}
+                          <td className="py-3 px-3 text-right font-semibold">
+                            ₹{itemTaxable.toFixed(2)}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-slate-700">
-                            ₹{itemSgst.toFixed(2)}
-                          </td>
+                          {isInterState ? (
+                            <td className="py-3 px-3 text-right font-mono text-slate-700">
+                              ₹{itemIgst.toFixed(2)} ({ratePct}%)
+                            </td>
+                          ) : (
+                            <>
+                              <td className="py-3 px-3 text-right font-mono text-slate-700">
+                                ₹{itemCgst.toFixed(2)}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono text-slate-700">
+                                ₹{itemSgst.toFixed(2)}
+                              </td>
+                            </>
+                          )}
                         </>
+                      ) : (
+                        <td className="py-3 px-3 text-right font-mono text-slate-500">Exempt</td>
                       )}
                       <td className="py-3 px-3 text-right font-bold text-navy">
                         ₹{itemGross.toFixed(2)}
@@ -415,29 +478,38 @@ export default function OrderInvoicePage() {
                 <span>Subtotal (Gross):</span>
                 <span className="font-semibold">₹{order.subtotal.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Taxable Value:</span>
-                <span className="font-semibold">₹{taxableAmount.toFixed(2)}</span>
-              </div>
-              {isInterState ? (
-                <div className="flex justify-between text-slate-600">
-                  <span>Integrated GST (5.0%):</span>
-                  <span className="font-semibold">₹{igstAmount.toFixed(2)}</span>
-                </div>
-              ) : (
+              {isGstSeller ? (
                 <>
                   <div className="flex justify-between text-slate-600">
-                    <span>Central GST (2.5%):</span>
-                    <span className="font-semibold">₹{cgstAmount.toFixed(2)}</span>
+                    <span>Taxable Value:</span>
+                    <span className="font-semibold">₹{taxableAmount.toFixed(2)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>State GST (2.5%):</span>
-                    <span className="font-semibold">₹{sgstAmount.toFixed(2)}</span>
-                  </div>
+                  {isInterState ? (
+                    <div className="flex justify-between text-slate-600">
+                      <span>Integrated GST (IGST):</span>
+                      <span className="font-semibold">₹{igstAmount.toFixed(2)}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Central GST (CGST):</span>
+                        <span className="font-semibold">₹{cgstAmount.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>State GST (SGST):</span>
+                        <span className="font-semibold">₹{sgstAmount.toFixed(2)}</span>
+                      </div>
+                    </>
+                  )}
                 </>
+              ) : (
+                <div className="flex justify-between text-slate-600">
+                  <span>GST Tax (Bill of Supply):</span>
+                  <span className="font-semibold">₹0.00 (Non-GST Supplier)</span>
+                </div>
               )}
               <div className="flex justify-between text-slate-600">
-                <span>Shipping & Handling:</span>
+                <span>Shipping &amp; Handling:</span>
                 <span className="font-semibold">
                   {order.shipping > 0 ? `₹${order.shipping.toFixed(2)}` : 'FREE'}
                 </span>
@@ -452,28 +524,37 @@ export default function OrderInvoicePage() {
           {/* Legal Signatory & Disclaimer */}
           <div className="border-t border-slate-200 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
             <div className="text-[10px] text-slate-400 space-y-0.5 max-w-md">
-              <p className="font-bold text-slate-600">Terms & Conditions:</p>
+              <p className="font-bold text-slate-600">Terms &amp; Conditions:</p>
               <p>
                 1. Goods sold are covered under JiivaaKart standard return and replacement
                 guidelines.
               </p>
-              <p>2. Subject to Fatehabad (Haryana) jurisdiction only.</p>
+              <p>2. Subject to {sellerState} jurisdiction only.</p>
               <p className="italic mt-1">
-                This is a system generated tax invoice and requires no physical signature.
+                {isGstSeller
+                  ? 'This is a computer-generated Tax Invoice.'
+                  : 'This is a computer-generated Bill of Supply issued by an unregistered/enrolment supplier without GST collection.'}
               </p>
             </div>
 
-            <div className="text-center sm:text-right border border-slate-200 rounded-2xl p-4 bg-slate-50/50 min-w-44">
+            <div className="text-center border border-slate-200 rounded-2xl p-4 bg-white min-w-48">
               <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
                 Authorized Signatory
               </p>
-              <div className="my-2 h-7 flex items-center justify-center">
-                <span className="font-heading font-black text-navy text-sm italic tracking-tight">
-                  JiivaaKart Private Limited
+              <div className="my-2 min-h-10 flex flex-col items-center justify-center">
+                {sellerSignatureUrl ? (
+                  <img
+                    src={sellerSignatureUrl}
+                    alt="Seller Digital Signature"
+                    className="max-h-12 max-w-36 object-contain mx-auto mix-blend-multiply"
+                  />
+                ) : null}
+                <span className="font-heading font-black text-navy text-xs italic tracking-tight mt-1">
+                  {primarySeller?.name || 'JiivaaKart Private Limited'}
                 </span>
               </div>
               <p className="text-[9px] font-semibold text-emerald-600">
-                ✓ Digitally Verified Invoice
+                {sellerSignatureUrl ? '✓ Seller Digital Signature' : '✓ Digitally Verified Invoice'}
               </p>
             </div>
           </div>

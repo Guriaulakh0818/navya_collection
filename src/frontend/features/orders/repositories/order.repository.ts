@@ -80,9 +80,45 @@ export class OrderRepository {
         OR: [{ id: idOrNumber }, { orderNumber: idOrNumber }],
       },
       include: {
-        items: true,
+        items: {
+          include: {
+            product: {
+              select: {
+                hsnCode: true,
+                taxRate: true,
+              },
+            },
+          },
+        },
         address: true,
-        vendorOrders: true,
+        vendorOrders: {
+          include: {
+            shop: {
+              select: {
+                id: true,
+                name: true,
+                city: true,
+                state: true,
+                pincode: true,
+                fullAddress: true,
+                gstin: true,
+                enrollmentId: true,
+                digitalSignatureUrl: true,
+                sellerProfile: {
+                  select: {
+                    gstin: true,
+                    enrollmentId: true,
+                    digitalSignatureUrl: true,
+                    state: true,
+                    businessAddress: true,
+                    city: true,
+                    pincode: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         shipments: {
           include: { items: true },
         },

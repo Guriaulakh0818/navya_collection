@@ -38,6 +38,7 @@ export function AdminSellerReviewClient({
   );
   const [rejectionReason, setRejectionReason] = useState<string>('');
   const [changeNotes, setChangeNotes] = useState<string>('');
+  const [kycVerifiedAck, setKycVerifiedAck] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -47,7 +48,93 @@ export function AdminSellerReviewClient({
   const profile = shop.sellerProfile || {};
   const addresses = shop.addresses || [];
   const primaryAddress = addresses[0] || {};
-  const documents = shop.documents || [];
+  const documents = Array.isArray(shop.documents) ? shop.documents : [];
+
+  const resolvedGstin = shop.gstin || profile.gstin || '';
+  const resolvedPan = shop.panNumber || profile.panNumber || '';
+  const resolvedEnrollmentId = shop.enrollmentId || profile.enrollmentId || '';
+  const resolvedDigitalSignatureUrl =
+    shop.digitalSignatureUrl ||
+    profile.digitalSignatureUrl ||
+    documents.find((d: any) => d.documentType === 'DIGITAL_SIGNATURE')?.fileUrl ||
+    '';
+  const resolvedEnrollmentCertUrl =
+    shop.enrollmentCertificateUrl ||
+    profile.enrollmentCertificateUrl ||
+    documents.find((d: any) => d.documentType === 'ENROLMENT_CERTIFICATE')?.fileUrl ||
+    '';
+  const resolvedCancelledChequeUrl =
+    shop.cancelledChequeUrl ||
+    profile.cancelledChequeUrl ||
+    documents.find((d: any) => d.documentType === 'CANCELLED_CHEQUE')?.fileUrl ||
+    '';
+  const resolvedPanDocUrl =
+    profile.panDocumentUrl ||
+    documents.find((d: any) => d.documentType === 'PAN_CARD')?.fileUrl ||
+    '';
+  const resolvedGstDocUrl =
+    profile.gstDocumentUrl ||
+    documents.find((d: any) => d.documentType === 'GST_CERTIFICATE')?.fileUrl ||
+    '';
+
+  const hasTaxRegistration = Boolean(resolvedGstin || resolvedEnrollmentId);
+  const hasTaxProofDoc = Boolean(resolvedGstin ? resolvedGstDocUrl : resolvedEnrollmentCertUrl);
+
+  const kycChecklist = [
+    {
+      label: 'Email Verified',
+      ok: Boolean(owner.emailVerified || shop.email || owner.email),
+      detail: owner.email || shop.email || 'Missing',
+    },
+    {
+      label: 'PAN Number & PAN Photo',
+      ok: Boolean(resolvedPan && resolvedPanDocUrl),
+      detail: resolvedPan
+        ? resolvedPanDocUrl
+          ? `${resolvedPan} (Photo attached)`
+          : `${resolvedPan} (Photo missing)`
+        : 'Missing PAN',
+    },
+    {
+      label: resolvedGstin ? 'Active GSTIN' : 'GST Portal Enrolment ID',
+      ok: Boolean(hasTaxRegistration && hasTaxProofDoc),
+      detail: resolvedGstin
+        ? `${resolvedGstin} ${resolvedGstDocUrl ? '(Cert attached)' : '(Cert missing)'}`
+        : resolvedEnrollmentId
+          ? `${resolvedEnrollmentId} ${resolvedEnrollmentCertUrl ? '(Proof attached)' : '(Screenshot missing)'}`
+          : 'Missing Enrolment ID / GSTIN',
+    },
+    {
+      label: 'Digital Signature (White BG)',
+      ok: Boolean(resolvedDigitalSignatureUrl),
+      detail: resolvedDigitalSignatureUrl ? 'Uploaded for invoices' : 'Missing signature',
+    },
+    {
+      label: 'Settlement Bank & IFSC',
+      ok: Boolean(
+        (shop.bankAccountNumber || profile.bankAccountNumber) &&
+        (shop.bankIfscCode || profile.bankIfscCode),
+      ),
+      detail: shop.bankIfscCode || profile.bankIfscCode || 'Missing bank details',
+    },
+  ];
+
+  const allMergedProofs = [...documents];
+  const addSyntheticProof = (docType: string, fileUrl: string) => {
+    if (fileUrl && !allMergedProofs.some((d: any) => d.documentType === docType)) {
+      allMergedProofs.push({
+        id: `profile-${docType}`,
+        documentType: docType,
+        status: shop.status === 'APPROVED' ? 'APPROVED' : 'PENDING',
+        fileUrl,
+      });
+    }
+  };
+  addSyntheticProof('PAN_CARD', resolvedPanDocUrl);
+  addSyntheticProof('GST_CERTIFICATE', resolvedGstDocUrl);
+  addSyntheticProof('ENROLMENT_CERTIFICATE', resolvedEnrollmentCertUrl);
+  addSyntheticProof('DIGITAL_SIGNATURE', resolvedDigitalSignatureUrl);
+  addSyntheticProof('CANCELLED_CHEQUE', resolvedCancelledChequeUrl);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ type, text });
@@ -262,6 +349,21 @@ export function AdminSellerReviewClient({
               </select>
             </div>
           </div>
+          <div className="pt-1">
+            <label className="flex items-start gap-2.5 text-xs font-bold text-slate-800 cursor-pointer bg-white/80 border border-emerald-200 rounded-xl p-3">
+              <input
+                type="checkbox"
+                checked={kycVerifiedAck}
+                onChange={(e) => setKycVerifiedAck(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>
+                I have inspected all uploaded documents (PAN Card, Active GSTIN or 15-Digit
+                Enrolment ID, Digital Signature, Bank details) and confirm KYC verification is
+                complete.
+              </span>
+            </label>
+          </div>
           <div className="flex gap-2 justify-end pt-2">
             <button
               onClick={() => setActionMode('none')}
@@ -271,7 +373,7 @@ export function AdminSellerReviewClient({
             </button>
             <button
               onClick={handleApprove}
-              disabled={isSubmitting}
+              disabled={isSubmitting || !kycVerifiedAck}
               className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? 'Processing Approval...' : 'Confirm Seller Approval ✓'}
@@ -398,7 +500,21 @@ export function AdminSellerReviewClient({
             <div className="flex justify-between border-b border-slate-100 pb-2">
               <span className="text-slate-500 font-medium">GSTIN Number:</span>
               <span className="font-mono font-extrabold text-navy">
-                {shop.gstin || profile.gstin || 'N/A (Non-GST)'}
+                {resolvedGstin || 'N/A (Non-GST Intra-State)'}
+              </span>
+            </div>
+            <div className="flex justify-between border-b border-slate-100 pb-2">
+              <span className="text-slate-500 font-medium">GST Enrolment ID:</span>
+              <span className="font-mono font-extrabold text-navy">
+                {resolvedEnrollmentId || (resolvedGstin ? 'Not Required (GST)' : 'MISSING')}
+              </span>
+            </div>
+            <div className="flex justify-between border-b border-slate-100 pb-2">
+              <span className="text-slate-500 font-medium">Selling Scope:</span>
+              <span className="font-bold text-navy">
+                {resolvedGstin
+                  ? 'Pan-India (Tax Invoice)'
+                  : `Intra-State (${shop.state || profile.state || 'Registered State'})`}
               </span>
             </div>
             <div className="flex justify-between border-b border-slate-100 pb-2">
@@ -493,20 +609,50 @@ export function AdminSellerReviewClient({
         </div>
       </div>
 
+      {/* ADMIN KYC VERIFICATION CHECKLIST */}
+      <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-sm">
+        <h2 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-orange" />
+          Pre-Approval KYC Verification Checklist
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          {kycChecklist.map((item) => (
+            <div
+              key={item.label}
+              className={`rounded-2xl border p-3 flex items-start gap-2.5 ${
+                item.ok
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                  : 'bg-rose-50/70 border-rose-200 text-rose-950'
+              }`}
+            >
+              {item.ok ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              )}
+              <div className="min-w-0">
+                <p className="font-extrabold">{item.label}</p>
+                <p className="text-[11px] opacity-80 break-all">{item.detail}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* UPLOADED DOCUMENTS SECTION */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-sm">
         <h2 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
           <FileCheck className="w-4 h-4 text-orange" />
-          Uploaded Documents & Verification Proofs ({documents.length})
+          Uploaded Documents &amp; Verification Proofs ({allMergedProofs.length})
         </h2>
 
-        {documents.length === 0 ? (
+        {allMergedProofs.length === 0 ? (
           <div className="p-8 text-center text-slate-500 border border-dashed border-slate-200 bg-slate-50 rounded-2xl text-xs font-medium">
             No verification documents attached with this submission.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {documents.map((doc: any) => (
+            {allMergedProofs.map((doc: any) => (
               <div
                 key={doc.id}
                 className="p-4 bg-slate-50/80 border border-slate-200 rounded-2xl space-y-3"

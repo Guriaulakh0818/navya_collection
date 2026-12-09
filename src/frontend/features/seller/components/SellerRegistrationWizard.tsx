@@ -93,8 +93,22 @@ export function SellerRegistrationWizard({
   } | null>(null);
 
   const [uploadingDoc, setUploadingDoc] = useState<
-    'gstCertificate' | 'panCard' | 'shopPhoto' | 'udyamCertificate' | null
+    | 'gstCertificate'
+    | 'enrollmentCertificate'
+    | 'panCard'
+    | 'shopPhoto'
+    | 'cancelledCheque'
+    | 'digitalSignature'
+    | 'udyamCertificate'
+    | null
   >(null);
+
+  const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+  const [pincodeCheckData, setPincodeCheckData] = useState<{
+    serviceable: boolean;
+    message: string;
+    couriersCount?: number;
+  } | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -118,6 +132,7 @@ export function SellerRegistrationWizard({
       pan: '',
       hasGst: true,
       gstin: '',
+      enrollmentId: '',
       udyamNumber: '',
     },
     address: {
@@ -136,8 +151,11 @@ export function SellerRegistrationWizard({
     },
     documents: {
       gstCertificate: '',
+      enrollmentCertificate: '',
       panCard: '',
       shopPhoto: '',
+      cancelledCheque: '',
+      digitalSignature: '',
       udyamCertificate: '',
     },
   });
@@ -239,6 +257,7 @@ export function SellerRegistrationWizard({
           pan: '',
           hasGst: true,
           gstin: '',
+          enrollmentId: '',
           udyamNumber: '',
         },
         address: { fullAddress: '', city: '', state: '', pincode: '', landmark: '' },
@@ -249,8 +268,17 @@ export function SellerRegistrationWizard({
           ifscCode: '',
           upiId: '',
         },
-        documents: { gstCertificate: '', panCard: '', shopPhoto: '', udyamCertificate: '' },
+        documents: {
+          gstCertificate: '',
+          enrollmentCertificate: '',
+          panCard: '',
+          shopPhoto: '',
+          cancelledCheque: '',
+          digitalSignature: '',
+          udyamCertificate: '',
+        },
       });
+      setPincodeCheckData(null);
       showToast('Registration draft cleared. Starting fresh.', 'success');
     }
   };
@@ -544,9 +572,43 @@ export function SellerRegistrationWizard({
     }
   };
 
+  const handleCheckPickupPincode = async () => {
+    const cleanPin = (formData.address.pincode || '').replace(/\D/g, '').slice(0, 6);
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      showToast('Please enter a valid 6-digit Indian pincode.');
+      return;
+    }
+    setIsCheckingPincode(true);
+    try {
+      const res = await fetch('/api/v1/seller/verify/pincode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pincode: cleanPin }),
+      });
+      const json = await res.json();
+      setPincodeCheckData({
+        serviceable: Boolean(json.serviceable),
+        message: json.message || 'Checked pickup pincode serviceability.',
+        couriersCount: json.couriersCount,
+      });
+      showToast(json.message || 'Pincode checked.', json.serviceable ? 'success' : 'error');
+    } catch {
+      showToast('Could not check courier serviceability right now.', 'error');
+    } finally {
+      setIsCheckingPincode(false);
+    }
+  };
+
   const handleDocumentPhotoUpload = async (
     file: File,
-    field: 'gstCertificate' | 'panCard' | 'shopPhoto' | 'udyamCertificate',
+    field:
+      | 'gstCertificate'
+      | 'enrollmentCertificate'
+      | 'panCard'
+      | 'shopPhoto'
+      | 'cancelledCheque'
+      | 'digitalSignature'
+      | 'udyamCertificate',
   ) => {
     setUploadingDoc(field);
     try {
@@ -653,6 +715,9 @@ export function SellerRegistrationWizard({
     const pan = (formData.businessType.pan || '').trim().toUpperCase();
     const hasGst = formData.businessType.hasGst !== false;
     const gstin = hasGst ? (formData.businessType.gstin || '').trim().toUpperCase() : '';
+    const enrollmentId = !hasGst
+      ? (formData.businessType.enrollmentId || '').trim().toUpperCase().replace(/\s+/g, '')
+      : '';
     const udyamNumber = (formData.businessType.udyamNumber || '').trim().toUpperCase();
 
     if (!legalName || legalName.length < 2) {
@@ -665,7 +730,13 @@ export function SellerRegistrationWizard({
     }
     if (hasGst && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
       showToast(
-        'Please enter a valid 15-character GSTIN (e.g. 06ABCDE1234F1Z5) or select "Without GSTIN (Same-State Only)".',
+        'Please enter a valid 15-character GSTIN (e.g. 06ABCDE1234F1Z5) or select "Without GST — Same-State Only".',
+      );
+      return false;
+    }
+    if (!hasGst && !/^[A-Z0-9]{15}$/.test(enrollmentId)) {
+      showToast(
+        'Please enter your mandatory 15-character GST Enrolment ID from selfservice.gstsystem.in.',
       );
       return false;
     }
@@ -684,6 +755,7 @@ export function SellerRegistrationWizard({
         pan,
         hasGst,
         gstin,
+        enrollmentId,
         udyamNumber,
       },
     }));
@@ -766,6 +838,27 @@ export function SellerRegistrationWizard({
     return true;
   };
 
+  const validateStep7 = () => {
+    const hasGst = formData.businessType.hasGst !== false;
+    if (!formData.documents.panCard) {
+      showToast('Please upload your PAN Card photo.');
+      return false;
+    }
+    if (!formData.documents.digitalSignature) {
+      showToast('Please upload your Digital Signature photo on a white background.');
+      return false;
+    }
+    if (hasGst && !formData.documents.gstCertificate) {
+      showToast('Please upload your Active GST Certificate photo.');
+      return false;
+    }
+    if (!hasGst && !formData.documents.enrollmentCertificate) {
+      showToast('Please upload your GST Enrolment ID confirmation / screenshot photo.');
+      return false;
+    }
+    return true;
+  };
+
   const handleNextStep = () => {
     if (currentStep === 1) {
       if (!isOtpVerified) {
@@ -778,6 +871,7 @@ export function SellerRegistrationWizard({
     if (currentStep === 4 && !validateStep4()) return;
     if (currentStep === 5 && !validateStep5()) return;
     if (currentStep === 6 && !validateStep6()) return;
+    if (currentStep === 7 && !validateStep7()) return;
 
     if (currentStep < STEPS.length) {
       setCurrentStep((prev) => prev + 1);
@@ -816,6 +910,10 @@ export function SellerRegistrationWizard({
     }
     if (!validateStep6()) {
       setCurrentStep(6);
+      return;
+    }
+    if (!validateStep7()) {
+      setCurrentStep(7);
       return;
     }
 
@@ -1520,15 +1618,53 @@ export function SellerRegistrationWizard({
               </div>
 
               {formData.businessType.hasGst === false ? (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-extrabold">Intra-State Compliance Rule</p>
-                    <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
-                      Without a GSTIN, your products and orders will only be visible &amp;
-                      deliverable to customers inside your shop&apos;s state. You can add your GSTIN
-                      anytime later from Seller Shop Settings to unlock Pan-India selling.
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                        GST Enrolment ID (Without-GST Sellers) *
+                      </label>
+                      <a
+                        href="https://selfservice.gstsystem.in/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-bold text-orange hover:underline"
+                      >
+                        Generate on GST Portal →
+                      </a>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="15-char Enrolment ID (from selfservice.gstsystem.in)"
+                      maxLength={15}
+                      value={formData.businessType.enrollmentId}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          businessType: {
+                            ...prev.businessType,
+                            enrollmentId: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                          },
+                        }))
+                      }
+                      className="w-full bg-white border border-amber-300 rounded-xl px-4 py-3 text-navy font-mono uppercase focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
+                    />
+                    <p className="text-[11px] text-slate-600">
+                      Mandatory 15-character Enrolment ID for selling without GSTIN. Only{' '}
+                      <strong>1 Enrolment ID per PAN</strong> is allowed.
                     </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-extrabold">Intra-State Compliance Rule</p>
+                      <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+                        Without a GSTIN, your products and orders will only be visible &amp;
+                        deliverable to customers inside your shop&apos;s state. Add your GSTIN
+                        anytime later from Seller Shop Settings to unlock Pan-India selling.
+                      </p>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -1705,24 +1841,45 @@ export function SellerRegistrationWizard({
 
               <div>
                 <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                  Pincode *
+                  Pickup Pincode *
                 </label>
-                <input
-                  type="text"
-                  placeholder="125001"
-                  maxLength={6}
-                  value={formData.address.pincode}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      address: {
-                        ...prev.address,
-                        pincode: e.target.value.replace(/\D/g, '').slice(0, 6),
-                      },
-                    }))
-                  }
-                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-mono focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="125001"
+                    maxLength={6}
+                    value={formData.address.pincode}
+                    onChange={(e) => {
+                      setPincodeCheckData(null);
+                      setFormData((prev) => ({
+                        ...prev,
+                        address: {
+                          ...prev.address,
+                          pincode: e.target.value.replace(/\D/g, '').slice(0, 6),
+                        },
+                      }));
+                    }}
+                    className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-mono focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCheckPickupPincode}
+                    disabled={isCheckingPincode || formData.address.pincode.length !== 6}
+                    className="px-3.5 py-2.5 bg-navy hover:bg-navy-700 text-white text-xs font-extrabold rounded-xl transition-all disabled:opacity-50 shrink-0 cursor-pointer"
+                  >
+                    {isCheckingPincode ? 'Checking...' : 'Check'}
+                  </button>
+                </div>
+                {pincodeCheckData && (
+                  <p
+                    className={`mt-1 text-[11px] font-bold ${
+                      pincodeCheckData.serviceable ? 'text-emerald-700' : 'text-rose-600'
+                    }`}
+                  >
+                    {pincodeCheckData.serviceable ? '✓ ' : '⚠ '}
+                    {pincodeCheckData.message}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1988,25 +2145,42 @@ export function SellerRegistrationWizard({
               [
                 {
                   key: 'panCard' as const,
-                  label: 'PAN Card Photo',
-                  hint: 'Clear front photo of business or proprietor PAN card',
+                  label: 'PAN Card Photo *',
+                  hint: 'Clear front photo of business or proprietor PAN card (Required)',
                   show: true,
                 },
                 {
-                  key: 'shopPhoto' as const,
-                  label: 'Store Front / Dukan Photo',
-                  hint: 'Front photo of your physical boutique, studio, or workshop',
+                  key: 'digitalSignature' as const,
+                  label: 'Digital Signature (White Background) *',
+                  hint: 'Sign on clean white paper with black/blue pen & upload photo for customer invoices (Required)',
                   show: true,
                 },
                 {
                   key: 'gstCertificate' as const,
-                  label:
-                    formData.businessType.hasGst !== false
-                      ? 'GST Certificate Photo'
-                      : 'GST Certificate Photo (If Available)',
-                  hint: 'First page of GST registration certificate (REG-06)',
+                  label: 'Active GST Certificate Photo (REG-06) *',
+                  hint: 'First page of active GST registration certificate (Required for With-GST sellers)',
                   show:
                     formData.businessType.hasGst !== false || !!formData.documents.gstCertificate,
+                },
+                {
+                  key: 'enrollmentCertificate' as const,
+                  label: 'GST Enrolment ID Confirmation / Screenshot *',
+                  hint: 'Confirmation screenshot/PDF photo from selfservice.gstsystem.in (Required for Without-GST sellers)',
+                  show:
+                    formData.businessType.hasGst === false ||
+                    !!formData.documents.enrollmentCertificate,
+                },
+                {
+                  key: 'cancelledCheque' as const,
+                  label: 'Cancelled Cheque / Bank Passbook Photo (Optional)',
+                  hint: 'Shows Account No., IFSC & Printed Account Holder Name for faster verification',
+                  show: true,
+                },
+                {
+                  key: 'shopPhoto' as const,
+                  label: 'Store Front / Dukan Photo (Optional)',
+                  hint: 'Front photo of your physical boutique, studio, or workshop',
+                  show: true,
                 },
                 {
                   key: 'udyamCertificate' as const,
@@ -2179,6 +2353,11 @@ export function SellerRegistrationWizard({
                       <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300">
                         No GST ({formData.address.state || 'Same-State'} Only)
                       </span>
+                      {formData.businessType.enrollmentId && (
+                        <span className="text-[10px] font-mono font-bold text-navy bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200">
+                          Enrolment ID: {formData.businessType.enrollmentId}
+                        </span>
+                      )}
                     </>
                   )}
                   {formData.businessType.udyamNumber && (

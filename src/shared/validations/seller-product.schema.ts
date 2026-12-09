@@ -59,8 +59,21 @@ export const sellerProductSchema = z
     price: z.number().positive('Selling price must be greater than 0'),
     compareAtPrice: z.number().positive('MRP must be greater than 0').optional().nullable(),
     costPrice: z.number().optional().nullable(),
-    taxGstRate: z.number().optional().nullable(),
-    hsnCode: z.string().optional().nullable(),
+    taxGstRate: z
+      .number()
+      .refine((v) => [0, 5, 12, 18, 28].includes(v), {
+        message: 'GST rate must be a standard GST slab (0%, 5%, 12%, 18%, or 28%)',
+      })
+      .optional()
+      .nullable(),
+    hsnCode: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || /^\d{4,8}$/.test(v), {
+        message: 'HSN code must be 4 to 8 numeric digits (e.g. 6204)',
+      })
+      .optional()
+      .nullable(),
 
     // Inventory
     stock: z.number().int().nonnegative('Stock cannot be negative').default(0),

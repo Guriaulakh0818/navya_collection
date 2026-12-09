@@ -30,6 +30,7 @@ export function SellerApprovalTable() {
   const [activeTab, setActiveTab] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isSendingAlerts, setIsSendingAlerts] = useState<boolean>(false);
   const [selectedShop, setSelectedShop] = useState<any | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<{
@@ -153,6 +154,25 @@ export function SellerApprovalTable() {
     }
   };
 
+  const handleSendComplianceAlerts = async () => {
+    setIsSendingAlerts(true);
+    try {
+      const res = await fetch('/api/v1/admin/sellers/compliance-reminder', {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message || 'Compliance reminders dispatched.', 'success');
+      } else {
+        showToast(data.message || 'Failed to send compliance alerts.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to send compliance alerts.', 'error');
+    } finally {
+      setIsSendingAlerts(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Toast Alert */}
@@ -230,25 +250,39 @@ export function SellerApprovalTable() {
           })}
         </div>
 
-        {/* Live Search Form */}
-        <form onSubmit={handleSearchSubmit} className="flex gap-2 max-w-lg">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              placeholder="Search by shop name, owner email, GSTIN, PAN..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-orange focus:outline-none font-semibold"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-4 py-2 bg-navy hover:bg-navy-hover text-white font-extrabold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
-          >
-            Search
-          </button>
-        </form>
+        {/* Live Search Form & Compliance Reminder Action */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <form onSubmit={handleSearchSubmit} className="flex gap-2 flex-1 max-w-lg">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              <input
+                type="text"
+                placeholder="Search by shop name, owner email, GSTIN, PAN..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-orange focus:outline-none font-semibold"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-navy hover:bg-navy-hover text-white font-extrabold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
+            >
+              Search
+            </button>
+          </form>
+
+          {!isSupervisor && (
+            <button
+              type="button"
+              onClick={handleSendComplianceAlerts}
+              disabled={isSendingAlerts}
+              className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 shrink-0"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              {isSendingAlerts ? 'Sending Alerts...' : 'Email Non-GST Enrolment Alerts'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Responsive Data Table with Row/Column Borders */}
@@ -290,7 +324,6 @@ export function SellerApprovalTable() {
                 {shops.map((shop) => {
                   const owner = shop.owner || {};
                   const profile = shop.sellerProfile || {};
-
                   return (
                     <tr key={shop.id} className="hover:bg-slate-50/80 transition-colors">
                       {/* Shop Info */}

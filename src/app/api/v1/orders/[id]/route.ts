@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { getCurrentUser } from '@/backend/lib/session';
 import { OrderRepository } from '@/features/orders/repositories/order.repository';
 
@@ -25,6 +26,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         { status: 401 },
       );
     }
+
+    await ensureSellerComplianceSchema();
 
     const order = await OrderRepository.findByIdOrNumber(idOrNumber);
 
@@ -67,7 +70,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       items: order.items.map((item: any) => ({
         id: item.id,
         productId: item.productId,
+        shopId: item.shopId || null,
         name: item.name,
+        hsnCode: item.product?.hsnCode || null,
+        taxRate: item.taxRate
+          ? Number(item.taxRate)
+          : item.product?.taxRate
+            ? Number(item.product.taxRate)
+            : 5,
         price: Number(item.price),
         quantity: item.quantity,
         total: Number(item.total),
@@ -81,6 +91,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           item.product?.images?.[0]?.imageUrl ||
           'https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800',
       })),
+      sellers: (order.vendorOrders || [])
+        .map((vo: any) => vo.shop)
+        .filter(Boolean)
+        .map((shop: any) => ({
+          id: shop.id,
+          name: shop.name,
+          fullAddress: shop.fullAddress || shop.sellerProfile?.businessAddress || '',
+          city: shop.city || shop.sellerProfile?.city || '',
+          state: shop.state || shop.sellerProfile?.state || 'Haryana',
+          pincode: shop.pincode || shop.sellerProfile?.pincode || '',
+          gstin: shop.gstin || shop.sellerProfile?.gstin || null,
+          enrollmentId: shop.enrollmentId || shop.sellerProfile?.enrollmentId || null,
+          digitalSignatureUrl:
+            shop.digitalSignatureUrl || shop.sellerProfile?.digitalSignatureUrl || null,
+        })),
       address: order.address
         ? {
             name: order.address.fullName,

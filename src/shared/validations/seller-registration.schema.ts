@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { hasValidEnrollmentId, hasValidGst } from '@/shared/utils/gst-eligibility';
+
 export const emailOtpSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
   otp: z.string().length(6, 'Verification code must be exactly 6 digits'),
@@ -27,38 +29,69 @@ export const shopDetailsSchema = z.object({
   email: z.string().email('Valid support email required'),
 });
 
-export const businessTypeSchema = z.object({
-  businessType: z.enum([
-    'PROPRIETORSHIP',
-    'PARTNERSHIP',
-    'PRIVATE_LIMITED',
-    'LLP',
-    'INDIVIDUAL_ARTISAN',
-  ]),
-  legalName: z.string().min(2, 'Legal Registered Name is required'),
-  pan: z
-    .string()
-    .toUpperCase()
-    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, 'Invalid PAN Card Number format (e.g. ABCDE1234F)'),
-  hasGst: z.boolean().optional(),
-  gstin: z
-    .string()
-    .toUpperCase()
-    .optional()
-    .refine(
-      (val) => !val || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val),
-      { message: 'Invalid GSTIN format (e.g. 06ABCDE1234F1Z5)' },
-    ),
-  udyamNumber: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .optional()
-    .or(z.literal(''))
-    .refine((val) => !val || /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(val), {
-      message: 'Invalid Udyam Registration format (e.g. UDYAM-HR-05-0012345)',
-    }),
-});
+export const businessTypeSchema = z
+  .object({
+    businessType: z.enum([
+      'PROPRIETORSHIP',
+      'PARTNERSHIP',
+      'PRIVATE_LIMITED',
+      'LLP',
+      'INDIVIDUAL_ARTISAN',
+    ]),
+    legalName: z.string().min(2, 'Legal Registered Name is required'),
+    pan: z
+      .string()
+      .toUpperCase()
+      .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, 'Invalid PAN Card Number format (e.g. ABCDE1234F)'),
+    hasGst: z.boolean().optional(),
+    gstin: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .or(z.literal(''))
+      .refine(
+        (val) => !val || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val),
+        { message: 'Invalid GSTIN format (e.g. 06ABCDE1234F1Z5)' },
+      ),
+    enrollmentId: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .or(z.literal(''))
+      .refine((val) => !val || /^[A-Z0-9]{15}$/.test(val), {
+        message:
+          'GST Enrolment ID must be 15 alphanumeric characters (from selfservice.gstsystem.in)',
+      }),
+    udyamNumber: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .optional()
+      .or(z.literal(''))
+      .refine((val) => !val || /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(val), {
+        message: 'Invalid Udyam Registration format (e.g. UDYAM-HR-05-0012345)',
+      }),
+  })
+  .superRefine((val, ctx) => {
+    const withGst = val.hasGst !== false;
+    if (withGst && !hasValidGst(val.gstin)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['gstin'],
+        message: 'Active 15-character GSTIN is required for Pan-India sellers.',
+      });
+    }
+    if (!withGst && !hasValidEnrollmentId(val.enrollmentId)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['enrollmentId'],
+        message:
+          '15-character GST Enrolment ID (from selfservice.gstsystem.in) is mandatory when selling without GST.',
+      });
+    }
+  });
 
 export const shopAddressSchema = z.object({
   fullAddress: z.string().min(5, 'Building, Street & Area required'),
@@ -88,19 +121,59 @@ export const bankDetailsSchema = z.object({
 
 export const documentsSchema = z.object({
   gstCertificate: z.string().optional().or(z.literal('')),
+  enrollmentCertificate: z.string().optional().or(z.literal('')),
   panCard: z.string().optional().or(z.literal('')),
   shopPhoto: z.string().optional().or(z.literal('')),
+  cancelledCheque: z.string().optional().or(z.literal('')),
+  digitalSignature: z.string().optional().or(z.literal('')),
   udyamCertificate: z.string().optional().or(z.literal('')),
 });
 
-export const sellerRegistrationSchema = z.object({
-  basicInfo: basicInfoSchema,
-  shopDetails: shopDetailsSchema,
-  businessType: businessTypeSchema,
-  address: shopAddressSchema,
-  bankDetails: bankDetailsSchema,
-  documents: documentsSchema.optional(),
-});
+export const sellerRegistrationSchema = z
+  .object({
+    basicInfo: basicInfoSchema,
+    shopDetails: shopDetailsSchema,
+    businessType: businessTypeSchema,
+    address: shopAddressSchema,
+    bankDetails: bankDetailsSchema,
+    documents: documentsSchema.optional(),
+  })
+  .superRefine((val, ctx) => {
+    const docs = val.documents;
+    const withGst = val.businessType.hasGst !== false;
+
+    if (!docs?.panCard || docs.panCard.trim().length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['documents', 'panCard'],
+        message: 'PAN Card photo upload is mandatory.',
+      });
+    }
+    if (!docs?.digitalSignature || docs.digitalSignature.trim().length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['documents', 'digitalSignature'],
+        message: 'Digital Signature (white background) photo upload is mandatory.',
+      });
+    }
+    if (withGst && (!docs?.gstCertificate || docs.gstCertificate.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['documents', 'gstCertificate'],
+        message: 'GST Certificate photo is mandatory for With-GST sellers.',
+      });
+    }
+    if (
+      !withGst &&
+      (!docs?.enrollmentCertificate || docs.enrollmentCertificate.trim().length < 5)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['documents', 'enrollmentCertificate'],
+        message: 'GST Enrolment ID certificate/screenshot photo is mandatory for non-GST sellers.',
+      });
+    }
+  });
 
 export type EmailOtpInput = z.infer<typeof emailOtpSchema>;
 export type BasicInfoInput = z.infer<typeof basicInfoSchema>;

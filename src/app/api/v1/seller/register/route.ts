@@ -6,10 +6,12 @@ import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard'
 import { createUserSession } from '@/backend/lib/session';
 import { generateShopCode } from '@/backend/lib/sku-generator';
 import { NotificationService } from '@/backend/services/notification.service';
+import { assertEnrollmentIdUniquePerPan } from '@/backend/services/seller-compliance.service';
 import { prisma } from '@/lib/prisma';
 import {
   getSellerDeliveryScope,
   hasValidGst,
+  normalizeEnrollmentId,
   normalizeUdyamNumber,
 } from '@/shared/utils/gst-eligibility';
 import { sellerRegistrationSchema } from '@/shared/validations/seller-registration.schema';
@@ -37,6 +39,8 @@ export async function POST(req: Request) {
 
     const effectiveGstin =
       businessType.hasGst === false ? null : businessType.gstin?.trim().toUpperCase() || null;
+    const normalizedEnrollmentId =
+      businessType.hasGst === false ? normalizeEnrollmentId(businessType.enrollmentId) : null;
     const normalizedUdyam = normalizeUdyamNumber(businessType.udyamNumber);
 
     // Check for existing user with email or mobile
@@ -45,6 +49,24 @@ export async function POST(req: Request) {
         OR: [{ email: basicInfo.email }, { mobile: basicInfo.mobile }],
       },
     });
+
+    const existingShop = existingUser
+      ? await prisma.shop.findFirst({
+          where: { ownerId: existingUser.id },
+        })
+      : null;
+
+    if (normalizedEnrollmentId) {
+      const uniqueCheck = await assertEnrollmentIdUniquePerPan({
+        panNumber: businessType.pan,
+        enrollmentId: normalizedEnrollmentId,
+        excludeUserId: existingUser?.id,
+        excludeShopId: existingShop?.id,
+      });
+      if (!uniqueCheck.allowed) {
+        return NextResponse.json({ success: false, message: uniqueCheck.message }, { status: 400 });
+      }
+    }
 
     if (
       existingUser &&
@@ -79,13 +101,6 @@ export async function POST(req: Request) {
     while (await prisma.shop.findUnique({ where: { slug: uniqueSlug } })) {
       uniqueSlug = `${baseSlug}-${counter++}`;
     }
-
-    // Check if user already has an existing shop to reuse shop code and avoid query delays
-    const existingShop = existingUser
-      ? await prisma.shop.findFirst({
-          where: { ownerId: existingUser.id },
-        })
-      : null;
 
     let shopCode = existingShop?.shopCode;
     if (!shopCode) {
@@ -132,6 +147,10 @@ export async function POST(req: Request) {
             gstin: effectiveGstin,
             panNumber: businessType.pan,
             udyamNumber: normalizedUdyam,
+            enrollmentId: normalizedEnrollmentId,
+            enrollmentCertificateUrl: documents?.enrollmentCertificate || null,
+            cancelledChequeUrl: documents?.cancelledCheque || null,
+            digitalSignatureUrl: documents?.digitalSignature || null,
             city: address.city,
             state: address.state,
             pincode: address.pincode,
@@ -150,6 +169,10 @@ export async function POST(req: Request) {
             gstin: effectiveGstin,
             panNumber: businessType.pan,
             udyamNumber: normalizedUdyam,
+            enrollmentId: normalizedEnrollmentId,
+            enrollmentCertificateUrl: documents?.enrollmentCertificate || null,
+            cancelledChequeUrl: documents?.cancelledCheque || null,
+            digitalSignatureUrl: documents?.digitalSignature || null,
             city: address.city,
             state: address.state,
             pincode: address.pincode,
@@ -180,6 +203,10 @@ export async function POST(req: Request) {
               gstin: effectiveGstin,
               panNumber: businessType.pan,
               udyamNumber: normalizedUdyam,
+              enrollmentId: normalizedEnrollmentId,
+              enrollmentCertificateUrl: documents?.enrollmentCertificate || null,
+              cancelledChequeUrl: documents?.cancelledCheque || null,
+              digitalSignatureUrl: documents?.digitalSignature || null,
               city: address.city,
               state: address.state,
               pincode: address.pincode,
@@ -207,6 +234,10 @@ export async function POST(req: Request) {
               gstin: effectiveGstin,
               panNumber: businessType.pan,
               udyamNumber: normalizedUdyam,
+              enrollmentId: normalizedEnrollmentId,
+              enrollmentCertificateUrl: documents?.enrollmentCertificate || null,
+              cancelledChequeUrl: documents?.cancelledCheque || null,
+              digitalSignatureUrl: documents?.digitalSignature || null,
               city: address.city,
               state: address.state,
               pincode: address.pincode,
@@ -299,8 +330,11 @@ export async function POST(req: Request) {
         if (
           documents &&
           (documents.gstCertificate ||
+            documents.enrollmentCertificate ||
             documents.panCard ||
             documents.shopPhoto ||
+            documents.cancelledCheque ||
+            documents.digitalSignature ||
             documents.udyamCertificate)
         ) {
           if (existingShop) {
@@ -308,45 +342,26 @@ export async function POST(req: Request) {
               where: { shopId: shop.id },
             });
           }
-          if (documents.gstCertificate) {
-            await tx.sellerDocument.create({
-              data: {
-                shopId: shop.id,
-                documentType: 'GST_CERTIFICATE',
-                fileUrl: documents.gstCertificate,
-                status: 'PENDING',
-              },
-            });
-          }
-          if (documents.panCard) {
-            await tx.sellerDocument.create({
-              data: {
-                shopId: shop.id,
-                documentType: 'PAN_CARD',
-                fileUrl: documents.panCard,
-                status: 'PENDING',
-              },
-            });
-          }
-          if (documents.shopPhoto) {
-            await tx.sellerDocument.create({
-              data: {
-                shopId: shop.id,
-                documentType: 'SHOP_PHOTO',
-                fileUrl: documents.shopPhoto,
-                status: 'PENDING',
-              },
-            });
-          }
-          if (documents.udyamCertificate) {
-            await tx.sellerDocument.create({
-              data: {
-                shopId: shop.id,
-                documentType: 'UDYAM_CERTIFICATE',
-                fileUrl: documents.udyamCertificate,
-                status: 'PENDING',
-              },
-            });
+          const docPairs: Array<{ type: string; url?: string }> = [
+            { type: 'GST_CERTIFICATE', url: documents.gstCertificate },
+            { type: 'ENROLMENT_CERTIFICATE', url: documents.enrollmentCertificate },
+            { type: 'PAN_CARD', url: documents.panCard },
+            { type: 'SHOP_PHOTO', url: documents.shopPhoto },
+            { type: 'CANCELLED_CHEQUE', url: documents.cancelledCheque },
+            { type: 'DIGITAL_SIGNATURE', url: documents.digitalSignature },
+            { type: 'UDYAM_CERTIFICATE', url: documents.udyamCertificate },
+          ];
+          for (const entry of docPairs) {
+            if (entry.url) {
+              await tx.sellerDocument.create({
+                data: {
+                  shopId: shop.id,
+                  documentType: entry.type,
+                  fileUrl: entry.url,
+                  status: 'PENDING',
+                },
+              });
+            }
           }
         }
 
@@ -401,6 +416,7 @@ export async function POST(req: Request) {
           status: result.shop.status,
           approvalStatus: result.user.approvalStatus,
           hasGst: hasValidGst(effectiveGstin),
+          enrollmentId: normalizedEnrollmentId,
           deliveryScope: getSellerDeliveryScope(effectiveGstin),
         },
       },

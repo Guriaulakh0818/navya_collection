@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -12,6 +13,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         { status: 400 },
       );
     }
+
+    await ensureSellerComplianceSchema();
 
     const vendorOrder = await prisma.vendorOrder.findUnique({
       where: { id },
@@ -36,6 +39,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                 name: true,
                 sku: true,
                 fabric: true,
+                hsnCode: true,
+                taxRate: true,
                 images: {
                   select: { imageUrl: true },
                   take: 1,

@@ -3268,12 +3268,16 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                 <option value={5}>5% GST (Apparel)</option>
                 <option value={12}>12% GST</option>
                 <option value={18}>18% GST</option>
+                <option value={28}>28% GST</option>
               </select>
               <input
                 type="text"
+                maxLength={8}
                 placeholder="HSN (6204)"
                 value={formData.hsnCode}
-                onChange={(e) => setFormData({ ...formData, hsnCode: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, hsnCode: e.target.value.replace(/\D/g, '') })
+                }
                 className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-slate-800 font-mono text-xs focus:outline-none"
               />
             </div>

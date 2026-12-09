@@ -8,11 +8,14 @@
  */
 
 export type SellerDeliveryScope = 'PAN_INDIA' | 'INTRA_STATE';
+export type SellerTaxDocumentType = 'TAX_INVOICE' | 'BILL_OF_SUPPLY';
+export type TurnoverComplianceStatus = 'OK' | 'WARNING' | 'LIMIT_REACHED';
 
 export interface GstEligibleShop {
   id?: string;
   name?: string;
   gstin?: string | null;
+  enrollmentId?: string | null;
   state?: string | null;
 }
 
@@ -27,6 +30,20 @@ export interface StateDeliveryCheckResult {
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const UDYAM_REGEX = /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/;
+const ENROLMENT_ID_REGEX = /^[A-Z0-9]{15}$/;
+
+export const SPECIAL_CATEGORY_GST_STATES = new Set([
+  'arunachal pradesh',
+  'manipur',
+  'meghalaya',
+  'mizoram',
+  'nagaland',
+  'sikkim',
+  'tripura',
+  'uttarakhand',
+  'himachal pradesh',
+  'puducherry',
+]);
 
 const STATE_ALIASES: Record<string, string> = {
   'nct of delhi': 'delhi',
@@ -93,6 +110,111 @@ export function hasValidUdyam(udyam?: string | null): boolean {
   const cleaned = normalizeUdyamNumber(udyam);
   if (!cleaned) return false;
   return UDYAM_REGEX.test(cleaned);
+}
+
+/**
+ * Normalizes GST Enrolment ID (15-character uppercase alphanumeric from selfservice.gstsystem.in).
+ */
+export function normalizeEnrollmentId(enrollmentId?: string | null): string | null {
+  if (!enrollmentId) return null;
+  const cleaned = enrollmentId
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  return cleaned || null;
+}
+
+/**
+ * Checks 15-character GST Portal Enrolment ID format for unregistered intra-state sellers.
+ */
+export function hasValidEnrollmentId(enrollmentId?: string | null): boolean {
+  const cleaned = normalizeEnrollmentId(enrollmentId);
+  if (!cleaned) return false;
+  return ENROLMENT_ID_REGEX.test(cleaned);
+}
+
+/**
+ * Determines whether the seller issues a GST Tax Invoice or Non-GST Bill of Supply.
+ */
+export function getSellerTaxDocumentType(gstin?: string | null): SellerTaxDocumentType {
+  return hasValidGst(gstin) ? 'TAX_INVOICE' : 'BILL_OF_SUPPLY';
+}
+
+/**
+ * Checks whether seller's registered state falls under GST Special Category states (₹20L threshold).
+ */
+export function isSpecialCategoryGstState(state?: string | null): boolean {
+  const normalized = normalizeIndianState(state);
+  return Boolean(normalized && SPECIAL_CATEGORY_GST_STATES.has(normalized));
+}
+
+/**
+ * Returns annual FY turnover warning & GST registration cap thresholds (in INR).
+ */
+export function getSellerTurnoverThresholds(state?: string | null): {
+  isSpecialState: boolean;
+  warnThresholdInr: number;
+  blockThresholdInr: number;
+} {
+  const isSpecialState = isSpecialCategoryGstState(state);
+  if (isSpecialState) {
+    return {
+      isSpecialState: true,
+      warnThresholdInr: 1_800_000,
+      blockThresholdInr: 2_000_000,
+    };
+  }
+  return {
+    isSpecialState: false,
+    warnThresholdInr: 3_500_000,
+    blockThresholdInr: 4_000_000,
+  };
+}
+
+/**
+ * Evaluates annual FY turnover status for a non-GST seller.
+ */
+export function evaluateTurnoverCompliance(params: {
+  state?: string | null;
+  fySalesInr: number;
+  hasGst: boolean;
+}): {
+  status: TurnoverComplianceStatus;
+  fySalesInr: number;
+  warnThresholdInr: number;
+  blockThresholdInr: number;
+  isSpecialState: boolean;
+  percentOfCap: number;
+} {
+  const thresholds = getSellerTurnoverThresholds(params.state);
+  const safeSales = Math.max(0, Number(params.fySalesInr || 0));
+  const percentOfCap = Math.min(
+    100,
+    Math.round((safeSales / thresholds.blockThresholdInr) * 1000) / 10,
+  );
+
+  if (params.hasGst) {
+    return {
+      status: 'OK',
+      fySalesInr: safeSales,
+      ...thresholds,
+      percentOfCap,
+    };
+  }
+
+  let status: TurnoverComplianceStatus = 'OK';
+  if (safeSales >= thresholds.blockThresholdInr) {
+    status = 'LIMIT_REACHED';
+  } else if (safeSales >= thresholds.warnThresholdInr) {
+    status = 'WARNING';
+  }
+
+  return {
+    status,
+    fySalesInr: safeSales,
+    ...thresholds,
+    percentOfCap,
+  };
 }
 
 /**

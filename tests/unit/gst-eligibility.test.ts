@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canSellerDeliverToState,
+  evaluateTurnoverCompliance,
   getSellerDeliveryScope,
+  getSellerTaxDocumentType,
+  getSellerTurnoverThresholds,
+  hasValidEnrollmentId,
   hasValidGst,
   hasValidUdyam,
+  isSpecialCategoryGstState,
+  normalizeEnrollmentId,
   normalizeIndianState,
   normalizeUdyamNumber,
 } from '@/shared/utils/gst-eligibility';
@@ -95,6 +101,7 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
         pan: 'ABCDE1234F',
         hasGst: false,
         gstin: '',
+        enrollmentId: 'ES0620260012345',
         udyamNumber: 'UDYAM-HR-05-0012345',
       },
       address: {
@@ -111,6 +118,8 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       },
       documents: {
         panCard: 'https://res.cloudinary.com/demo/image/upload/pan.jpg',
+        enrollmentCertificate: 'https://res.cloudinary.com/demo/image/upload/enrol.jpg',
+        digitalSignature: 'https://res.cloudinary.com/demo/image/upload/sign.jpg',
         shopPhoto: 'https://res.cloudinary.com/demo/image/upload/shop.jpg',
         udyamCertificate: 'https://res.cloudinary.com/demo/image/upload/udyam.jpg',
       },
@@ -121,11 +130,15 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       businessType: 'PROPRIETORSHIP',
       legalName: 'Test Biz',
       pan: 'ABCDE1234F',
+      hasGst: false,
+      enrollmentId: 'ES0620260012345',
       udyamNumber: 'BAD-UDYAM-123',
     });
     expect(invalidUdyam.success).toBe(false);
 
     const docsParse = documentsSchema.safeParse({
+      panCard: 'https://res.cloudinary.com/demo/image/upload/pan.jpg',
+      digitalSignature: 'https://res.cloudinary.com/demo/image/upload/sign.jpg',
       udyamCertificate: 'https://res.cloudinary.com/demo/image/upload/udyam.jpg',
     });
     expect(docsParse.success).toBe(true);
@@ -138,11 +151,81 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       city: 'Hisar',
       state: 'Haryana',
       pincode: '125001',
+      enrollmentId: 'es0620260012345',
       udyamNumber: 'udyam-hr-05-0012345',
     });
     expect(shopMgmt.success).toBe(true);
     if (shopMgmt.success) {
       expect(shopMgmt.data.udyamNumber).toBe('UDYAM-HR-05-0012345');
+      expect(shopMgmt.data.enrollmentId).toBe('ES0620260012345');
     }
+
+    const shopMissingTaxIds = shopManagementSchema.safeParse({
+      name: 'Asha Boutique',
+      phone: '9876543210',
+      email: 'asha@example.com',
+      fullAddress: 'Plot 12, Sector 14 Market',
+      city: 'Hisar',
+      state: 'Haryana',
+      pincode: '125001',
+    });
+    expect(shopMissingTaxIds.success).toBe(false);
+  });
+
+  it('validates 15-character Enrolment ID and auto-selects invoice document format', () => {
+    expect(normalizeEnrollmentId(' es-06-2026-0012345 ')).toBe('ES0620260012345');
+    expect(hasValidEnrollmentId('ES0620260012345')).toBe(true);
+    expect(hasValidEnrollmentId('12345')).toBe(false);
+
+    expect(getSellerTaxDocumentType('06ABCDE1234F1Z5')).toBe('TAX_INVOICE');
+    expect(getSellerTaxDocumentType('')).toBe('BILL_OF_SUPPLY');
+
+    const missingEnrolmentNonGst = businessTypeSchema.safeParse({
+      businessType: 'PROPRIETORSHIP',
+      legalName: 'No Enrolment Biz',
+      pan: 'ABCDE1234F',
+      hasGst: false,
+      gstin: '',
+      enrollmentId: '',
+    });
+    expect(missingEnrolmentNonGst.success).toBe(false);
+  });
+
+  it('evaluates annual FY turnover warning and hard limit thresholds for standard vs special states', () => {
+    expect(isSpecialCategoryGstState('Uttarakhand')).toBe(true);
+    expect(isSpecialCategoryGstState('Haryana')).toBe(false);
+
+    expect(getSellerTurnoverThresholds('Haryana')).toEqual({
+      warnThresholdInr: 3500000,
+      blockThresholdInr: 4000000,
+      isSpecialState: false,
+    });
+    expect(getSellerTurnoverThresholds('Manipur')).toEqual({
+      warnThresholdInr: 1800000,
+      blockThresholdInr: 2000000,
+      isSpecialState: true,
+    });
+
+    expect(
+      evaluateTurnoverCompliance({ fySalesInr: 3500000, state: 'Haryana', hasGst: false }).status,
+    ).toBe('WARNING');
+    expect(
+      evaluateTurnoverCompliance({ fySalesInr: 4000000, state: 'Haryana', hasGst: false }).status,
+    ).toBe('LIMIT_REACHED');
+    expect(
+      evaluateTurnoverCompliance({ fySalesInr: 1900000, state: 'Uttarakhand', hasGst: false })
+        .status,
+    ).toBe('WARNING');
+    expect(
+      evaluateTurnoverCompliance({ fySalesInr: 2000000, state: 'Uttarakhand', hasGst: false })
+        .status,
+    ).toBe('LIMIT_REACHED');
+    expect(
+      evaluateTurnoverCompliance({
+        fySalesInr: 5500000,
+        state: 'Haryana',
+        hasGst: true,
+      }).status,
+    ).toBe('OK');
   });
 });

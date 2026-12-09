@@ -1,3 +1,4 @@
+import { checkShopsCheckoutTurnoverAllowed } from '@/backend/services/turnover-compliance.service';
 import { prisma } from '@/lib/prisma';
 import { canSellerDeliverToState, hasValidGst } from '@/shared/utils/gst-eligibility';
 
@@ -145,6 +146,23 @@ export async function validateItemsStateDelivery(params: {
         reason:
           check.reason ||
           `"${shop.name}" does not have GST and only delivers within ${shop.state}.`,
+      });
+    }
+  }
+
+  if (params.requireKnownCustomerStateForNonGst && restrictedItems.length === 0) {
+    const turnoverCheck = await checkShopsCheckoutTurnoverAllowed(Array.from(shopById.keys()));
+    if (!turnoverCheck.allowed && turnoverCheck.blockedShop) {
+      restrictedItems.push({
+        productId: '',
+        name: turnoverCheck.blockedShop.shopName,
+        shopId: turnoverCheck.blockedShop.shopId,
+        shopName: turnoverCheck.blockedShop.shopName,
+        sellerState: turnoverCheck.blockedShop.state,
+        customerState,
+        reason:
+          turnoverCheck.reason ||
+          `"${turnoverCheck.blockedShop.shopName}" has reached its annual non-GST turnover cap and requires GSTIN verification.`,
       });
     }
   }

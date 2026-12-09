@@ -5,7 +5,14 @@ import { NextResponse } from 'next/server';
 import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { SESSION_COOKIE_NAME } from '@/backend/lib/session';
 import { Founding50Service } from '@/backend/services/founding-50.service';
+import { sendNonGstEnrollmentReminder } from '@/backend/services/seller-compliance.service';
+import { getShopFyTurnoverReport } from '@/backend/services/turnover-compliance.service';
 import { prisma } from '@/lib/prisma';
+import {
+  hasValidEnrollmentId,
+  hasValidGst,
+  normalizeEnrollmentId,
+} from '@/shared/utils/gst-eligibility';
 
 export const dynamic = 'force-dynamic';
 
@@ -412,6 +419,10 @@ export async function GET(request: Request) {
           fullAddress: shop.fullAddress,
           gstin: shop.gstin,
           panNumber: shop.panNumber,
+          udyamNumber: shop.udyamNumber,
+          enrollmentId: shop.enrollmentId || shop.sellerProfile?.enrollmentId || null,
+          digitalSignatureUrl:
+            shop.digitalSignatureUrl || shop.sellerProfile?.digitalSignatureUrl || null,
           bankAccountHolder: shop.bankAccountHolder,
           bankAccountNumber: shop.bankAccountNumber,
           bankIfscCode: shop.bankIfscCode,
@@ -438,6 +449,40 @@ export async function GET(request: Request) {
         recentOrders,
         fulfillment,
         founding50: await Founding50Service.getSellerProgress(shop.id),
+        complianceStatus: await (async () => {
+          const effectiveGstin = shop.gstin || shop.sellerProfile?.gstin;
+          const effectiveEnrollmentId = normalizeEnrollmentId(
+            shop.enrollmentId || shop.sellerProfile?.enrollmentId,
+          );
+          const sellerHasGst = hasValidGst(effectiveGstin);
+          const sellerHasEnrollment = hasValidEnrollmentId(effectiveEnrollmentId);
+          const needsEnrollmentIdAlert =
+            !sellerHasGst && !sellerHasEnrollment && shop.status === 'APPROVED';
+
+          if (needsEnrollmentIdAlert) {
+            sendNonGstEnrollmentReminder({
+              userId: shop.ownerId,
+              email: shop.owner?.email || shop.email,
+              sellerName: shop.owner?.name,
+              shopName: shop.name,
+            }).catch(() => {});
+          }
+
+          const turnoverReport = await getShopFyTurnoverReport(shop.id, {
+            dispatchAlerts: true,
+          }).catch(() => null);
+
+          return {
+            hasGst: sellerHasGst,
+            hasEnrollmentId: sellerHasEnrollment,
+            enrollmentId: effectiveEnrollmentId,
+            hasDigitalSignature: Boolean(
+              shop.digitalSignatureUrl || shop.sellerProfile?.digitalSignatureUrl,
+            ),
+            needsEnrollmentIdAlert,
+            turnoverReport,
+          };
+        })(),
       },
     };
 

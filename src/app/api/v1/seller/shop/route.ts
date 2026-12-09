@@ -4,10 +4,17 @@ import { NextResponse } from 'next/server';
 
 import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { SESSION_COOKIE_NAME } from '@/backend/lib/session';
+import {
+  assertEnrollmentIdUniquePerPan,
+  sendNonGstEnrollmentReminder,
+} from '@/backend/services/seller-compliance.service';
+import { getShopFyTurnoverReport } from '@/backend/services/turnover-compliance.service';
 import { prisma } from '@/lib/prisma';
 import {
   getSellerDeliveryScope,
+  hasValidEnrollmentId,
   hasValidGst,
+  normalizeEnrollmentId,
   normalizeUdyamNumber,
 } from '@/shared/utils/gst-eligibility';
 import { shopManagementSchema } from '@/shared/validations/shop-management.schema';
@@ -89,14 +96,37 @@ export async function GET(req: Request) {
       );
     }
 
+    const effectiveGstin = shop.gstin || shop.sellerProfile?.gstin;
+    const effectiveEnrollmentId = normalizeEnrollmentId(
+      shop.enrollmentId || shop.sellerProfile?.enrollmentId,
+    );
+    const sellerHasGst = hasValidGst(effectiveGstin);
+    const sellerHasEnrollment = hasValidEnrollmentId(effectiveEnrollmentId);
+
+    if (!sellerHasGst && !sellerHasEnrollment && shop.status === 'APPROVED') {
+      sendNonGstEnrollmentReminder({
+        userId: shop.ownerId,
+        email: shop.owner?.email || shop.email,
+        sellerName: shop.owner?.name,
+        shopName: shop.name,
+      }).catch(() => {});
+    }
+
+    const turnoverReport = await getShopFyTurnoverReport(shop.id, { dispatchAlerts: true }).catch(
+      () => null,
+    );
+
     return NextResponse.json({
       success: true,
       data: {
         shop,
         sellerProfile: shop.sellerProfile,
         owner: shop.owner || user,
-        hasGst: hasValidGst(shop.gstin),
-        deliveryScope: getSellerDeliveryScope(shop.gstin),
+        hasGst: sellerHasGst,
+        hasEnrollmentId: sellerHasEnrollment,
+        enrollmentId: effectiveEnrollmentId,
+        deliveryScope: getSellerDeliveryScope(effectiveGstin),
+        turnoverReport,
       },
     });
   } catch (error: any) {
@@ -170,6 +200,9 @@ export async function PUT(req: Request) {
 
     const effectiveGstin = data.gstin?.trim().toUpperCase() || null;
     const normalizedUdyam = normalizeUdyamNumber(data.udyamNumber);
+    const normalizedEnrollmentId = hasValidGst(effectiveGstin)
+      ? normalizeEnrollmentId(data.enrollmentId)
+      : normalizeEnrollmentId(data.enrollmentId);
 
     // Flexibly find seller shop
     let shop = null;
@@ -204,6 +237,18 @@ export async function PUT(req: Request) {
         { success: false, message: 'Seller shop not found.' },
         { status: 404 },
       );
+    }
+
+    if (normalizedEnrollmentId) {
+      const uniqueCheck = await assertEnrollmentIdUniquePerPan({
+        panNumber: data.panNumber || shop.panNumber || shop.sellerProfile?.panNumber,
+        enrollmentId: normalizedEnrollmentId,
+        excludeUserId: shop.ownerId,
+        excludeShopId: shop.id,
+      });
+      if (!uniqueCheck.allowed) {
+        return NextResponse.json({ success: false, message: uniqueCheck.message }, { status: 400 });
+      }
     }
 
     const cleanSlug = (
@@ -252,6 +297,16 @@ export async function PUT(req: Request) {
         gstin: effectiveGstin,
         panNumber: data.panNumber || null,
         udyamNumber: normalizedUdyam,
+        ...(normalizedEnrollmentId !== undefined ? { enrollmentId: normalizedEnrollmentId } : {}),
+        ...(data.enrollmentCertificateUrl !== undefined
+          ? { enrollmentCertificateUrl: data.enrollmentCertificateUrl || null }
+          : {}),
+        ...(data.cancelledChequeUrl !== undefined
+          ? { cancelledChequeUrl: data.cancelledChequeUrl || null }
+          : {}),
+        ...(data.digitalSignatureUrl !== undefined
+          ? { digitalSignatureUrl: data.digitalSignatureUrl || null }
+          : {}),
         bankAccountHolder: data.bankAccountHolder || null,
         bankAccountNumber: data.bankAccountNumber || null,
         bankIfscCode: data.bankIfscCode || null,
@@ -294,6 +349,18 @@ export async function PUT(req: Request) {
             gstin: effectiveGstin,
             panNumber: data.panNumber || null,
             udyamNumber: normalizedUdyam,
+            ...(normalizedEnrollmentId !== undefined
+              ? { enrollmentId: normalizedEnrollmentId }
+              : {}),
+            ...(data.enrollmentCertificateUrl !== undefined
+              ? { enrollmentCertificateUrl: data.enrollmentCertificateUrl || null }
+              : {}),
+            ...(data.cancelledChequeUrl !== undefined
+              ? { cancelledChequeUrl: data.cancelledChequeUrl || null }
+              : {}),
+            ...(data.digitalSignatureUrl !== undefined
+              ? { digitalSignatureUrl: data.digitalSignatureUrl || null }
+              : {}),
             bankAccountHolder: data.bankAccountHolder || null,
             bankAccountNumber: data.bankAccountNumber || null,
             bankIfscCode: data.bankIfscCode || null,
@@ -355,9 +422,11 @@ export async function PUT(req: Request) {
     return NextResponse.json({
       success: true,
       message:
-        'Shop details, address, settlement bank, and Shiprocket pickup location updated successfully!',
+        'Shop details, compliance, settlement bank, and pickup location updated successfully!',
       data: updatedShop,
       hasGst: hasValidGst(updatedShop.gstin),
+      hasEnrollmentId: hasValidEnrollmentId(updatedShop.enrollmentId),
+      enrollmentId: updatedShop.enrollmentId || null,
       deliveryScope: getSellerDeliveryScope(updatedShop.gstin),
     });
   } catch (error: any) {

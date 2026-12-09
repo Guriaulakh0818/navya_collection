@@ -188,6 +188,82 @@ export default function SellerDashboardPage() {
         </div>
       </div>
 
+      {/* Non-GST Missing Enrolment ID Compliance Warning */}
+      {shop?.id && data?.complianceStatus?.needsEnrollmentIdAlert && (
+        <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-rose-900 bg-rose-200/80 px-2.5 py-0.5 rounded-full">
+              Mandatory Compliance Action Required
+            </div>
+            <p className="text-xs sm:text-sm font-bold text-rose-950">
+              Your non-GST store is missing a 15-character GST Portal Enrolment ID
+              {!data?.complianceStatus?.hasDigitalSignature ? ' and Digital Signature' : ''}.
+            </p>
+            <p className="text-[11px] sm:text-xs text-rose-900/90">
+              Generate your free Enrolment ID in 5 minutes at{' '}
+              <a
+                href="https://selfservice.gstsystem.in/"
+                target="_blank"
+                rel="noreferrer"
+                className="font-bold underline"
+              >
+                selfservice.gstsystem.in
+              </a>{' '}
+              and add it in Tax &amp; Bank Settings so Bills of Supply stay compliant.
+            </p>
+          </div>
+          <Link
+            href="/seller/shop?tab=kyc"
+            className="shrink-0 inline-flex items-center justify-center px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all"
+          >
+            Add Enrolment ID Now →
+          </Link>
+        </div>
+      )}
+
+      {/* Annual FY Turnover Threshold Warning / Cap Alert */}
+      {shop?.id &&
+        !data?.complianceStatus?.hasGst &&
+        data?.complianceStatus?.turnoverReport &&
+        data.complianceStatus.turnoverReport.status !== 'OK' && (
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs ${
+              data.complianceStatus.turnoverReport.status === 'LIMIT_REACHED'
+                ? 'border-rose-400 bg-rose-50 text-rose-950'
+                : 'border-amber-400 bg-amber-50 text-amber-950'
+            }`}
+          >
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider bg-white/80 px-2.5 py-0.5 rounded-full border border-current/20">
+                {data.complianceStatus.turnoverReport.financialYearLabel} Turnover Alert (
+                {data.complianceStatus.turnoverReport.percentOfCap}%)
+              </div>
+              <p className="text-xs sm:text-sm font-bold">
+                {data.complianceStatus.turnoverReport.status === 'LIMIT_REACHED'
+                  ? 'Annual non-GST sales cap reached — new orders are paused until GSTIN is uploaded.'
+                  : 'Your annual non-GST sales are approaching the mandatory GST registration limit.'}
+              </p>
+              <p className="text-[11px] sm:text-xs opacity-90">
+                FY Sales: ₹
+                {Math.round(data.complianceStatus.turnoverReport.fySalesInr).toLocaleString(
+                  'en-IN',
+                )}{' '}
+                / Cap: ₹
+                {Math.round(data.complianceStatus.turnoverReport.blockThresholdInr).toLocaleString(
+                  'en-IN',
+                )}
+                . Upload your active GSTIN anytime in Tax Settings to remove limits.
+              </p>
+            </div>
+            <Link
+              href="/seller/shop?tab=kyc"
+              className="shrink-0 inline-flex items-center justify-center px-4 py-2.5 bg-navy hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all"
+            >
+              Upload GSTIN Now →
+            </Link>
+          </div>
+        )}
+
       {/* GST Selling Scope Compliance Alert */}
       {shop?.id &&
         !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(

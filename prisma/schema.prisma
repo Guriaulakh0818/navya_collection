@@ -1062,10 +1062,14 @@ model SellerProfile {
   userId            String            @unique
   businessName      String
   legalName         String?
-  gstin             String?
-  panNumber         String?
-  udyamNumber       String?
-  city              String
+  gstin                      String?
+  panNumber                  String?
+  udyamNumber                String?
+  enrollmentId               String?
+  enrollmentCertificateUrl   String?
+  cancelledChequeUrl         String?
+  digitalSignatureUrl        String?
+  city                       String
   state             String
   pincode           String
   businessAddress   String            @db.Text
@@ -1099,11 +1103,15 @@ model Shop {
   description          String?           @db.Text
   phone                String
   email                String
-  gstin                String?
-  panNumber            String?
-  udyamNumber          String?
-  city                 String
-  state                String
+  gstin                      String?
+  panNumber                  String?
+  udyamNumber                String?
+  enrollmentId               String?
+  enrollmentCertificateUrl   String?
+  cancelledChequeUrl         String?
+  digitalSignatureUrl        String?
+  city                       String
+  state                      String
   pincode              String
   fullAddress          String            @db.Text
   returnPolicy         String?           @db.Text

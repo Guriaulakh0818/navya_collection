@@ -37,6 +37,16 @@ export function ShopManagementForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [uploadingComplianceField, setUploadingComplianceField] = useState<string | null>(null);
+  const [turnoverReport, setTurnoverReport] = useState<{
+    financialYearLabel: string;
+    fySalesInr: number;
+    warnThresholdInr: number;
+    blockThresholdInr: number;
+    percentOfCap: number;
+    isSpecialState: boolean;
+    status: 'OK' | 'WARNING' | 'LIMIT_REACHED';
+  } | null>(null);
   const [toastMessage, setToastMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -59,8 +69,12 @@ export function ShopManagementForm() {
     state: '',
     pincode: '',
     gstin: '',
+    enrollmentId: '',
     panNumber: '',
     udyamNumber: '',
+    enrollmentCertificateUrl: '',
+    cancelledChequeUrl: '',
+    digitalSignatureUrl: '',
     bankAccountHolder: '',
     bankAccountNumber: '',
     bankIfscCode: '',
@@ -94,6 +108,8 @@ export function ShopManagementForm() {
         const initialContactName =
           primaryPickup?.contactName || owner.name || p.legalName || s.bankAccountHolder || '';
 
+        setTurnoverReport(data.data.turnoverReport || null);
+
         setFormData({
           shopId: s.id || '',
           name: s.name || '',
@@ -110,8 +126,12 @@ export function ShopManagementForm() {
           state: s.state || p.state || 'Haryana',
           pincode: s.pincode || p.pincode || '125001',
           gstin: s.gstin || p.gstin || '',
+          enrollmentId: s.enrollmentId || p.enrollmentId || '',
           panNumber: s.panNumber || p.panNumber || '',
           udyamNumber: s.udyamNumber || p.udyamNumber || '',
+          enrollmentCertificateUrl: s.enrollmentCertificateUrl || p.enrollmentCertificateUrl || '',
+          cancelledChequeUrl: s.cancelledChequeUrl || p.cancelledChequeUrl || '',
+          digitalSignatureUrl: s.digitalSignatureUrl || p.digitalSignatureUrl || '',
           bankAccountHolder: s.bankAccountHolder || p.bankAccountHolder || '',
           bankAccountNumber: s.bankAccountNumber || p.bankAccountNumber || '',
           bankIfscCode: s.bankIfscCode || p.bankIfscCode || '',
@@ -195,6 +215,39 @@ export function ShopManagementForm() {
     } finally {
       if (type === 'logo') setIsUploadingLogo(false);
       else setIsUploadingBanner(false);
+    }
+  };
+
+  const handleComplianceDocUpload = async (
+    file: File,
+    field: 'digitalSignatureUrl' | 'enrollmentCertificateUrl' | 'cancelledChequeUrl',
+    label: string,
+  ) => {
+    if (!file) return;
+    setUploadingComplianceField(field);
+    try {
+      const uploadFormData = new FormData();
+      uploadFormData.append('file', file);
+      uploadFormData.append('folder', 'seller-kyc-docs');
+
+      const res = await fetch('/api/v1/upload', {
+        method: 'POST',
+        body: uploadFormData,
+      });
+      const data = await res.json();
+      const uploadedItem = Array.isArray(data.data) ? data.data[0] : data.data;
+      const fileUrl = uploadedItem?.secureUrl || uploadedItem?.url || data.secureUrl || data.url;
+
+      if (data.success && fileUrl) {
+        setFormData((prev) => ({ ...prev, [field]: fileUrl }));
+        showToast(`${label} uploaded! Click Save Changes to persist.`, 'success');
+      } else {
+        showToast(data.message || `Failed to upload ${label}.`, 'error');
+      }
+    } catch {
+      showToast(`Upload failed for ${label}. Please try again.`, 'error');
+    } finally {
+      setUploadingComplianceField(null);
     }
   };
 
@@ -630,6 +683,72 @@ export function ShopManagementForm() {
               </div>
             </div>
 
+            {/* Non-GST Enrolment ID Missing Warning */}
+            {!formData.gstin.trim() && !(formData.enrollmentId || '').trim() && (
+              <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-950 space-y-1.5">
+                <p className="font-black uppercase tracking-wider text-rose-900">
+                  Action Required: Add Your 15-Digit GST Enrolment ID
+                </p>
+                <p className="text-[11px] leading-relaxed text-rose-900/90">
+                  Under CBIC e-commerce rules for non-GST sellers, an Enrolment ID from the GST
+                  Portal is required for intra-state selling and Bill of Supply invoicing. Generate
+                  it free in 5 minutes at{' '}
+                  <a
+                    href="https://selfservice.gstsystem.in/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold underline"
+                  >
+                    selfservice.gstsystem.in
+                  </a>{' '}
+                  and paste it below.
+                </p>
+              </div>
+            )}
+
+            {/* Annual FY Turnover Alert Bar */}
+            {turnoverReport && !formData.gstin.trim() && (
+              <div
+                className={`rounded-2xl border p-4 text-xs space-y-2 ${
+                  turnoverReport.status === 'LIMIT_REACHED'
+                    ? 'bg-rose-50 border-rose-300 text-rose-950'
+                    : turnoverReport.status === 'WARNING'
+                      ? 'bg-amber-50 border-amber-300 text-amber-950'
+                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-extrabold uppercase tracking-wider">
+                    {turnoverReport.financialYearLabel} Non-GST Turnover Tracker
+                  </span>
+                  <span className="font-mono font-bold">
+                    ₹{Math.round(turnoverReport.fySalesInr).toLocaleString('en-IN')} / ₹
+                    {Math.round(turnoverReport.blockThresholdInr).toLocaleString('en-IN')} (
+                    {turnoverReport.percentOfCap}%)
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden border border-slate-200">
+                  <div
+                    className={`h-full transition-all ${
+                      turnoverReport.status === 'LIMIT_REACHED'
+                        ? 'bg-rose-600'
+                        : turnoverReport.status === 'WARNING'
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.min(100, turnoverReport.percentOfCap)}%` }}
+                  />
+                </div>
+                <p className="text-[11px]">
+                  {turnoverReport.status === 'LIMIT_REACHED'
+                    ? `Annual threshold of ₹${(turnoverReport.blockThresholdInr / 100000).toFixed(0)} Lakh reached${turnoverReport.isSpecialState ? ' (Special Category State)' : ''}. New checkout orders are paused until you upload an active GSTIN above.`
+                    : turnoverReport.status === 'WARNING'
+                      ? `Approaching mandatory GST registration threshold (Warning at ₹${(turnoverReport.warnThresholdInr / 100000).toFixed(0)}L / Cap ₹${(turnoverReport.blockThresholdInr / 100000).toFixed(0)}L). Please apply for GSTIN soon.`
+                      : `Your intra-state non-GST cap is ₹${(turnoverReport.blockThresholdInr / 100000).toFixed(0)} Lakh/FY${turnoverReport.isSpecialState ? ' (Special Category State)' : ''}.`}
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
               {/* GSTIN */}
               <div>
@@ -649,6 +768,39 @@ export function ShopManagementForm() {
                 <span className="text-[10px] text-slate-500 mt-1 block">
                   Leave empty only if selling within {formData.state || 'your state'} (Intra-State
                   only). Add GSTIN anytime to sell across India.
+                </span>
+              </div>
+
+              {/* GST Portal Enrolment ID */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    GST Enrolment ID {!formData.gstin.trim() ? '*' : '(Non-GST Only)'}
+                  </label>
+                  <a
+                    href="https://selfservice.gstsystem.in/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] font-bold text-orange hover:underline inline-flex items-center gap-1"
+                  >
+                    Generate on GST Portal <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+                <input
+                  type="text"
+                  placeholder="15-character Enrolment ID"
+                  maxLength={15}
+                  value={formData.enrollmentId}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      enrollmentId: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                    })
+                  }
+                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-mono focus:border-orange focus:outline-none uppercase shadow-xs"
+                />
+                <span className="text-[10px] text-slate-500 mt-1 block">
+                  Mandatory for Intra-State sellers without GSTIN (1 Enrolment ID allowed per PAN).
                 </span>
               </div>
 
@@ -746,6 +898,88 @@ export function ShopManagementForm() {
                   }
                   className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-mono focus:border-orange focus:outline-none uppercase shadow-xs"
                 />
+              </div>
+            </div>
+
+            {/* Compliance Documents & Digital Signature */}
+            <div className="pt-2 space-y-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
+                <FileText className="w-4 h-4 text-orange" />
+                Invoice Signature &amp; Tax Proofs
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                {[
+                  {
+                    field: 'digitalSignatureUrl' as const,
+                    label: 'Digital Signature (White BG)',
+                    hint: 'Printed on customer Tax Invoices & Bills of Supply',
+                  },
+                  {
+                    field: 'enrollmentCertificateUrl' as const,
+                    label: 'Enrolment / GST Certificate',
+                    hint: 'GST Portal Enrolment confirmation or GST certificate',
+                  },
+                  {
+                    field: 'cancelledChequeUrl' as const,
+                    label: 'Cancelled Cheque (Optional)',
+                    hint: 'Helps fast-track bank verification & payouts',
+                  },
+                ].map((doc) => {
+                  const currentUrl = formData[doc.field];
+                  const isBusy = uploadingComplianceField === doc.field;
+                  return (
+                    <div
+                      key={doc.field}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">{doc.label}</p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">{doc.hint}</p>
+                      </div>
+                      {currentUrl ? (
+                        <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-xl px-3 py-2">
+                          <a
+                            href={currentUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] font-bold text-emerald-700 hover:underline truncate inline-flex items-center gap-1"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            View Uploaded
+                          </a>
+                          <label className="text-[10px] font-bold text-orange cursor-pointer hover:underline">
+                            {isBusy ? 'Uploading...' : 'Replace'}
+                            <input
+                              type="file"
+                              accept="image/*,application/pdf"
+                              className="hidden"
+                              disabled={isBusy}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleComplianceDocUpload(file, doc.field, doc.label);
+                              }}
+                            />
+                          </label>
+                        </div>
+                      ) : (
+                        <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-3 py-2.5 text-[11px] font-bold text-slate-700 cursor-pointer hover:border-orange hover:text-orange transition-colors">
+                          <Upload className="w-3.5 h-3.5" />
+                          {isBusy ? 'Uploading...' : 'Upload Document'}
+                          <input
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="hidden"
+                            disabled={isBusy}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleComplianceDocUpload(file, doc.field, doc.label);
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
