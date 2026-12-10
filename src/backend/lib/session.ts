@@ -371,6 +371,55 @@ export async function getAdminUser(
 }
 
 /**
+ * Verifies the caller holds an authenticated Seller or Staff/Admin session.
+ */
+export async function requireSellerOrAdmin(
+  request?: Request | NextRequest | null,
+): Promise<{ user: SessionUser; isAdmin: boolean } | null> {
+  const user = await getCurrentUser(undefined, request);
+  if (!user) return null;
+
+  const roleUpper = (user.role || '').toUpperCase();
+  const isAdmin = ADMIN_ROLES.includes(roleUpper);
+  const isSeller = roleUpper === 'SELLER' || Boolean(user.shopId);
+
+  if (!isAdmin && !isSeller) return null;
+  return { user, isAdmin };
+}
+
+/**
+ * Ensures non-admin sellers can only dispatch, schedule pickup, or print labels
+ * for orders/vendorOrders belonging to their own shop(s).
+ */
+export async function canUserAccessOrderForShipping(
+  auth: { user: SessionUser; isAdmin: boolean },
+  orderOrVendorOrderId: string,
+): Promise<boolean> {
+  if (auth.isAdmin) return true;
+  const cleanId = String(orderOrVendorOrderId || '').trim();
+  if (!cleanId) return false;
+
+  const [vendorMatch, masterMatch] = await Promise.all([
+    prisma.vendorOrder.findFirst({
+      where: {
+        OR: [{ id: cleanId }, { vendorOrderNumber: cleanId }],
+        shop: { ownerId: auth.user.id },
+      },
+      select: { id: true },
+    }),
+    prisma.order.findFirst({
+      where: {
+        OR: [{ id: cleanId }, { orderNumber: cleanId }],
+        vendorOrders: { some: { shop: { ownerId: auth.user.id } } },
+      },
+      select: { id: true },
+    }),
+  ]);
+
+  return Boolean(vendorMatch || masterMatch);
+}
+
+/**
  * Returns boolean indicating whether a valid, non-expired session exists.
  */
 export async function isAuthenticated(): Promise<boolean> {

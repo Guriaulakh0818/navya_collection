@@ -586,7 +586,10 @@ export default async function middleware(req: NextRequest) {
   }
 
   // 14. Build Final Response & Security Headers
+  // Always strip client-supplied identity headers first so unauthenticated callers cannot spoof them
   const requestHeaders = new Headers(req.headers);
+  requestHeaders.delete('x-user-id');
+  requestHeaders.delete('x-user-role');
   if (isAuthenticated) {
     requestHeaders.set('x-user-id', userId);
     requestHeaders.set('x-user-role', userRole);

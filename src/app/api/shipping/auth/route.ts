@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { getAdminUser } from '@/backend/lib/session';
 import { ShiprocketService } from '@/services/shipping/shiprocket.service';
 
 /**
@@ -7,8 +8,16 @@ import { ShiprocketService } from '@/services/shipping/shiprocket.service';
  * Verifies current Shiprocket connection & token health status.
  * Never exposes the raw Shiprocket Bearer token to frontend clients.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const admin = await getAdminUser(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Admin authorization required.' },
+        { status: 403 },
+      );
+    }
+
     const result = await ShiprocketService.verifyConnection();
     return NextResponse.json(result, { status: result.statusCode });
   } catch (error: any) {
@@ -33,6 +42,14 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
+    const admin = await getAdminUser(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Admin authorization required.' },
+        { status: 403 },
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
     const forceRefresh = Boolean(body.forceRefresh);
 

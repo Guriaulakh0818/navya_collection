@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { canUserAccessOrderForShipping, requireSellerOrAdmin } from '@/backend/lib/session';
 import { PickupService } from '@/services/shipping/pickup.service';
 
 /**
@@ -9,6 +10,14 @@ import { PickupService } from '@/services/shipping/pickup.service';
  */
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireSellerOrAdmin(request);
+    if (!auth) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Seller or Admin access required.', statusCode: 403 },
+        { status: 403 },
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const orderId =
       searchParams.get('orderId') ||
@@ -24,6 +33,17 @@ export async function GET(request: NextRequest) {
           statusCode: 400,
         },
         { status: 400 },
+      );
+    }
+
+    if (!(await canUserAccessOrderForShipping(auth, orderId))) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Forbidden. Order does not belong to your shop.',
+          statusCode: 403,
+        },
+        { status: 403 },
       );
     }
 

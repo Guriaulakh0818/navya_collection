@@ -10,9 +10,8 @@ import { getCurrentUser } from '@/lib/session';
  */
 export async function GET(request: Request) {
   try {
-    const user = await getCurrentUser();
-    const userIdHeader = request.headers.get('x-user-id');
-    const userId = user?.id || userIdHeader;
+    const user = await getCurrentUser(undefined, request);
+    const userId = user?.id;
 
     if (!userId) {
       return NextResponse.json(
@@ -56,9 +55,8 @@ export async function GET(request: Request) {
  */
 export async function PUT(request: Request) {
   try {
-    const user = await getCurrentUser();
-    const userIdHeader = request.headers.get('x-user-id');
-    const userId = user?.id || userIdHeader;
+    const user = await getCurrentUser(undefined, request);
+    const userId = user?.id;
 
     if (!userId) {
       return NextResponse.json(

@@ -96,6 +96,7 @@ export class OrderRepository {
             shop: {
               select: {
                 id: true,
+                ownerId: true,
                 name: true,
                 city: true,
                 state: true,

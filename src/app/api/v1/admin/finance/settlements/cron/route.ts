@@ -23,14 +23,13 @@ export async function POST(request: NextRequest) {
 async function handleSettlementCron(request: NextRequest) {
   try {
     const authHeader = request.headers.get('authorization');
-    const cronSecret = process.env.CRON_SECRET || 'navya_settlement_secret_key';
+    const cronSecret = process.env.CRON_SECRET;
 
-    // Allow authorization via Bearer token (for automated cron services like Vercel Cron/Upstash)
-    // or via logged-in admin session
-    const isSecretAuthorized = authHeader === `Bearer ${cronSecret}`;
+    // Allow authorization via env CRON_SECRET Bearer token or via logged-in Admin session
+    const isSecretAuthorized = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
 
     if (!isSecretAuthorized) {
-      const admin = await getCurrentUser();
+      const admin = await getCurrentUser(undefined, request);
       if (
         !admin ||
         !['OWNER', 'ADMIN', 'SUPER_ADMIN', 'SUPERVISOR'].includes(admin.role?.toUpperCase())

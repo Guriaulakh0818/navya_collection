@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { canUserAccessOrderForShipping, requireSellerOrAdmin } from '@/backend/lib/session';
 import { LabelService } from '@/backend/services/shipping/label.service';
 
 function renderThermalShippingLabelHtml(data: {
@@ -338,6 +339,14 @@ export async function GET(
   { params }: { params: Promise<{ orderId: string }> },
 ) {
   try {
+    const auth = await requireSellerOrAdmin(request);
+    if (!auth) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Seller or Admin access required.', statusCode: 403 },
+        { status: 403 },
+      );
+    }
+
     const { orderId } = await params;
     const { searchParams } = new URL(request.url);
     const refresh = searchParams.get('refresh') === 'true';
@@ -352,6 +361,17 @@ export async function GET(
           statusCode: 400,
         },
         { status: 400 },
+      );
+    }
+
+    if (!(await canUserAccessOrderForShipping(auth, orderId))) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Forbidden. Order does not belong to your shop.',
+          statusCode: 403,
+        },
+        { status: 403 },
       );
     }
 

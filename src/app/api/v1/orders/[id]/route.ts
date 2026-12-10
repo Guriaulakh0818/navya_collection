@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       );
     }
 
-    const currentUser = await getCurrentUser();
+    const currentUser = await getCurrentUser(undefined, request);
     if (!currentUser) {
       return NextResponse.json(
         { success: false, message: 'Authentication required to view order details.' },
@@ -35,12 +35,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ success: false, message: 'Order not found.' }, { status: 404 });
     }
 
-    // Authorization Check: Allow if user is order owner OR is an Admin/Seller
+    // Authorization Check: Allow if user is order owner, an Admin, or a Seller fulfilling this order
     const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'SUPERVISOR'].includes(currentUser.role);
-    const isSeller = currentUser.role === 'SELLER';
+    const isSellerForOrder =
+      currentUser.role === 'SELLER' &&
+      (order.vendorOrders || []).some((vo: any) => vo.shop?.ownerId === currentUser.id);
     const isOwner = order.userId === currentUser.id;
 
-    if (!isOwner && !isAdmin && !isSeller) {
+    if (!isOwner && !isAdmin && !isSellerForOrder) {
       return NextResponse.json(
         { success: false, message: 'Forbidden. You do not have permission to view this order.' },
         { status: 403 },

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { getCurrentUser } from '@/backend/lib/session';
 import { CommissionService } from '@/backend/services/commission.service';
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
@@ -9,18 +10,59 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const user = await getCurrentUser(undefined, request);
+    if (!user) {
+      return NextResponse.json(
+        { success: false, message: 'Authentication required.' },
+        { status: 401 },
+      );
+    }
+
+    const roleUpper = (user.role || '').toUpperCase();
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'SUPERVISOR'].includes(roleUpper);
+    const isSeller = roleUpper === 'SELLER' || Boolean(user.shopId);
+
+    if (!isAdmin && !isSeller) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Seller or Admin access required.' },
+        { status: 403 },
+      );
+    }
+
     await ensureOrderSchemaSynced().catch(() => {});
 
     const { searchParams } = new URL(request.url);
     const shopId = searchParams.get('shopId');
 
-    let targetShopId = shopId;
-    if (!targetShopId) {
-      const firstShop = await prisma.shop.findFirst({
-        where: { status: 'APPROVED', deletedAt: null },
+    let targetShopId: string | null = null;
+
+    if (isAdmin) {
+      if (shopId) {
+        targetShopId = shopId;
+      } else {
+        const firstShop = await prisma.shop.findFirst({
+          where: { status: 'APPROVED', deletedAt: null },
+          select: { id: true },
+        });
+        targetShopId = firstShop?.id || null;
+      }
+    } else {
+      const ownedShops = await prisma.shop.findMany({
+        where: { ownerId: user.id, deletedAt: null },
         select: { id: true },
       });
-      targetShopId = firstShop?.id || null;
+      const ownedIds = ownedShops.map((s) => s.id);
+      if (shopId) {
+        if (!ownedIds.includes(shopId)) {
+          return NextResponse.json(
+            { success: false, message: 'Forbidden. You do not own this shop.' },
+            { status: 403 },
+          );
+        }
+        targetShopId = shopId;
+      } else {
+        targetShopId = ownedIds[0] || null;
+      }
     }
 
     if (!targetShopId) {

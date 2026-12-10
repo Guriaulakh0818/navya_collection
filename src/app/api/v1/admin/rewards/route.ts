@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { getAdminUser } from '@/backend/lib/session';
 import { AdminRewardsService } from '@/backend/services/admin-rewards.service';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const admin = await getAdminUser(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Admin access required.' },
+        { status: 403 },
+      );
+    }
+
     const data = await AdminRewardsService.getOverview();
     return NextResponse.json({
       success: true,
@@ -20,6 +29,14 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const admin = await getAdminUser(request);
+    if (!admin || !['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes((admin.role || '').toUpperCase())) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Admin privileges required.' },
+        { status: 403 },
+      );
+    }
+
     const body = await request.json();
     const updated = await AdminRewardsService.updateSettings(body);
     return NextResponse.json({

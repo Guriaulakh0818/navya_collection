@@ -8,29 +8,53 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
-    let { email, name, avatar, googleId, idToken } = body;
+    const rawIdToken = body?.idToken;
 
-    // 1. If Google idToken is provided, verify against Google's tokeninfo endpoint
-    if (idToken && typeof idToken === 'string') {
-      try {
-        const verifyRes = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-        );
-        if (verifyRes.ok) {
-          const gInfo = await verifyRes.json();
-          if (gInfo.email) {
-            email = gInfo.email;
-            name = gInfo.name || name;
-            avatar = gInfo.picture || avatar;
-            googleId = gInfo.sub || googleId;
-          }
-        }
-      } catch (tokenErr) {
-        console.warn('[GOOGLE_MOBILE_TOKENINFO_WARN]', tokenErr);
-      }
+    if (!rawIdToken || typeof rawIdToken !== 'string') {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Verified Google idToken is required to authenticate.',
+        },
+        { status: 401 },
+      );
     }
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    // 1. Verify Google idToken directly against Google's tokeninfo endpoint
+    let email = '';
+    let name: string | undefined = body?.name;
+    let avatar: string | undefined = body?.avatar;
+    let googleId: string | undefined = undefined;
+
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(rawIdToken)}`,
+      );
+      if (!verifyRes.ok) {
+        return NextResponse.json(
+          { success: false, message: 'Invalid or expired Google idToken.' },
+          { status: 401 },
+        );
+      }
+      const gInfo = await verifyRes.json();
+      if (!gInfo.email || gInfo.email_verified === false || gInfo.email_verified === 'false') {
+        return NextResponse.json(
+          { success: false, message: 'Verified Google email not present in token.' },
+          { status: 401 },
+        );
+      }
+      email = String(gInfo.email);
+      name = gInfo.name || name;
+      avatar = gInfo.picture || avatar;
+      googleId = gInfo.sub;
+    } catch {
+      return NextResponse.json(
+        { success: false, message: 'Failed to verify Google authentication token.' },
+        { status: 401 },
+      );
+    }
+
+    if (!email || !email.includes('@')) {
       return NextResponse.json(
         { success: false, message: 'Valid Google email address is required.' },
         { status: 400 },
