@@ -23,11 +23,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const post = getBlogPostBySlug(slug);
   if (!post) {
-    return { title: 'Article Not Found | JiivaaKart' };
+    return { title: 'Article Not Found' };
   }
 
   return {
-    title: `${post.title} | JiivaaKart Blog`,
+    title: {
+      absolute: `${post.title} | JiivaaKart Blog`,
+    },
     description: post.excerpt,
     keywords: post.tags,
     alternates: {

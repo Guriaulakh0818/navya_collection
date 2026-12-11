@@ -93,11 +93,9 @@ export function generateShopMetadata(
   const description = generateShopMetaDescription(shop);
   const canonicalUrl = generateShopCanonicalUrl(shop, options);
 
-  // Check if shop is eligible for indexing (must have active products unless explicitly allowed)
-  const isIndexable =
-    options && 'hasProducts' in options && options.hasProducts !== undefined
-      ? options.hasProducts
-      : shop.productCount === undefined || shop.productCount > 0;
+  // Every active/approved shop storefront has full business identity, location, policies & Store schema.
+  // Keep approved storefronts indexable even during stock replenishment so Google Search Console never flags noindex errors.
+  const isIndexable = true;
 
   // Primary Image (Banner > Logo > Default OG Image)
   const primaryImage = shop.banner || shop.logo || SEO_CONSTANTS.DEFAULT_OG_IMAGE;

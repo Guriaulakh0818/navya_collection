@@ -4,9 +4,12 @@ import { Metadata } from 'next';
 import { MarketplaceSearchResults } from '@/frontend/features/search/components/MarketplaceSearchResults';
 
 export const metadata: Metadata = {
-  title: 'Marketplace Search Engine | JiivaaKart',
+  title: 'Marketplace Search Engine',
   description:
     'Search luxury ethnic couture, sarees, lehengas, gents garments, and verified boutique partner shops on JiivaaKart.',
+  alternates: {
+    canonical: '/search',
+  },
   robots: {
     index: false,
     follow: true,

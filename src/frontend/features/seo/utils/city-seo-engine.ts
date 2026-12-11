@@ -60,7 +60,7 @@ export function generateCityMetadata(data: CitySeoData | null): Metadata {
 
   if (!data) {
     return {
-      title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
+      title: { absolute: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}` },
       description: 'The requested city marketplace page is not available on JiivaaKart.',
       robots: {
         index: false,
@@ -80,7 +80,7 @@ export function generateCityMetadata(data: CitySeoData | null): Metadata {
       : `Explore fashion from approved partner stores in ${locationLabel} on JiivaaKart.`;
 
   return {
-    title,
+    title: { absolute: title },
     description,
     keywords: [
       `fashion stores in ${cityName}`,

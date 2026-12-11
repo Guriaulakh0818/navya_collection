@@ -506,7 +506,7 @@ export default async function middleware(req: NextRequest) {
   }
 
   // 11. Admin Page Protection
-  if (effectivePathname.startsWith('/admin')) {
+  if (effectivePathname === '/admin' || effectivePathname.startsWith('/admin/')) {
     const allowedIpsEnv = process.env.ADMIN_ALLOWED_IPS;
     const isIpRestrictionEnabled = process.env.ENABLE_ADMIN_IP_RESTRICTION === 'true';
     if (allowedIpsEnv || isIpRestrictionEnabled) {
@@ -554,8 +554,8 @@ export default async function middleware(req: NextRequest) {
     }
   }
 
-  // 12. Seller Page Protection
-  if (effectivePathname.startsWith('/seller')) {
+  // 12. Seller Page Protection (Strictly /seller and /seller/* — never match public /seller-agreement or /sellers)
+  if (effectivePathname === '/seller' || effectivePathname.startsWith('/seller/')) {
     if (!isAuthenticated) {
       const loginUrl = new URL('/login', req.url);
       loginUrl.searchParams.set('redirectUrl', pathname);
@@ -575,8 +575,8 @@ export default async function middleware(req: NextRequest) {
   }
 
   // 13. Customer Protected Page Protection
-  const isCustomerProtected = CUSTOMER_PROTECTED_PREFIXES.some((prefix) =>
-    effectivePathname.startsWith(prefix),
+  const isCustomerProtected = CUSTOMER_PROTECTED_PREFIXES.some(
+    (prefix) => effectivePathname === prefix || effectivePathname.startsWith(`${prefix}/`),
   );
 
   if (isCustomerProtected && !isAuthenticated) {

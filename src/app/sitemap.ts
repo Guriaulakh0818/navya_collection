@@ -213,17 +213,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   );
 
   try {
-    // 3. Approved & Active Boutique Storefronts with public products ONLY
+    // 3. All Approved & Active Boutique Storefronts
     dbShops = await prisma.shop.findMany({
       where: {
         status: 'APPROVED',
         deletedAt: null,
-        products: {
-          some: {
-            status: 'active',
-            deletedAt: null,
-          },
-        },
       },
       select: { slug: true, updatedAt: true },
     });

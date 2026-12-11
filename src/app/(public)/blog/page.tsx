@@ -8,7 +8,9 @@ import { BlogIndexClient } from '@/frontend/features/blog/components/BlogIndexCl
 import { BLOG_POSTS } from '@/shared/config/blog-posts';
 
 export const metadata: Metadata = {
-  title: 'JiivaaKart Style Journal & Boutique Fashion Blog | JiivaaKart',
+  title: {
+    absolute: 'JiivaaKart Style Journal & Boutique Fashion Blog | JiivaaKart',
+  },
   description:
     'Read fashion styling guides, boutique partner stories, ethnic wear tips, and shopping advice from JiivaaKart across India.',
   alternates: {

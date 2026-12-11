@@ -297,9 +297,9 @@ describe('PG-02 — PUBLIC SHOP PAGES FORENSIC QA AUDIT SUITE', () => {
       expect((meta.robots as any)?.follow).toBe(true);
     });
 
-    it('14. Sets noindex when approved shop has zero active products', () => {
+    it('14. Keeps approved shop storefront indexable even when temporarily at zero active products', () => {
       const emptyShopMeta = generateShopMetadata(mockShop, { hasProducts: false });
-      expect((emptyShopMeta.robots as any)?.index).toBe(false);
+      expect((emptyShopMeta.robots as any)?.index).toBe(true);
       expect((emptyShopMeta.robots as any)?.follow).toBe(true);
     });
   });
