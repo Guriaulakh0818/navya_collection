@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { hasValidEnrollmentId, hasValidGst } from '@/shared/utils/gst-eligibility';
+import {
+  doIndianNamesMatch,
+  hasValidEnrollmentId,
+  hasValidGst,
+  verifyEnrollmentIdMatch,
+} from '@/shared/utils/gst-eligibility';
 
 export const emailOtpSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -90,6 +95,18 @@ export const businessTypeSchema = z
         message:
           '15-character GST Enrolment ID (from reg.gst.gov.in/registration/generateuid) is mandatory when selling without GST.',
       });
+    } else if (!withGst && val.enrollmentId) {
+      const enrolCheck = verifyEnrollmentIdMatch({
+        enrollmentId: val.enrollmentId,
+        pan: val.pan,
+      });
+      if (!enrolCheck.isValid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['enrollmentId'],
+          message: enrolCheck.message,
+        });
+      }
     }
   });
 
@@ -170,7 +187,29 @@ export const sellerRegistrationSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['documents', 'enrollmentCertificate'],
-        message: 'GST Enrolment ID certificate/screenshot photo is mandatory for non-GST sellers.',
+        message:
+          'GST Enrolment ID acknowledgement (PDF or screenshot) is mandatory for non-GST sellers.',
+      });
+    }
+    if (!withGst && val.businessType.enrollmentId) {
+      const enrolStateCheck = verifyEnrollmentIdMatch({
+        enrollmentId: val.businessType.enrollmentId,
+        pan: val.businessType.pan,
+        state: val.address.state,
+      });
+      if (!enrolStateCheck.isValid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['businessType', 'enrollmentId'],
+          message: enrolStateCheck.message,
+        });
+      }
+    }
+    if (!doIndianNamesMatch(val.businessType.legalName, val.bankDetails.accountHolderName)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['bankDetails', 'accountHolderName'],
+        message: `Bank Account Holder Name ('${val.bankDetails.accountHolderName}') must match PAN / Legal Name ('${val.businessType.legalName}').`,
       });
     }
   });

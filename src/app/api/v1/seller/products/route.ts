@@ -9,6 +9,7 @@ import { generateParentSku, generateVariantSku } from '@/backend/lib/sku-generat
 import { NotificationService } from '@/backend/services/notification.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 import { prisma } from '@/lib/prisma';
+import { doIndianNamesMatch } from '@/shared/utils/gst-eligibility';
 import {
   enforceReturnPolicy,
   sellerProductSchema,
@@ -229,6 +230,14 @@ export async function POST(request: NextRequest) {
       },
       include: {
         owner: { select: { name: true, email: true, mobile: true } },
+        sellerProfile: {
+          select: {
+            legalName: true,
+            panNumber: true,
+            bankAccountHolder: true,
+            bankAccountNumber: true,
+          },
+        },
       },
     });
 
@@ -237,6 +246,14 @@ export async function POST(request: NextRequest) {
         where: { slug: 'navya-collection', deletedAt: null },
         include: {
           owner: { select: { name: true, email: true, mobile: true } },
+          sellerProfile: {
+            select: {
+              legalName: true,
+              panNumber: true,
+              bankAccountHolder: true,
+              bankAccountNumber: true,
+            },
+          },
         },
       });
     }
@@ -263,6 +280,51 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validation.data;
+
+    // Enforce KYC & PAN-Bank Name Match Gate before activating non-draft product listings
+    if (!isPlatformAdminOrOwner && data.status !== 'draft') {
+      if (shop.status !== 'APPROVED') {
+        return NextResponse.json(
+          {
+            success: false,
+            message: 'Your seller KYC approval must be APPROVED before publishing listings.',
+          },
+          { status: 403 },
+        );
+      }
+      const panNum = (shop.panNumber || shop.sellerProfile?.panNumber || '').trim();
+      const bankAcc = (
+        shop.bankAccountNumber ||
+        shop.sellerProfile?.bankAccountNumber ||
+        ''
+      ).trim();
+      const legalName = (shop.sellerProfile?.legalName || '').trim();
+      const bankHolder = (
+        shop.bankAccountHolder ||
+        shop.sellerProfile?.bankAccountHolder ||
+        ''
+      ).trim();
+
+      if (!panNum || !bankAcc) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              'Complete your PAN and verified Bank Account in Shop KYC before publishing listings.',
+          },
+          { status: 403 },
+        );
+      }
+      if (legalName && bankHolder && !doIndianNamesMatch(legalName, bankHolder)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Listing blocked: PAN Legal Name ('${legalName}') does not match Bank Account Holder Name ('${bankHolder}'). Update Shop KYC to match.`,
+          },
+          { status: 403 },
+        );
+      }
+    }
 
     // Generate unique slug
     let baseSlug = data.name

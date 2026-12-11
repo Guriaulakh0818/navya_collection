@@ -5,6 +5,7 @@ import {
   deleteImageFromCloudinary,
   uploadImageToCloudinary,
   uploadMediaToCloudinary,
+  validateDocumentFile,
   validateImageFile,
   validateMediaFile,
 } from '@/lib/cloudinary';
@@ -83,8 +84,11 @@ export async function POST(request: NextRequest) {
       for (let idx = 0; idx < files.length; idx++) {
         const file = files[idx];
 
-        // SERVER-SIDE STRICT VALIDATION (Supports Images and Videos)
-        const validation = validateMediaFile(file.type, file.size, folderParam);
+        // SERVER-SIDE STRICT VALIDATION (Supports Images, Videos, and Seller KYC PDFs)
+        const validation =
+          folderParam === 'seller_shops'
+            ? validateDocumentFile(file.type, file.size, folderParam)
+            : validateMediaFile(file.type, file.size, folderParam);
         if (!validation.valid) {
           return NextResponse.json({ success: false, message: validation.error }, { status: 400 });
         }

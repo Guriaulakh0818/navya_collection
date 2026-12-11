@@ -5,9 +5,12 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  ExternalLink,
   FileCheck,
   FileText,
+  HelpCircle,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   ShieldCheck,
@@ -19,6 +22,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+
+import { doIndianNamesMatch, normalizeIndianState } from '@/shared/utils/gst-eligibility';
 
 import { PendingApprovalCard } from './PendingApprovalCard';
 
@@ -66,7 +71,19 @@ export function SellerRegistrationWizard({
     pan: string;
     entityType: string;
     message: string;
+    registeredName?: string;
+    liveVerified?: boolean;
   } | null>(null);
+
+  const [isVerifyingEnrollment, setIsVerifyingEnrollment] = useState(false);
+  const [enrollmentVerifiedData, setEnrollmentVerifiedData] = useState<{
+    isValid: boolean;
+    enrollmentId: string;
+    stateCode: string;
+    stateName: string;
+    message: string;
+  } | null>(null);
+  const [showEnrollmentGuide, setShowEnrollmentGuide] = useState(false);
 
   const [isVerifyingGst, setIsVerifyingGst] = useState(false);
   const [gstVerifiedData, setGstVerifiedData] = useState<{
@@ -90,6 +107,9 @@ export function SellerRegistrationWizard({
     bankName: string;
     branch: string;
     message: string;
+    beneficiaryName?: string;
+    beneficiaryNameMatches?: boolean;
+    liveVerified?: boolean;
   } | null>(null);
 
   const [uploadingDoc, setUploadingDoc] = useState<
@@ -182,6 +202,9 @@ export function SellerRegistrationWizard({
             if (parsed.emailAddress) setEmailAddress(parsed.emailAddress);
             if (typeof parsed.isOtpVerified === 'boolean') setIsOtpVerified(parsed.isOtpVerified);
             if (parsed.panVerifiedData) setPanVerifiedData(parsed.panVerifiedData);
+            if (parsed.enrollmentVerifiedData) {
+              setEnrollmentVerifiedData(parsed.enrollmentVerifiedData);
+            }
             if (parsed.gstVerifiedData) setGstVerifiedData(parsed.gstVerifiedData);
             if (parsed.ifscVerifiedData) setIfscVerifiedData(parsed.ifscVerifiedData);
             if (parsed.bankVerifiedData) setBankVerifiedData(parsed.bankVerifiedData);
@@ -211,6 +234,7 @@ export function SellerRegistrationWizard({
           emailAddress,
           isOtpVerified,
           panVerifiedData,
+          enrollmentVerifiedData,
           gstVerifiedData,
           ifscVerifiedData,
           bankVerifiedData,
@@ -227,6 +251,7 @@ export function SellerRegistrationWizard({
     emailAddress,
     isOtpVerified,
     panVerifiedData,
+    enrollmentVerifiedData,
     gstVerifiedData,
     ifscVerifiedData,
     bankVerifiedData,
@@ -244,6 +269,7 @@ export function SellerRegistrationWizard({
       setIsOtpSent(false);
       setIsOtpVerified(false);
       setPanVerifiedData(null);
+      setEnrollmentVerifiedData(null);
       setGstVerifiedData(null);
       setIfscVerifiedData(null);
       setBankVerifiedData(null);
@@ -309,21 +335,114 @@ export function SellerRegistrationWizard({
       const json = await res.json();
 
       if (json.success && json.data) {
+        const fetchedName = (
+          json.data.registeredName ||
+          json.data.details?.registeredName ||
+          ''
+        ).trim();
+        const isGenericFallback = fetchedName.toLowerCase() === 'registered taxpayer';
+        const verifiedName = !isGenericFallback ? fetchedName : '';
+
         setPanVerifiedData({
           isValid: true,
           pan: cleanPan,
           entityType: json.data.entityType,
           message: json.data.message,
+          registeredName: verifiedName || undefined,
+          liveVerified: Boolean(json.data.liveVerified),
         });
-        showToast(`✓ PAN Verified: ${json.data.entityType}`, 'success');
+
+        if (verifiedName) {
+          setFormData((prev) => ({
+            ...prev,
+            businessType: {
+              ...prev.businessType,
+              legalName: verifiedName,
+            },
+            bankDetails: {
+              ...prev.bankDetails,
+              accountHolderName: prev.bankDetails.accountHolderName || verifiedName,
+            },
+          }));
+        }
+
+        // Re-check Enrolment ID alignment if already entered
+        if (
+          formData.businessType.hasGst === false &&
+          formData.businessType.enrollmentId.trim().length === 15
+        ) {
+          setEnrollmentVerifiedData(null);
+        }
+
+        showToast(
+          verifiedName
+            ? `✓ PAN Verified: ${verifiedName} (${json.data.entityType})`
+            : `✓ PAN Verified: ${json.data.entityType}`,
+          'success',
+        );
       } else {
         setPanVerifiedData(null);
-        showToast(json.message || 'Invalid PAN Card Number format.', 'error');
+        showToast(json.message || 'Invalid PAN Card Number.', 'error');
       }
     } catch {
       showToast('Failed to verify PAN. Please try again.', 'error');
     } finally {
       setIsVerifyingPan(false);
+    }
+  };
+
+  // Instant GST Enrolment ID Verification Handler (Non-GST Sellers)
+  const handleVerifyEnrollment = async () => {
+    const cleanEnrol = formData.businessType.enrollmentId
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+    const cleanPan = formData.businessType.pan.trim().toUpperCase();
+
+    if (cleanEnrol.length !== 15) {
+      showToast('Please enter a 15-character GST Enrolment ID.');
+      return;
+    }
+
+    setIsVerifyingEnrollment(true);
+    try {
+      const res = await fetch('/api/v1/seller/verify/enrollment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enrollmentId: cleanEnrol,
+          pan: cleanPan || undefined,
+          state: formData.address.state || undefined,
+        }),
+      });
+      const json = await res.json();
+
+      if (json.success && json.data) {
+        setEnrollmentVerifiedData({
+          isValid: true,
+          enrollmentId: cleanEnrol,
+          stateCode: json.data.stateCode,
+          stateName: json.data.stateName,
+          message: json.data.message,
+        });
+        if (json.data.stateName && !formData.address.state) {
+          setFormData((prev) => ({
+            ...prev,
+            address: { ...prev.address, state: json.data.stateName },
+          }));
+        }
+        showToast(
+          `✓ Enrolment ID Verified (${json.data.stateCode} — ${json.data.stateName})`,
+          'success',
+        );
+      } else {
+        setEnrollmentVerifiedData(null);
+        showToast(json.message || 'Enrolment ID does not match PAN or State.', 'error');
+      }
+    } catch {
+      showToast('Failed to verify Enrolment ID.', 'error');
+    } finally {
+      setIsVerifyingEnrollment(false);
     }
   };
 
@@ -424,6 +543,7 @@ export function SellerRegistrationWizard({
 
     setIsVerifyingBank(true);
     try {
+      const panRefName = panVerifiedData?.registeredName || formData.businessType.legalName;
       const res = await fetch('/api/v1/seller/verify/bank', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -434,6 +554,7 @@ export function SellerRegistrationWizard({
             formData.bankDetails.accountHolderName ||
             formData.businessType.legalName ||
             formData.basicInfo.fullName,
+          panRegisteredName: panRefName,
         }),
       });
       const json = await res.json();
@@ -444,18 +565,22 @@ export function SellerRegistrationWizard({
           bankName: json.data.bankName,
           branch: json.data.branch,
           message: json.data.message,
+          beneficiaryName: json.data.beneficiaryName,
+          beneficiaryNameMatches: json.data.beneficiaryNameMatches,
+          liveVerified: json.data.liveVerified,
         });
         setFormData((prev) => ({
           ...prev,
           bankDetails: {
             ...prev.bankDetails,
             bankName: json.data.bankName || prev.bankDetails.bankName,
+            accountHolderName: json.data.beneficiaryName || prev.bankDetails.accountHolderName,
           },
         }));
         showToast(`✓ Bank Account Validated (${json.data.bankName})`, 'success');
       } else {
         setBankVerifiedData(null);
-        showToast(json.message || 'Invalid Bank Account details.', 'error');
+        showToast(json.message || 'Bank verification failed.', 'error');
       }
     } catch {
       showToast('Failed to verify bank details.', 'error');
@@ -728,15 +853,34 @@ export function SellerRegistrationWizard({
       showToast('Please enter a valid 10-character PAN Card Number (e.g. ABCDE1234F).');
       return false;
     }
+    if (!panVerifiedData?.isValid || panVerifiedData.pan !== pan) {
+      showToast('Please click "Verify PAN" to confirm your PAN status before proceeding.');
+      return false;
+    }
     if (hasGst && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
       showToast(
         'Please enter a valid 15-character GSTIN (e.g. 06ABCDE1234F1Z5) or select "Without GST — Same-State Only".',
       );
       return false;
     }
+    if (hasGst && gstin.slice(2, 12) !== pan) {
+      showToast(
+        `GSTIN belongs to PAN '${gstin.slice(2, 12)}', which must match your verified PAN '${pan}'.`,
+      );
+      return false;
+    }
     if (!hasGst && !/^[A-Z0-9]{15}$/.test(enrollmentId)) {
       showToast(
         'Please enter your mandatory 15-character GST Enrolment ID from reg.gst.gov.in/registration/generateuid.',
+      );
+      return false;
+    }
+    if (
+      !hasGst &&
+      (!enrollmentVerifiedData?.isValid || enrollmentVerifiedData.enrollmentId !== enrollmentId)
+    ) {
+      showToast(
+        'Please click "Verify ID" to confirm your Enrolment ID matches your PAN (chars 3–12) and State Code.',
       );
       return false;
     }
@@ -785,6 +929,16 @@ export function SellerRegistrationWizard({
       showToast('Please enter a valid 6-digit Indian Pincode (e.g. 125001).');
       return false;
     }
+    if (
+      formData.businessType.hasGst === false &&
+      enrollmentVerifiedData?.stateName &&
+      normalizeIndianState(state) !== normalizeIndianState(enrollmentVerifiedData.stateName)
+    ) {
+      showToast(
+        `Your Enrolment ID state code (${enrollmentVerifiedData.stateCode}) belongs to ${enrollmentVerifiedData.stateName}, which must match your warehouse state (${state}).`,
+      );
+      return false;
+    }
 
     setFormData((prev) => ({
       ...prev,
@@ -821,6 +975,23 @@ export function SellerRegistrationWizard({
     }
     if (!/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(ifscCode)) {
       showToast('Please enter a valid 11-character IFSC Code (e.g. SBIN0001234).');
+      return false;
+    }
+    if (!bankVerifiedData?.isValid) {
+      showToast(
+        'Please click "Verify Account Now" (Penny-Drop & PAN Name Match) before proceeding.',
+      );
+      return false;
+    }
+    const panRef = (
+      panVerifiedData?.registeredName ||
+      formData.businessType.legalName ||
+      ''
+    ).trim();
+    if (panRef && !doIndianNamesMatch(panRef, accountHolderName)) {
+      showToast(
+        `Bank Account Holder Name ('${accountHolderName}') must match your verified PAN Name ('${panRef}').`,
+      );
       return false;
     }
 
@@ -1469,12 +1640,21 @@ export function SellerRegistrationWizard({
             </div>
 
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                Legal Registered Name *
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                  Legal Registered Name (as per PAN) *
+                </label>
+                {panVerifiedData?.isValid && panVerifiedData.registeredName && (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    Locked from PAN
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
-                placeholder="e.g. Royal Fashion Enterprises"
+                placeholder="Auto-fills & locks on PAN verification"
+                readOnly={Boolean(panVerifiedData?.isValid && panVerifiedData.registeredName)}
                 value={formData.businessType.legalName}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1482,7 +1662,11 @@ export function SellerRegistrationWizard({
                     businessType: { ...prev.businessType, legalName: e.target.value },
                   }))
                 }
-                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
+                className={`w-full border rounded-xl px-4 py-3 text-navy font-medium focus:outline-none transition-all placeholder:text-slate-400 ${
+                  panVerifiedData?.isValid && panVerifiedData.registeredName
+                    ? 'bg-emerald-50/40 border-emerald-300 text-slate-800 cursor-not-allowed'
+                    : 'bg-white border-slate-200 focus:border-orange'
+                }`}
               />
             </div>
 
@@ -1621,37 +1805,137 @@ export function SellerRegistrationWizard({
                 <div className="space-y-3">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                        GST Enrolment ID (Without-GST Sellers) *
-                      </label>
-                      <a
-                        href="https://reg.gst.gov.in/registration/generateuid"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] font-bold text-orange hover:underline"
-                      >
-                        Generate on GST Portal →
-                      </a>
+                      <div className="flex items-center gap-2">
+                        <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                          GST Enrolment ID (Without-GST Sellers) *
+                        </label>
+                        {enrollmentVerifiedData?.isValid && (
+                          <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            Verified ({enrollmentVerifiedData.stateCode})
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setShowEnrollmentGuide((prev) => !prev)}
+                          className="text-[11px] font-bold text-navy hover:text-orange inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
+                          {showEnrollmentGuide
+                            ? 'Hide 2-Min Guide'
+                            : 'How to get Enrolment ID in 2 mins?'}
+                        </button>
+                        <a
+                          href="https://reg.gst.gov.in/registration/generateuid"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-bold text-orange hover:underline inline-flex items-center gap-1"
+                        >
+                          Generate on GST Portal <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
                     </div>
-                    <input
-                      type="text"
-                      placeholder="15-char Enrolment ID (from reg.gst.gov.in/registration/generateuid)"
-                      maxLength={15}
-                      value={formData.businessType.enrollmentId}
-                      onChange={(e) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          businessType: {
-                            ...prev.businessType,
-                            enrollmentId: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
-                          },
-                        }))
-                      }
-                      className="w-full bg-white border border-amber-300 rounded-xl px-4 py-3 text-navy font-mono uppercase focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
-                    />
+
+                    {showEnrollmentGuide && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+                        <p className="font-extrabold text-navy">
+                          2-Minute GST Enrolment ID Guide (Free on Govt Portal):
+                        </p>
+                        <ol className="list-decimal list-inside space-y-1 text-[11px]">
+                          <li>
+                            Open{' '}
+                            <a
+                              href="https://reg.gst.gov.in/registration/generateuid"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-orange font-bold underline"
+                            >
+                              reg.gst.gov.in/registration/generateuid
+                            </a>{' '}
+                            and click <strong>Yes</strong>.
+                          </li>
+                          <li>
+                            Select{' '}
+                            <strong>
+                              &quot;To apply as a supplier to e-Commerce Operators&quot;
+                            </strong>
+                            .
+                          </li>
+                          <li>
+                            Enter your <strong>10-digit PAN</strong>, Name (exact as PAN), Mobile,
+                            Email, and your Shop State (e.g. 04 Chandigarh / 06 Haryana).
+                          </li>
+                          <li>
+                            Verify via Mobile/Email OTP — copy the{' '}
+                            <strong>15-digit Enrolment ID</strong> and save the confirmation
+                            PDF/screenshot for Step 7 upload.
+                          </li>
+                        </ol>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="15-char Enrolment ID (e.g. 04ABCDE1234F1E5)"
+                        maxLength={15}
+                        value={formData.businessType.enrollmentId}
+                        onChange={(e) => {
+                          setEnrollmentVerifiedData(null);
+                          setFormData((prev) => ({
+                            ...prev,
+                            businessType: {
+                              ...prev.businessType,
+                              enrollmentId: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                            },
+                          }));
+                        }}
+                        className={`flex-1 bg-white border rounded-xl px-4 py-3 text-navy font-mono uppercase focus:outline-none transition-all placeholder:text-slate-400 ${
+                          enrollmentVerifiedData?.isValid
+                            ? 'border-emerald-400 bg-emerald-50/20'
+                            : 'border-amber-300 focus:border-orange'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleVerifyEnrollment}
+                        disabled={
+                          isVerifyingEnrollment || formData.businessType.enrollmentId.length !== 15
+                        }
+                        className="px-4 py-3 bg-navy hover:bg-navy-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs active:scale-95 disabled:opacity-50 flex items-center gap-1.5 shrink-0 cursor-pointer"
+                      >
+                        {isVerifyingEnrollment ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Checking...</span>
+                          </>
+                        ) : enrollmentVerifiedData?.isValid ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                            <span>Verified ✓</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Verify ID</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {enrollmentVerifiedData?.isValid && (
+                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>{enrollmentVerifiedData.message}</span>
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-slate-600">
-                      Mandatory 15-character Enrolment ID for selling without GSTIN. Only{' '}
-                      <strong>1 Enrolment ID per PAN</strong> is allowed.
+                      First 2 digits must match your State Code (e.g. 04 Chandigarh) and characters
+                      3–12 must match your PAN. Only <strong>1 Enrolment ID per PAN</strong> is
+                      allowed.
                     </p>
                   </div>
 
@@ -1925,16 +2209,24 @@ export function SellerRegistrationWizard({
               </label>
               <input
                 type="text"
-                placeholder="e.g. Royal Fashion Enterprises"
+                placeholder="Must match verified PAN Name"
                 value={formData.bankDetails.accountHolderName}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setBankVerifiedData(null);
                   setFormData((prev) => ({
                     ...prev,
                     bankDetails: { ...prev.bankDetails, accountHolderName: e.target.value },
-                  }))
-                }
+                  }));
+                }}
                 className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
               />
+              {formData.businessType.legalName && (
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Verified PAN Name:{' '}
+                  <strong className="text-navy">{formData.businessType.legalName}</strong> (Must
+                  match Penny-Drop bank account holder)
+                </p>
+              )}
             </div>
 
             {/* IFSC Code Input with Instant RBI Directory Lookup */}
@@ -2164,8 +2456,8 @@ export function SellerRegistrationWizard({
                 },
                 {
                   key: 'enrollmentCertificate' as const,
-                  label: 'GST Enrolment ID Confirmation / Screenshot *',
-                  hint: 'Confirmation screenshot/PDF photo from reg.gst.gov.in/registration/generateuid (Required for Without-GST sellers)',
+                  label: 'GST Enrolment ID Acknowledgement (PDF / Screenshot) *',
+                  hint: 'Acknowledgement PDF or screenshot from reg.gst.gov.in/registration/generateuid (Required for Without-GST sellers)',
                   show:
                     formData.businessType.hasGst === false ||
                     !!formData.documents.enrollmentCertificate,
@@ -2209,21 +2501,39 @@ export function SellerRegistrationWizard({
 
                     {uploadedUrl ? (
                       <div className="space-y-2.5">
-                        <div className="relative h-36 w-full rounded-xl overflow-hidden border border-emerald-200 bg-white">
-                          <Image
-                            src={uploadedUrl}
-                            alt={item.label}
-                            fill
-                            unoptimized
-                            className="object-contain p-1"
-                          />
-                        </div>
+                        {uploadedUrl.toLowerCase().includes('.pdf') ||
+                        uploadedUrl.toLowerCase().includes('/raw/upload/') ? (
+                          <div className="h-36 w-full rounded-xl border border-emerald-200 bg-white flex flex-col items-center justify-center gap-2 p-4 text-center">
+                            <FileText className="w-8 h-8 text-emerald-600" />
+                            <span className="text-xs font-bold text-emerald-900">
+                              PDF Document Uploaded
+                            </span>
+                            <a
+                              href={uploadedUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-bold text-orange hover:underline inline-flex items-center gap-1"
+                            >
+                              Preview PDF <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        ) : (
+                          <div className="relative h-36 w-full rounded-xl overflow-hidden border border-emerald-200 bg-white">
+                            <Image
+                              src={uploadedUrl}
+                              alt={item.label}
+                              fill
+                              unoptimized
+                              className="object-contain p-1"
+                            />
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-2">
                           <label className="flex-1 text-center py-2 px-3 rounded-xl bg-white border border-slate-200 hover:border-orange text-xs font-bold text-navy cursor-pointer transition-all">
-                            Change Photo
+                            Change File
                             <input
                               type="file"
-                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              accept="application/pdf,image/jpeg,image/png,image/webp,image/avif"
                               className="hidden"
                               disabled={isUploadingThis}
                               onChange={(e) => {
@@ -2259,16 +2569,16 @@ export function SellerRegistrationWizard({
                           <div className="flex flex-col items-center gap-1.5 text-slate-600">
                             <Upload className="w-6 h-6 text-orange" />
                             <span className="text-xs font-extrabold text-navy">
-                              Click to Upload Photo
+                              Click to Upload PDF / Photo
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              JPG, PNG, WEBP (Max 4MB)
+                              JPG, PNG, WEBP, PDF (Max 4MB)
                             </span>
                           </div>
                         )}
                         <input
                           type="file"
-                          accept="image/jpeg,image/png,image/webp,image/avif"
+                          accept="application/pdf,image/jpeg,image/png,image/webp,image/avif"
                           className="hidden"
                           disabled={isUploadingThis}
                           onChange={(e) => {

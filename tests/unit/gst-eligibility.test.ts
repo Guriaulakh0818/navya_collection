@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canSellerDeliverToState,
+  doIndianNamesMatch,
   evaluateTurnoverCompliance,
   getSellerDeliveryScope,
   getSellerTaxDocumentType,
@@ -13,6 +14,7 @@ import {
   normalizeEnrollmentId,
   normalizeIndianState,
   normalizeUdyamNumber,
+  verifyEnrollmentIdMatch,
 } from '@/shared/utils/gst-eligibility';
 import {
   businessTypeSchema,
@@ -97,11 +99,11 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       },
       businessType: {
         businessType: 'PROPRIETORSHIP',
-        legalName: 'Asha Textiles',
+        legalName: 'Asha Sharma',
         pan: 'ABCDE1234F',
         hasGst: false,
         gstin: '',
-        enrollmentId: 'ES0620260012345',
+        enrollmentId: '06ABCDE1234F1E5',
         udyamNumber: 'UDYAM-HR-05-0012345',
       },
       address: {
@@ -131,7 +133,7 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       legalName: 'Test Biz',
       pan: 'ABCDE1234F',
       hasGst: false,
-      enrollmentId: 'ES0620260012345',
+      enrollmentId: '06ABCDE1234F1E5',
       udyamNumber: 'BAD-UDYAM-123',
     });
     expect(invalidUdyam.success).toBe(false);
@@ -151,13 +153,14 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       city: 'Hisar',
       state: 'Haryana',
       pincode: '125001',
-      enrollmentId: 'es0620260012345',
+      panNumber: 'ABCDE1234F',
+      enrollmentId: '06abcde1234f1e5',
       udyamNumber: 'udyam-hr-05-0012345',
     });
     expect(shopMgmt.success).toBe(true);
     if (shopMgmt.success) {
       expect(shopMgmt.data.udyamNumber).toBe('UDYAM-HR-05-0012345');
-      expect(shopMgmt.data.enrollmentId).toBe('ES0620260012345');
+      expect(shopMgmt.data.enrollmentId).toBe('06ABCDE1234F1E5');
     }
 
     const shopAddressUpdateWithoutTaxId = shopManagementSchema.safeParse({
@@ -201,6 +204,38 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       enrollmentId: '',
     });
     expect(missingEnrolmentNonGst.success).toBe(false);
+
+    // Enrolment ID must have valid state code (first 2 digits) + PAN match (chars 3-12)
+    expect(
+      verifyEnrollmentIdMatch({
+        enrollmentId: '04ABCDE1234F1E5',
+        pan: 'ABCDE1234F',
+        state: 'Chandigarh',
+      }).isValid,
+    ).toBe(true);
+    expect(
+      verifyEnrollmentIdMatch({
+        enrollmentId: '04ZZZZZ9999Z1E5',
+        pan: 'ABCDE1234F',
+        state: 'Chandigarh',
+      }).status,
+    ).toBe('PAN_MISMATCH');
+    expect(
+      verifyEnrollmentIdMatch({
+        enrollmentId: '99ABCDE1234F1E5',
+        pan: 'ABCDE1234F',
+      }).status,
+    ).toBe('INVALID_STATE_CODE');
+    expect(
+      verifyEnrollmentIdMatch({
+        enrollmentId: '04ABCDE1234F1E5',
+        pan: 'ABCDE1234F',
+        state: 'Haryana',
+      }).status,
+    ).toBe('STATE_MISMATCH');
+
+    expect(doIndianNamesMatch('Mr. Gurvinder Singh', 'Gurvinder Singh Aulakh')).toBe(true);
+    expect(doIndianNamesMatch('Ramesh Kumar', 'Priya Verma')).toBe(false);
   });
 
   it('evaluates annual FY turnover warning and hard limit thresholds for standard vs special states', () => {

@@ -20,6 +20,12 @@ import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import {
+  doIndianNamesMatch,
+  hasValidGst,
+  verifyEnrollmentIdMatch,
+} from '@/shared/utils/gst-eligibility';
+
 export function AdminSellerReviewClient({
   shop: propShop,
   shopData,
@@ -79,6 +85,21 @@ export function AdminSellerReviewClient({
 
   const hasTaxRegistration = Boolean(resolvedGstin || resolvedEnrollmentId);
   const hasTaxProofDoc = Boolean(resolvedGstin ? resolvedGstDocUrl : resolvedEnrollmentCertUrl);
+  const effectiveLegalName = (profile.legalName || owner.name || '').trim();
+  const effectiveBankHolder = (shop.bankAccountHolder || profile.bankAccountHolder || '').trim();
+  const enrollmentMatch =
+    !hasValidGst(resolvedGstin) && resolvedEnrollmentId
+      ? verifyEnrollmentIdMatch({
+          enrollmentId: resolvedEnrollmentId,
+          pan: resolvedPan || undefined,
+          state: shop.state || profile.state || undefined,
+        })
+      : null;
+  const bankPanNameMatches = Boolean(
+    effectiveLegalName &&
+    effectiveBankHolder &&
+    doIndianNamesMatch(effectiveLegalName, effectiveBankHolder),
+  );
 
   const kycChecklist = [
     {
@@ -96,12 +117,16 @@ export function AdminSellerReviewClient({
         : 'Missing PAN',
     },
     {
-      label: resolvedGstin ? 'Active GSTIN' : 'GST Portal Enrolment ID',
-      ok: Boolean(hasTaxRegistration && hasTaxProofDoc),
+      label: resolvedGstin ? 'Active GSTIN' : 'GST Enrolment ID (State + PAN Match)',
+      ok: Boolean(
+        hasTaxRegistration &&
+        hasTaxProofDoc &&
+        (hasValidGst(resolvedGstin) || enrollmentMatch?.isValid),
+      ),
       detail: resolvedGstin
         ? `${resolvedGstin} ${resolvedGstDocUrl ? '(Cert attached)' : '(Cert missing)'}`
         : resolvedEnrollmentId
-          ? `${resolvedEnrollmentId} ${resolvedEnrollmentCertUrl ? '(Proof attached)' : '(Screenshot missing)'}`
+          ? `${resolvedEnrollmentId} — ${enrollmentMatch?.isValid ? `State ${enrollmentMatch.stateCode} & PAN Match ✓` : enrollmentMatch?.message || 'Check failed'} ${resolvedEnrollmentCertUrl ? '(Proof attached)' : '(Proof missing)'}`
           : 'Missing Enrolment ID / GSTIN',
     },
     {
@@ -110,12 +135,18 @@ export function AdminSellerReviewClient({
       detail: resolvedDigitalSignatureUrl ? 'Uploaded for invoices' : 'Missing signature',
     },
     {
-      label: 'Settlement Bank & IFSC',
+      label: 'Bank IFSC & PAN == Bank Name Match',
       ok: Boolean(
         (shop.bankAccountNumber || profile.bankAccountNumber) &&
-        (shop.bankIfscCode || profile.bankIfscCode),
+        (shop.bankIfscCode || profile.bankIfscCode) &&
+        bankPanNameMatches,
       ),
-      detail: shop.bankIfscCode || profile.bankIfscCode || 'Missing bank details',
+      detail:
+        shop.bankIfscCode || profile.bankIfscCode
+          ? bankPanNameMatches
+            ? `${shop.bankIfscCode || profile.bankIfscCode} • PAN == Bank Name ✓`
+            : `Name mismatch: PAN '${effectiveLegalName || '?'}' vs Bank '${effectiveBankHolder || '?'}'`
+          : 'Missing bank details',
     },
   ];
 

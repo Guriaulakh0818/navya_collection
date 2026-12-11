@@ -228,9 +228,8 @@ export function ShopManagementForm() {
     try {
       const uploadFormData = new FormData();
       uploadFormData.append('file', file);
-      uploadFormData.append('folder', 'seller-kyc-docs');
 
-      const res = await fetch('/api/v1/upload', {
+      const res = await fetch('/api/v1/upload?folder=seller_shops', {
         method: 'POST',
         body: uploadFormData,
       });
@@ -807,7 +806,18 @@ export function ShopManagementForm() {
                   className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-mono focus:border-orange focus:outline-none uppercase shadow-xs"
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
-                  Mandatory for Intra-State sellers without GSTIN (1 Enrolment ID allowed per PAN).
+                  Mandatory for Intra-State sellers without GSTIN: first 2 digits = State Code,
+                  characters 3–12 = exact PAN match (1 Enrolment ID per PAN). Need help? Generate in
+                  2 mins via PAN + OTP on{' '}
+                  <a
+                    href="https://reg.gst.gov.in/registration/generateuid"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-orange font-bold underline"
+                  >
+                    reg.gst.gov.in/registration/generateuid
+                  </a>
+                  .
                 </span>
               </div>
 

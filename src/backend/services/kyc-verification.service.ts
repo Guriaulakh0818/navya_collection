@@ -1,7 +1,14 @@
 /**
- * Live Government & Banking KYC Verification Engine for Navya Collection
+ * Live Government & Banking KYC Verification Engine for JiivaaKart
  * Powered by Sandbox.co.in (NSDL PAN Database, GSTN Portal, and RBI Bank IMPS)
  */
+
+import {
+  doIndianNamesMatch,
+  GST_STATE_CODES,
+  verifyEnrollmentIdMatch,
+  type EnrollmentIdVerificationResult,
+} from '@/shared/utils/gst-eligibility';
 
 export interface IfscLookupResult {
   isValid: boolean;
@@ -22,6 +29,8 @@ export interface PanVerificationResult {
   entityCategory: 'INDIVIDUAL' | 'BUSINESS' | 'TRUST' | 'OTHER';
   status: 'VERIFIED_ACTIVE' | 'INVALID_PAN' | 'INVALID_FORMAT' | 'NAME_MISMATCH';
   message: string;
+  registeredName?: string;
+  liveVerified?: boolean;
   details?: {
     letter4?: string;
     letter5?: string;
@@ -56,53 +65,13 @@ export interface BankVerificationResult {
   state: string;
   ifsc: string;
   accountNumberMasked: string;
-  status: 'VERIFIED' | 'INVALID_IFSC' | 'INVALID_ACCOUNT' | 'ACCOUNT_DOES_NOT_EXIST';
+  status:
+    'VERIFIED' | 'INVALID_IFSC' | 'INVALID_ACCOUNT' | 'ACCOUNT_DOES_NOT_EXIST' | 'NAME_MISMATCH';
   message: string;
   beneficiaryName?: string;
   beneficiaryNameMatches?: boolean;
+  liveVerified?: boolean;
 }
-
-// Indian GST State Code Mapping (01 to 38)
-const GST_STATE_CODES: Record<string, string> = {
-  '01': 'Jammu & Kashmir',
-  '02': 'Himachal Pradesh',
-  '03': 'Punjab',
-  '04': 'Chandigarh',
-  '05': 'Uttarakhand',
-  '06': 'Haryana',
-  '07': 'Delhi',
-  '08': 'Rajasthan',
-  '09': 'Uttar Pradesh',
-  '10': 'Bihar',
-  '11': 'Sikkim',
-  '12': 'Arunachal Pradesh',
-  '13': 'Nagaland',
-  '14': 'Manipur',
-  '15': 'Mizoram',
-  '16': 'Tripura',
-  '17': 'Meghalaya',
-  '18': 'Assam',
-  '19': 'West Bengal',
-  '20': 'Jharkhand',
-  '21': 'Odisha',
-  '22': 'Chhattisgarh',
-  '23': 'Madhya Pradesh',
-  '24': 'Gujarat',
-  '25': 'Daman and Diu',
-  '26': 'Dadra and Nagar Haveli',
-  '27': 'Maharashtra',
-  '28': 'Andhra Pradesh (Old)',
-  '29': 'Karnataka',
-  '30': 'Goa',
-  '31': 'Lakshadweep',
-  '32': 'Kerala',
-  '33': 'Tamil Nadu',
-  '34': 'Puducherry',
-  '35': 'Andaman and Nicobar Islands',
-  '36': 'Telangana',
-  '37': 'Andhra Pradesh',
-  '38': 'Ladakh',
-};
 
 // PAN 4th character entity mapping
 const PAN_ENTITY_MAP: Record<
@@ -293,24 +262,72 @@ export class KycVerificationService {
         const liveJson = await liveRes.json().catch(() => ({}));
 
         if (liveRes.ok && liveJson.data) {
-          const panStatus = liveJson.data.status;
-          const registeredName =
-            liveJson.data.full_name || liveJson.data.name || liveJson.data.name_as_per_pan;
+          const panStatus = String(liveJson.data.status || '').toUpperCase();
+          const composedName = [
+            liveJson.data.first_name,
+            liveJson.data.middle_name,
+            liveJson.data.last_name,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .trim();
+          const registeredName = (
+            liveJson.data.full_name ||
+            liveJson.data.name ||
+            liveJson.data.name_as_per_pan ||
+            composedName ||
+            ''
+          ).trim();
 
           if (panStatus === 'VALID' || panStatus === 'ACTIVE') {
+            const resolvedName = registeredName || (legalName || '').trim() || undefined;
             return {
               isValid: true,
               pan: cleanPan,
               entityType: entityInfo.type,
               entityCategory: entityInfo.category,
               status: 'VERIFIED_ACTIVE',
-              message: `PAN actively verified with Income Tax Department as ${entityInfo.type}.`,
+              registeredName: resolvedName,
+              liveVerified: true,
+              message: resolvedName
+                ? `PAN actively verified with Income Tax Department (Holder: ${resolvedName}).`
+                : `PAN actively verified with Income Tax Department as ${entityInfo.type}.`,
               details: {
                 letter4: fourthChar,
-                registeredName: registeredName || legalName,
+                registeredName: resolvedName,
               },
             };
           }
+
+          return {
+            isValid: false,
+            pan: cleanPan,
+            entityType: entityInfo.type,
+            entityCategory: entityInfo.category,
+            status: 'INVALID_PAN',
+            liveVerified: true,
+            message: `PAN '${cleanPan}' status returned '${panStatus || 'INVALID'}' from Income Tax Department. Please enter a valid active PAN.`,
+          };
+        }
+
+        if (
+          liveRes.status >= 400 &&
+          liveRes.status < 500 &&
+          liveRes.status !== 401 &&
+          liveRes.status !== 403 &&
+          liveRes.status !== 429
+        ) {
+          return {
+            isValid: false,
+            pan: cleanPan,
+            entityType: entityInfo.type,
+            entityCategory: entityInfo.category,
+            status: 'INVALID_PAN',
+            liveVerified: true,
+            message:
+              liveJson?.message ||
+              `PAN '${cleanPan}' could not be verified as active in NSDL/ITD records.`,
+          };
         }
       }
     } catch (err) {
@@ -321,18 +338,37 @@ export class KycVerificationService {
     }
 
     // Resilient Fallback: If live network check is slow/unavailable, validate structurally
+    const fallbackName = (legalName || '').trim() || undefined;
     return {
       isValid: true,
       pan: cleanPan,
       entityType: entityInfo.type,
       entityCategory: entityInfo.category,
       status: 'VERIFIED_ACTIVE',
-      message: `PAN successfully verified as ${entityInfo.type}.`,
+      registeredName: fallbackName,
+      liveVerified: false,
+      message: `PAN structure verified as ${entityInfo.type}.`,
       details: {
         letter4: fourthChar,
-        registeredName: legalName || 'Registered Taxpayer',
+        registeredName: fallbackName || 'Registered Taxpayer',
       },
     };
+  }
+
+  /**
+   * 2b. GST Enrolment ID Verification (Non-GST Sellers)
+   * Checks 15-char format, valid GST State Code (first 2 digits), and exact PAN match (chars 3-12).
+   */
+  static verifyEnrollmentId(
+    rawEnrollmentId: string,
+    enteredPan?: string,
+    shopState?: string,
+  ): EnrollmentIdVerificationResult {
+    return verifyEnrollmentIdMatch({
+      enrollmentId: rawEnrollmentId,
+      pan: enteredPan,
+      state: shopState,
+    });
   }
 
   /**
@@ -469,15 +505,17 @@ export class KycVerificationService {
   }
 
   /**
-   * 4. Live Bank Account Verification (Penny Drop & RBI Account Validation)
+   * 4. Live Bank Account Verification (Penny Drop & RBI Account Validation + PAN Name Match)
    */
   static async verifyBankAccount(
     accountNumber: string,
     ifscCode: string,
     accountHolderName?: string,
+    panRegisteredName?: string,
   ): Promise<BankVerificationResult> {
     const cleanAccount = (accountNumber || '').trim();
     const cleanIfsc = (ifscCode || '').trim().toUpperCase();
+    const expectedName = (panRegisteredName || accountHolderName || '').trim();
 
     // 1. Verify IFSC with RBI directory
     const ifscResult = await this.lookupIfsc(cleanIfsc);
@@ -519,7 +557,7 @@ export class KycVerificationService {
 
       if (token) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
 
         const liveRes = await fetch(
           `https://api.sandbox.co.in/bank/${cleanIfsc}/accounts/${cleanAccount}/verify`,
@@ -543,16 +581,39 @@ export class KycVerificationService {
           const bankData = liveJson.data;
 
           if (bankData.account_exists === true) {
-            const beneficiaryName =
-              bankData.full_name || bankData.name_at_bank || accountHolderName;
-            const cleanBankName = (beneficiaryName || '').toLowerCase();
-            const cleanEntered = (accountHolderName || '').toLowerCase().trim();
-            const enteredTokens = cleanEntered.split(/\s+/).filter((t) => t.length >= 3);
-            const nameMatches =
-              !cleanEntered ||
-              !cleanBankName ||
-              enteredTokens.length === 0 ||
-              enteredTokens.some((tok) => cleanBankName.includes(tok));
+            const beneficiaryName = (
+              bankData.full_name ||
+              bankData.name_at_bank ||
+              accountHolderName ||
+              ''
+            ).trim();
+
+            const matchesPan =
+              !expectedName ||
+              !beneficiaryName ||
+              doIndianNamesMatch(beneficiaryName, expectedName);
+            const matchesEntered =
+              !accountHolderName ||
+              !beneficiaryName ||
+              doIndianNamesMatch(beneficiaryName, accountHolderName);
+            const nameMatches = matchesPan && matchesEntered;
+
+            if (!nameMatches) {
+              return {
+                isValid: false,
+                bankName: ifscResult.bank || 'Bank',
+                branch: ifscResult.branch || 'Branch',
+                city: ifscResult.city || '',
+                state: ifscResult.state || '',
+                ifsc: cleanIfsc,
+                accountNumberMasked: maskedAccount,
+                status: 'NAME_MISMATCH',
+                message: `Bank account exists at ${ifscResult.bank}, but Penny-Drop holder name ('${beneficiaryName}') does not match PAN / Legal Name ('${expectedName || accountHolderName}'). Only self-owned bank accounts matching PAN can receive payouts.`,
+                beneficiaryName,
+                beneficiaryNameMatches: false,
+                liveVerified: true,
+              };
+            }
 
             return {
               isValid: true,
@@ -563,11 +624,10 @@ export class KycVerificationService {
               ifsc: cleanIfsc,
               accountNumberMasked: maskedAccount,
               status: 'VERIFIED',
-              message: nameMatches
-                ? `Bank account actively verified with ${ifscResult.bank} (${ifscResult.branch}). Beneficiary: ${beneficiaryName}.`
-                : `Bank account exists (${ifscResult.bank}), but account holder name at bank (${beneficiaryName}) differs from '${accountHolderName}'. Please verify name match.`,
+              message: `Penny-Drop verified with ${ifscResult.bank} (${ifscResult.branch}). Account Holder '${beneficiaryName}' matches PAN.`,
               beneficiaryName,
-              beneficiaryNameMatches: nameMatches,
+              beneficiaryNameMatches: true,
+              liveVerified: true,
             };
           }
 
@@ -583,6 +643,7 @@ export class KycVerificationService {
               status: 'ACCOUNT_DOES_NOT_EXIST',
               message: `Bank account '${maskedAccount}' could not be confirmed at ${ifscResult.bank} (${ifscResult.branch}). Please verify Account Number and IFSC.`,
               beneficiaryNameMatches: false,
+              liveVerified: true,
             };
           }
         }
@@ -592,6 +653,27 @@ export class KycVerificationService {
         '[LIVE_BANK_CHECK_WARNING] Falling back to IFSC bank branch validation:',
         (err as any)?.message,
       );
+    }
+
+    if (
+      panRegisteredName &&
+      accountHolderName &&
+      !doIndianNamesMatch(panRegisteredName, accountHolderName)
+    ) {
+      return {
+        isValid: false,
+        bankName: ifscResult.bank || 'Bank',
+        branch: ifscResult.branch || 'Branch',
+        city: ifscResult.city || '',
+        state: ifscResult.state || '',
+        ifsc: cleanIfsc,
+        accountNumberMasked: maskedAccount,
+        status: 'NAME_MISMATCH',
+        message: `Bank Account Holder Name ('${accountHolderName}') must match PAN Name ('${panRegisteredName}').`,
+        beneficiaryName: accountHolderName,
+        beneficiaryNameMatches: false,
+        liveVerified: false,
+      };
     }
 
     // Resilient Fallback: Bank branch verified via RBI directory & valid account format
@@ -604,8 +686,10 @@ export class KycVerificationService {
       ifsc: cleanIfsc,
       accountNumberMasked: maskedAccount,
       status: 'VERIFIED',
-      message: `Bank account verified with ${ifscResult.bank} (${ifscResult.branch}).`,
-      beneficiaryName: accountHolderName || 'Account Holder',
+      message: `Bank branch verified via RBI directory (${ifscResult.bank} - ${ifscResult.branch}).`,
+      beneficiaryName: accountHolderName || expectedName || 'Account Holder',
+      beneficiaryNameMatches: true,
+      liveVerified: false,
     };
   }
 }

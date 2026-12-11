@@ -11,11 +11,13 @@ import {
 import { getShopFyTurnoverReport } from '@/backend/services/turnover-compliance.service';
 import { prisma } from '@/lib/prisma';
 import {
+  doIndianNamesMatch,
   getSellerDeliveryScope,
   hasValidEnrollmentId,
   hasValidGst,
   normalizeEnrollmentId,
   normalizeUdyamNumber,
+  verifyEnrollmentIdMatch,
 } from '@/shared/utils/gst-eligibility';
 import { shopManagementSchema } from '@/shared/validations/shop-management.schema';
 
@@ -245,8 +247,26 @@ export async function PUT(req: Request) {
     }
 
     if (normalizedEnrollmentId) {
+      const effectivePan = (data.panNumber || shop.panNumber || shop.sellerProfile?.panNumber || '')
+        .trim()
+        .toUpperCase();
+
+      if (!hasValidGst(effectiveGstin)) {
+        const enrolCheck = verifyEnrollmentIdMatch({
+          enrollmentId: normalizedEnrollmentId,
+          pan: effectivePan || undefined,
+          state: data.state,
+        });
+        if (!enrolCheck.isValid) {
+          return NextResponse.json(
+            { success: false, message: enrolCheck.message },
+            { status: 400 },
+          );
+        }
+      }
+
       const uniqueCheck = await assertEnrollmentIdUniquePerPan({
-        panNumber: data.panNumber || shop.panNumber || shop.sellerProfile?.panNumber,
+        panNumber: effectivePan,
         enrollmentId: normalizedEnrollmentId,
         excludeUserId: shop.ownerId,
         excludeShopId: shop.id,
@@ -254,6 +274,21 @@ export async function PUT(req: Request) {
       if (!uniqueCheck.allowed) {
         return NextResponse.json({ success: false, message: uniqueCheck.message }, { status: 400 });
       }
+    }
+
+    const panLegalRef = (shop.sellerProfile?.legalName || data.ownerName || '').trim();
+    if (
+      panLegalRef &&
+      data.bankAccountHolder &&
+      !doIndianNamesMatch(panLegalRef, data.bankAccountHolder)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Bank Account Holder Name ('${data.bankAccountHolder}') must match PAN / Legal Name ('${panLegalRef}').`,
+        },
+        { status: 400 },
+      );
     }
 
     const cleanSlug = (

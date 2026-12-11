@@ -30,6 +30,8 @@ export const ALLOWED_IMAGE_TYPES = [
   'image/avif',
 ];
 
+export const ALLOWED_DOCUMENT_TYPES = [...ALLOWED_IMAGE_TYPES, 'application/pdf'];
+
 export const ALLOWED_VIDEO_TYPES = [
   'video/mp4',
   'video/webm',
@@ -203,6 +205,33 @@ export function validateMediaFile(
 }
 
 /**
+ * Validates KYC / tax proof document uploads (JPG, PNG, WEBP, AVIF, and PDF up to 4MB).
+ */
+export function validateDocumentFile(
+  mimeType: string,
+  sizeBytes: number,
+  folder: CloudinaryFolder | string = 'seller_shops',
+): { valid: boolean; error?: string } {
+  const lowerMime = mimeType.toLowerCase();
+  if (!ALLOWED_DOCUMENT_TYPES.includes(lowerMime)) {
+    return {
+      valid: false,
+      error: `Invalid document format '${mimeType}'. Allowed formats: JPG, PNG, WEBP, AVIF, or PDF.`,
+    };
+  }
+  if (sizeBytes > MAX_FILE_SIZE_PRODUCT_BYTES) {
+    return {
+      valid: false,
+      error: `Document size exceeds 4MB limit (${(sizeBytes / (1024 * 1024)).toFixed(2)}MB).`,
+    };
+  }
+  if (lowerMime === 'application/pdf') {
+    return { valid: true };
+  }
+  return validateImageFile(mimeType, sizeBytes, folder);
+}
+
+/**
  * Uploads media (images or videos) to Cloudinary in structured folders (Section 9).
  */
 export async function uploadMediaToCloudinary(
@@ -218,10 +247,11 @@ export async function uploadMediaToCloudinary(
   const targetFolder = buildCloudinaryFolderPath(options);
   const publicIdName = buildCloudinaryPublicId(options);
 
-  // Check if input is a video data URI
+  // Check if input is a video or PDF document data URI
   const isVideo =
     options.resourceType === 'video' ||
     (typeof fileInput === 'string' && fileInput.startsWith('data:video/'));
+  const isPdf = typeof fileInput === 'string' && fileInput.startsWith('data:application/pdf');
 
   try {
     const uploadParams: any = {
@@ -229,7 +259,7 @@ export async function uploadMediaToCloudinary(
       resource_type: isVideo ? 'video' : 'auto',
     };
 
-    if (!isVideo) {
+    if (!isVideo && !isPdf) {
       uploadParams.transformation = [{ quality: 'auto', fetch_format: 'auto' }];
     }
 
@@ -240,7 +270,7 @@ export async function uploadMediaToCloudinary(
     const result = await cloudinary.uploader.upload(fileInput, uploadParams);
 
     const secureUrl = result.secure_url;
-    const optimizedUrl = isVideo ? secureUrl : getOptimizedImageUrl(secureUrl);
+    const optimizedUrl = isVideo || isPdf ? secureUrl : getOptimizedImageUrl(secureUrl);
 
     return {
       publicId: result.public_id,

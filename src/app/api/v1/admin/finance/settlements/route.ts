@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
+import { doIndianNamesMatch } from '@/shared/utils/gst-eligibility';
 
 /**
  * GET /api/v1/admin/finance/settlements
@@ -303,6 +304,65 @@ export async function POST(request: NextRequest) {
       ? new Date(periodStart)
       : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const pEnd = periodEnd ? new Date(periodEnd) : new Date();
+
+    // Verify seller KYC & PAN Name == Bank Account Holder Name before releasing payout
+    const targetShop = await prisma.shop.findUnique({
+      where: { id: shopId },
+      select: {
+        id: true,
+        name: true,
+        panNumber: true,
+        bankAccountHolder: true,
+        bankAccountNumber: true,
+        bankIfscCode: true,
+        sellerProfile: {
+          select: {
+            legalName: true,
+            panNumber: true,
+            bankAccountHolder: true,
+            bankAccountNumber: true,
+            bankIfscCode: true,
+          },
+        },
+      },
+    });
+
+    if (!targetShop) {
+      return NextResponse.json(
+        { success: false, message: 'Seller shop not found.' },
+        { status: 404 },
+      );
+    }
+
+    const payoutAccountNo =
+      targetShop.bankAccountNumber || targetShop.sellerProfile?.bankAccountNumber;
+    const payoutIfsc = targetShop.bankIfscCode || targetShop.sellerProfile?.bankIfscCode;
+    const payoutHolder = (
+      targetShop.bankAccountHolder ||
+      targetShop.sellerProfile?.bankAccountHolder ||
+      ''
+    ).trim();
+    const panNameRef = (targetShop.sellerProfile?.legalName || '').trim();
+
+    if (!payoutAccountNo || !payoutIfsc) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Payout blocked for "${targetShop.name}": Bank Account Number & IFSC are incomplete.`,
+        },
+        { status: 400 },
+      );
+    }
+
+    if (panNameRef && payoutHolder && !doIndianNamesMatch(panNameRef, payoutHolder)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Payout blocked for "${targetShop.name}": Bank Account Holder Name ('${payoutHolder}') does not match PAN Legal Name ('${panNameRef}').`,
+        },
+        { status: 400 },
+      );
+    }
 
     const payout = await prisma.$transaction(async (tx) => {
       // 1. Create VendorPayout Record

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { uploadImageToCloudinary, validateImageFile } from '@/backend/lib/cloudinary';
+import {
+  uploadMediaToCloudinary,
+  validateDocumentFile,
+  validateImageFile,
+} from '@/backend/lib/cloudinary';
 import { checkRateLimit, getClientIp } from '@/backend/lib/rate-limit';
 
 /**
@@ -47,7 +51,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const validation = validateImageFile(file.type, file.size, 'seller_shops');
+    const isBrandingAsset = docType.startsWith('shop-logo') || docType.startsWith('shop-banner');
+    const validation = isBrandingAsset
+      ? validateImageFile(file.type, file.size, 'seller_shops')
+      : validateDocumentFile(file.type, file.size, 'seller_shops');
     if (!validation.valid) {
       return NextResponse.json({ success: false, message: validation.error }, { status: 400 });
     }
@@ -56,7 +63,7 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(arrayBuffer);
     const base64Data = `data:${file.type};base64,${buffer.toString('base64')}`;
 
-    const uploaded = await uploadImageToCloudinary(base64Data, {
+    const uploaded = await uploadMediaToCloudinary(base64Data, {
       folder: 'seller_shops',
       customSlug: `onboarding-${docType}`,
       imageNumber: 1,

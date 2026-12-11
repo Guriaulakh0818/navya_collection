@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { createUserSession } from '@/backend/lib/session';
 import { generateShopCode } from '@/backend/lib/sku-generator';
+import { KycVerificationService } from '@/backend/services/kyc-verification.service';
 import { NotificationService } from '@/backend/services/notification.service';
 import { assertEnrollmentIdUniquePerPan } from '@/backend/services/seller-compliance.service';
 import { prisma } from '@/lib/prisma';
@@ -42,6 +43,57 @@ export async function POST(req: Request) {
     const normalizedEnrollmentId =
       businessType.hasGst === false ? normalizeEnrollmentId(businessType.enrollmentId) : null;
     const normalizedUdyam = normalizeUdyamNumber(businessType.udyamNumber);
+
+    // Enforce server-side KYC checks: PAN active, GSTIN or Enrolment ID (state + PAN match), & Bank Penny-Drop name match
+    const panVerification = await KycVerificationService.verifyPan(
+      businessType.pan,
+      businessType.legalName,
+    );
+    if (!panVerification.isValid) {
+      return NextResponse.json(
+        { success: false, message: panVerification.message },
+        { status: 400 },
+      );
+    }
+    const verifiedLegalName = panVerification.registeredName || businessType.legalName;
+
+    if (effectiveGstin) {
+      const gstVerification = await KycVerificationService.verifyGstin(
+        effectiveGstin,
+        businessType.pan,
+      );
+      if (!gstVerification.isValid) {
+        return NextResponse.json(
+          { success: false, message: gstVerification.message },
+          { status: 400 },
+        );
+      }
+    } else if (normalizedEnrollmentId) {
+      const enrolVerification = KycVerificationService.verifyEnrollmentId(
+        normalizedEnrollmentId,
+        businessType.pan,
+        address.state,
+      );
+      if (!enrolVerification.isValid) {
+        return NextResponse.json(
+          { success: false, message: enrolVerification.message },
+          { status: 400 },
+        );
+      }
+    }
+
+    const bankVerification = await KycVerificationService.verifyBankAccount(
+      bankDetails.accountNumber,
+      bankDetails.ifscCode,
+      bankDetails.accountHolderName,
+      verifiedLegalName,
+    );
+    if (!bankVerification.isValid) {
+      return NextResponse.json(
+        { success: false, message: bankVerification.message },
+        { status: 400 },
+      );
+    }
 
     // Check for existing user with email or mobile
     const existingUser = await prisma.user.findFirst({

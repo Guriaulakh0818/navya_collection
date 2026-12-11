@@ -7,6 +7,11 @@ import { MarketingBroadcastService } from '@/backend/services/marketing-broadcas
 import { NotificationService } from '@/backend/services/notification.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 import { prisma } from '@/lib/prisma';
+import {
+  doIndianNamesMatch,
+  hasValidGst,
+  verifyEnrollmentIdMatch,
+} from '@/shared/utils/gst-eligibility';
 
 export async function POST(request: NextRequest) {
   try {
@@ -39,6 +44,68 @@ export async function POST(request: NextRequest) {
 
     if (!targetShop) {
       return NextResponse.json({ success: false, message: 'Shop not found.' }, { status: 404 });
+    }
+
+    // KYC Compliance Gate: PAN + Bank Name match + (GSTIN or Enrolment ID matching PAN & State)
+    const effectivePan = (targetShop.panNumber || targetShop.sellerProfile?.panNumber || '')
+      .trim()
+      .toUpperCase();
+    const effectiveGstin = (targetShop.gstin || targetShop.sellerProfile?.gstin || '').trim();
+    const effectiveEnrol = (
+      targetShop.enrollmentId ||
+      targetShop.sellerProfile?.enrollmentId ||
+      ''
+    ).trim();
+    const effectiveLegalName = (
+      targetShop.sellerProfile?.legalName ||
+      targetShop.owner?.name ||
+      ''
+    ).trim();
+    const effectiveBankHolder = (
+      targetShop.bankAccountHolder ||
+      targetShop.sellerProfile?.bankAccountHolder ||
+      ''
+    ).trim();
+
+    if (!effectivePan || !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(effectivePan)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Cannot approve seller: Valid 10-character PAN number is missing.',
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!hasValidGst(effectiveGstin)) {
+      const enrolCheck = verifyEnrollmentIdMatch({
+        enrollmentId: effectiveEnrol,
+        pan: effectivePan,
+        state: targetShop.state || targetShop.sellerProfile?.state || undefined,
+      });
+      if (!enrolCheck.isValid) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Cannot approve Non-GST seller: ${enrolCheck.message}`,
+          },
+          { status: 400 },
+        );
+      }
+    }
+
+    if (
+      effectiveLegalName &&
+      effectiveBankHolder &&
+      !doIndianNamesMatch(effectiveLegalName, effectiveBankHolder)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Cannot approve seller: PAN / Legal Name ('${effectiveLegalName}') does not match Bank Account Holder Name ('${effectiveBankHolder}').`,
+        },
+        { status: 400 },
+      );
     }
 
     // Atomic approval transaction

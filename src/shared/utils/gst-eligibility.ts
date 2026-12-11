@@ -32,6 +32,59 @@ const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const UDYAM_REGEX = /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/;
 const ENROLMENT_ID_REGEX = /^[A-Z0-9]{15}$/;
 
+export const GST_STATE_CODES: Record<string, string> = {
+  '01': 'Jammu and Kashmir',
+  '02': 'Himachal Pradesh',
+  '03': 'Punjab',
+  '04': 'Chandigarh',
+  '05': 'Uttarakhand',
+  '06': 'Haryana',
+  '07': 'Delhi',
+  '08': 'Rajasthan',
+  '09': 'Uttar Pradesh',
+  '10': 'Bihar',
+  '11': 'Sikkim',
+  '12': 'Arunachal Pradesh',
+  '13': 'Nagaland',
+  '14': 'Manipur',
+  '15': 'Mizoram',
+  '16': 'Tripura',
+  '17': 'Meghalaya',
+  '18': 'Assam',
+  '19': 'West Bengal',
+  '20': 'Jharkhand',
+  '21': 'Odisha',
+  '22': 'Chhattisgarh',
+  '23': 'Madhya Pradesh',
+  '24': 'Gujarat',
+  '25': 'Dadra and Nagar Haveli and Daman and Diu',
+  '26': 'Dadra and Nagar Haveli and Daman and Diu',
+  '27': 'Maharashtra',
+  '28': 'Andhra Pradesh',
+  '29': 'Karnataka',
+  '30': 'Goa',
+  '31': 'Lakshadweep',
+  '32': 'Kerala',
+  '33': 'Tamil Nadu',
+  '34': 'Puducherry',
+  '35': 'Andaman and Nicobar Islands',
+  '36': 'Telangana',
+  '37': 'Andhra Pradesh',
+  '38': 'Ladakh',
+};
+
+export interface EnrollmentIdVerificationResult {
+  isValid: boolean;
+  enrollmentId: string;
+  stateCode: string;
+  stateName: string;
+  panFromEnrollment: string;
+  panMatchesEnteredPan: boolean;
+  stateMatchesShopState: boolean;
+  status: 'VERIFIED' | 'INVALID_FORMAT' | 'INVALID_STATE_CODE' | 'PAN_MISMATCH' | 'STATE_MISMATCH';
+  message: string;
+}
+
 export const SPECIAL_CATEGORY_GST_STATES = new Set([
   'arunachal pradesh',
   'manipur',
@@ -313,4 +366,149 @@ export function canSellerDeliverToState(
       ? `${shopLabel} sells without GST and can only deliver within ${sellerStateDisplay} (selected address is in ${customerStateDisplay}). Remove this item or choose a ${sellerStateDisplay} address.`
       : `${shopLabel} sells without GST and cannot deliver outside its registered state.`,
   };
+}
+
+/**
+ * Returns the 2-digit GST state code (01-38) for an Indian state/UT name, if recognized.
+ */
+export function getStateCodeForIndianState(state?: string | null): string | null {
+  const norm = normalizeIndianState(state);
+  if (!norm) return null;
+  for (const [code, name] of Object.entries(GST_STATE_CODES)) {
+    if (normalizeIndianState(name) === norm) {
+      return code;
+    }
+  }
+  return null;
+}
+
+/**
+ * Verifies a 15-character GST Enrolment ID against:
+ * - First 2 digits = valid Indian GST State Code (01-38), and matching shop state when provided
+ * - Characters 3-12 (0-based slice 2..12) = exact match with seller's 10-character PAN when provided
+ */
+export function verifyEnrollmentIdMatch(params: {
+  enrollmentId?: string | null;
+  pan?: string | null;
+  state?: string | null;
+}): EnrollmentIdVerificationResult {
+  const cleanId = normalizeEnrollmentId(params.enrollmentId) || '';
+  const cleanPan = (params.pan || '').trim().toUpperCase();
+  const cleanState = (params.state || '').trim();
+
+  if (!ENROLMENT_ID_REGEX.test(cleanId)) {
+    return {
+      isValid: false,
+      enrollmentId: cleanId,
+      stateCode: '',
+      stateName: '',
+      panFromEnrollment: '',
+      panMatchesEnteredPan: false,
+      stateMatchesShopState: false,
+      status: 'INVALID_FORMAT',
+      message:
+        'GST Enrolment ID must be exactly 15 alphanumeric characters (e.g. 04ABCDE1234F1E5).',
+    };
+  }
+
+  const stateCode = cleanId.slice(0, 2);
+  const stateName = GST_STATE_CODES[stateCode] || '';
+  if (!stateName) {
+    return {
+      isValid: false,
+      enrollmentId: cleanId,
+      stateCode,
+      stateName: '',
+      panFromEnrollment: cleanId.slice(2, 12),
+      panMatchesEnteredPan: false,
+      stateMatchesShopState: false,
+      status: 'INVALID_STATE_CODE',
+      message: `Enrolment ID first 2 digits '${stateCode}' are not a valid Indian GST state code (01–38).`,
+    };
+  }
+
+  const panFromEnrollment = cleanId.slice(2, 12);
+  const panMatchesEnteredPan = !cleanPan || panFromEnrollment === cleanPan;
+
+  if (!panMatchesEnteredPan) {
+    return {
+      isValid: false,
+      enrollmentId: cleanId,
+      stateCode,
+      stateName,
+      panFromEnrollment,
+      panMatchesEnteredPan: false,
+      stateMatchesShopState: true,
+      status: 'PAN_MISMATCH',
+      message: `Enrolment ID characters 3–12 ('${panFromEnrollment}') do not match your PAN '${cleanPan}'.`,
+    };
+  }
+
+  const normalizedCodeState = normalizeIndianState(stateName);
+  const normalizedEnteredState = normalizeIndianState(cleanState);
+  const stateMatchesShopState =
+    !normalizedEnteredState || normalizedCodeState === normalizedEnteredState;
+
+  if (!stateMatchesShopState) {
+    return {
+      isValid: false,
+      enrollmentId: cleanId,
+      stateCode,
+      stateName,
+      panFromEnrollment,
+      panMatchesEnteredPan: true,
+      stateMatchesShopState: false,
+      status: 'STATE_MISMATCH',
+      message: `Enrolment ID state code '${stateCode}' belongs to ${stateName}, which does not match shop state '${cleanState}'.`,
+    };
+  }
+
+  return {
+    isValid: true,
+    enrollmentId: cleanId,
+    stateCode,
+    stateName,
+    panFromEnrollment,
+    panMatchesEnteredPan: true,
+    stateMatchesShopState: true,
+    status: 'VERIFIED',
+    message: `Enrolment ID verified for ${stateName} (${stateCode}) matching PAN ${panFromEnrollment}.`,
+  };
+}
+
+/**
+ * Compares two Indian legal/beneficiary names (e.g. NSDL PAN name vs Bank Account Holder name),
+ * ignoring honorific prefixes and punctuation while requiring strong token agreement.
+ */
+export function doIndianNamesMatch(nameA?: string | null, nameB?: string | null): boolean {
+  const tokenize = (raw?: string | null): string[] => {
+    if (!raw) return [];
+    const cleaned = raw
+      .toLowerCase()
+      .replace(/\b(mr|mrs|ms|miss|shri|smt|kumari|dr|prof|late|m\/s|ms\.?)\b/g, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) return [];
+    return cleaned.split(' ').filter((tok) => tok.length >= 2);
+  };
+
+  const tokensA = tokenize(nameA);
+  const tokensB = tokenize(nameB);
+  if (tokensA.length === 0 || tokensB.length === 0) return false;
+
+  const setA = new Set(tokensA);
+  const setB = new Set(tokensB);
+  const shorter = tokensA.length <= tokensB.length ? tokensA : tokensB;
+  const longerSet = tokensA.length <= tokensB.length ? setB : setA;
+
+  let matches = 0;
+  for (const tok of shorter) {
+    if (longerSet.has(tok)) matches += 1;
+  }
+
+  if (shorter.length === 1) {
+    return matches === 1;
+  }
+  return matches === shorter.length || (matches >= 2 && matches / shorter.length >= 0.66);
 }

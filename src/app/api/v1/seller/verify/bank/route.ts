@@ -5,7 +5,7 @@ import { KycVerificationService } from '@/backend/services/kyc-verification.serv
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { accountNumber, ifscCode, accountHolderName } = body;
+    const { accountNumber, ifscCode, accountHolderName, panRegisteredName } = body;
 
     if (!accountNumber || !ifscCode) {
       return NextResponse.json(
@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
       accountNumber,
       ifscCode,
       accountHolderName,
+      panRegisteredName,
     );
 
     if (!result.isValid) {
