@@ -205,7 +205,9 @@ export function generateProductMetadata(product: ProductSeoInput, context?: SeoC
 
   return {
     metadataBase: new URL(context?.baseUrl || DEFAULT_BASE_URL),
-    title,
+    title: {
+      absolute: title,
+    },
     description,
     keywords,
     alternates: {
