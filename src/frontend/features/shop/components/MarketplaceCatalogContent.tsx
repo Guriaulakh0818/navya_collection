@@ -18,7 +18,6 @@ import {
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
@@ -56,84 +55,177 @@ const DELIVERY_STATES = [
   'West Bengal',
 ];
 
-export function MarketplaceCatalogContent() {
-  const searchParams = useSearchParams();
-  const [isMounted, setIsMounted] = useState<boolean>(false);
+export interface MarketplaceCatalogInitialParams {
+  q?: string;
+  category?: string;
+  view?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  sort?: string;
+  filter?: string;
+  gender?: string;
+  occasion?: string;
+  style?: string;
+}
 
-  const [activeView, setActiveView] = useState<'products' | 'shops'>('products');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+export interface MarketplaceCatalogContentProps {
+  initialShops?: any[];
+  initialProducts?: any[];
+  initialCategories?: any[];
+  initialParams?: MarketplaceCatalogInitialParams;
+  serverNow?: number;
+}
+
+function resolveViewFromParam(view?: string): 'products' | 'shops' {
+  const normalized = (view || '').toLowerCase();
+  if (normalized === 'shops' || normalized === 'shops-grid' || normalized === 'shops_grid') {
+    return 'shops';
+  }
+  return 'products';
+}
+
+function resolveSortFromParams(sort?: string, filter?: string): string {
+  const normalizedSort = (sort || '').toLowerCase();
+  if (normalizedSort) {
+    return normalizedSort === 'rating' ? 'popular' : sort!;
+  }
+  const normalizedFilter = (filter || '').toLowerCase();
+  if (
+    normalizedFilter === 'offers' ||
+    normalizedFilter === 'sale' ||
+    normalizedFilter === 'discount'
+  ) {
+    return 'discount';
+  }
+  return 'featured';
+}
+
+function normalizeUrlParams(
+  params?: MarketplaceCatalogInitialParams,
+): MarketplaceCatalogInitialParams {
+  return {
+    q: params?.q || '',
+    category: params?.category || 'all',
+    view: params?.view || '',
+    minPrice: params?.minPrice || '',
+    maxPrice: params?.maxPrice || '',
+    sort: params?.sort || '',
+    filter: (params?.filter || '').toLowerCase(),
+    gender: (params?.gender || '').toLowerCase(),
+    occasion: (params?.occasion || '').toLowerCase(),
+    style: (params?.style || '').toLowerCase(),
+  };
+}
+
+function parseBrowserSearchParams(): MarketplaceCatalogInitialParams {
+  const sp = new URLSearchParams(window.location.search);
+  return normalizeUrlParams({
+    q: sp.get('q') || sp.get('search') || '',
+    category: sp.get('category') || 'all',
+    view: sp.get('view') || sp.get('tab') || '',
+    minPrice: sp.get('minPrice') || '',
+    maxPrice: sp.get('maxPrice') || '',
+    sort: sp.get('sort') || '',
+    filter: sp.get('filter') || '',
+    gender: sp.get('gender') || '',
+    occasion: sp.get('occasion') || '',
+    style: sp.get('style') || '',
+  });
+}
+
+export function MarketplaceCatalogContent({
+  initialShops,
+  initialProducts,
+  initialCategories,
+  initialParams,
+  serverNow,
+}: MarketplaceCatalogContentProps = {}) {
+  const hasInitialData = Array.isArray(initialShops) && Array.isArray(initialProducts);
+  const [referenceNow] = useState<number>(() => serverNow ?? Date.now());
+  const [isMounted, setIsMounted] = useState<boolean>(false);
+  const [urlParams, setUrlParams] = useState<MarketplaceCatalogInitialParams>(() =>
+    normalizeUrlParams(initialParams),
+  );
+
+  const [activeView, setActiveView] = useState<'products' | 'shops'>(() =>
+    resolveViewFromParam(initialParams?.view),
+  );
+  const [searchQuery, setSearchQuery] = useState(() => initialParams?.q || '');
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    () => initialParams?.category || 'all',
+  );
   const [selectedShop, setSelectedShop] = useState<string>('all');
   const [selectedCity, setSelectedCity] = useState<string>('all');
-  const customerState = useLocationStore((s) => s.customerState);
+  const rawCustomerState = useLocationStore((s) => s.customerState);
+  const customerState = isMounted ? rawCustomerState : '';
   const setLocation = useLocationStore((s) => s.setLocation);
   const clearLocation = useLocationStore((s) => s.clearLocation);
-  const [minPrice, setMinPrice] = useState<string>('');
-  const [maxPrice, setMaxPrice] = useState<string>('');
-  const [sortBy, setSortBy] = useState<string>('featured');
+  const [minPrice, setMinPrice] = useState<string>(() => initialParams?.minPrice || '');
+  const [maxPrice, setMaxPrice] = useState<string>(() => initialParams?.maxPrice || '');
+  const [sortBy, setSortBy] = useState<string>(() =>
+    resolveSortFromParams(initialParams?.sort, initialParams?.filter),
+  );
 
-  const [shops, setShops] = useState<any[]>([]);
+  const [shops, setShops] = useState<any[]>(() => initialShops ?? []);
   const [followedShopIds, setFollowedShopIds] = useState<string[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [products, setProducts] = useState<any[]>(() => initialProducts ?? []);
+  const [categories, setCategories] = useState<any[]>(() => initialCategories ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !hasInitialData);
 
-  // 1. Prevent hydration mismatch by confirming client mount
+  const applyParamsState = (next: MarketplaceCatalogInitialParams) => {
+    setUrlParams(next);
+    setSearchQuery(next.q || '');
+    setSelectedCategory(next.category || 'all');
+    setMaxPrice(next.maxPrice || '');
+    setMinPrice(next.minPrice || '');
+    setSortBy(resolveSortFromParams(next.sort, next.filter));
+    setActiveView(resolveViewFromParam(next.view));
+  };
+
+  // 1. Confirm client mount for interactive store state (avoid SSR/client hydration mismatch)
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
-  // 2. Sync search query & view state from URL parameters
+  // 2. Sync search query & view state when server searchParams props change or browser history pops
+  useEffect(() => {
+    if (initialParams) {
+      applyParamsState(normalizeUrlParams(initialParams));
+    } else if (typeof window !== 'undefined') {
+      applyParamsState(parseBrowserSearchParams());
+    }
+  }, [initialParams]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      applyParamsState(parseBrowserSearchParams());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // 3. Fetch Marketplace Catalog on client only when SSR data was not provided, plus followed shops
   useEffect(() => {
     if (!isMounted) return;
-    const q = searchParams.get('q') || searchParams.get('search') || '';
-    const cat = searchParams.get('category') || 'all';
-    const view = searchParams.get('view') || searchParams.get('tab');
-    const maxP = searchParams.get('maxPrice') || '';
-    const minP = searchParams.get('minPrice') || '';
-    const sort = searchParams.get('sort') || '';
-    const filter = (searchParams.get('filter') || '').toLowerCase();
 
-    setSearchQuery(q);
-    setSelectedCategory(cat);
-    setMaxPrice(maxP);
-    setMinPrice(minP);
-    if (sort) {
-      setSortBy(sort === 'rating' ? 'popular' : sort);
-    } else if (filter === 'offers' || filter === 'sale' || filter === 'discount') {
-      setSortBy('discount');
-    } else {
-      setSortBy('featured');
+    if (!hasInitialData) {
+      setIsLoading(true);
+      fetch('/api/v1/marketplace/catalog')
+        .then((res) => res.json())
+        .then((resData) => {
+          if (resData.success && resData.data) {
+            setShops(resData.data.shops || []);
+            setProducts(resData.data.products || []);
+            setCategories(resData.data.categories || []);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load marketplace catalog data:', err);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
     }
-    if (view === 'shops' || view === 'shops-grid' || view === 'shops_grid') {
-      setActiveView('shops');
-    } else if (view === 'products') {
-      setActiveView('products');
-    }
-  }, [searchParams, isMounted]);
-
-  // 3. Fetch Marketplace Shops, Products & Categories
-  useEffect(() => {
-    if (!isMounted) return;
-    setIsLoading(true);
-    fetch('/api/v1/marketplace/catalog')
-      .then((res) => res.json())
-      .then((resData) => {
-        if (resData.success && resData.data) {
-          const fetchedShops = resData.data.shops || [];
-          const fetchedProducts = resData.data.products || [];
-
-          setShops(fetchedShops);
-          setProducts(fetchedProducts);
-          setCategories(resData.data.categories || []);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to load marketplace catalog data:', err);
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
 
     // Fetch user followed shops for prioritized listing
     fetch('/api/v1/user/followed-shops')
@@ -144,9 +236,9 @@ export function MarketplaceCatalogContent() {
         }
       })
       .catch(() => {});
-  }, [isMounted]);
+  }, [isMounted, hasInitialData]);
 
-  if (!isMounted) {
+  if (!isMounted && !hasInitialData) {
     return (
       <div className="min-h-screen bg-slate-50 py-12 px-4 text-center">
         <div className="max-w-7xl mx-auto space-y-6 animate-pulse">
@@ -277,10 +369,10 @@ export function MarketplaceCatalogContent() {
     const matchesCategory = isCategoryMatch;
 
     // Support URL search parameter filters (gender, occasion, style, filter)
-    const genderParam = (searchParams.get('gender') || '').toLowerCase();
-    const occasionParam = (searchParams.get('occasion') || '').toLowerCase();
-    const styleParam = (searchParams.get('style') || '').toLowerCase();
-    const filterParam = (searchParams.get('filter') || '').toLowerCase();
+    const genderParam = urlParams.gender || '';
+    const occasionParam = urlParams.occasion || '';
+    const styleParam = urlParams.style || '';
+    const filterParam = urlParams.filter || '';
 
     let matchesGender = true;
     if (genderParam === 'men') {
@@ -366,7 +458,7 @@ export function MarketplaceCatalogContent() {
     } else if (filterParam === 'new') {
       // 1. New Arrivals: Explicitly flagged as isNewArrival or added within recent 60 days
       const isRecent = prod.createdAt
-        ? Date.now() - new Date(prod.createdAt).getTime() <= 60 * 24 * 60 * 60 * 1000
+        ? referenceNow - new Date(prod.createdAt).getTime() <= 60 * 24 * 60 * 60 * 1000
         : false;
       matchesCurated = Boolean(prod.isNewArrival || isRecent);
     } else if (filterParam === 'offers' || filterParam === 'sale' || filterParam === 'discount') {
@@ -454,7 +546,7 @@ export function MarketplaceCatalogContent() {
   const availableCities = Array.from(new Set(shops.map((s) => s.city).filter(Boolean)));
 
   // Dynamic header metadata based on active filter
-  const activeFilter = (searchParams.get('filter') || '').toLowerCase();
+  const activeFilter = urlParams.filter || '';
 
   const getPageHeaderInfo = () => {
     if (activeFilter === 'new') {
