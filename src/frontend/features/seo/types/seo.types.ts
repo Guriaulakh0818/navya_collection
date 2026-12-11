@@ -1,5 +1,6 @@
 export interface OrganizationSchemaInput {
   name?: string;
+  alternateName?: string | string[];
   url?: string;
   logo?: string;
   sameAs?: string[];
@@ -13,6 +14,7 @@ export interface OrganizationSchemaInput {
 
 export interface WebSiteSchemaInput {
   name?: string;
+  alternateName?: string | string[];
   url?: string;
   searchUrl?: string;
 }

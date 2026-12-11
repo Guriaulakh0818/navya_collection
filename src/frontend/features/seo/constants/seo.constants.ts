@@ -1,5 +1,8 @@
+import { SOCIAL_LINKS } from '@/shared/config/site-links';
+
 export const SEO_CONSTANTS = {
   SITE_NAME: 'JiivaaKart',
+  ALTERNATE_NAMES: ['Jiivaakart', 'Jivaakart', 'Jiivaa Kart', 'JiivaaKart India'] as string[],
   DEFAULT_TITLE:
     'JiivaaKart | Style That Speaks | Buy Local Boutique Fashion & Ethnic Wear Online India',
   TITLE_TEMPLATE: '%s | JiivaaKart',
@@ -25,10 +28,12 @@ export const SEO_CONSTANTS = {
       POSTAL_CODE: '125050',
       ADDRESS_COUNTRY: 'IN',
     },
-    SAME_AS: [],
+    SAME_AS: SOCIAL_LINKS.map((link) => link.href),
   },
   DEFAULT_KEYWORDS: [
     'JiivaaKart',
+    'Jiivaakart',
+    'Jivaakart',
     'Style That Speaks',
     'buy clothes from local shops India',
     'local boutiques online',

@@ -17,6 +17,7 @@ export function generateOrganizationSchema(input?: OrganizationSchemaInput) {
     '@type': 'Organization',
     '@id': `${url}#organization`,
     name,
+    alternateName: input?.alternateName || SEO_CONSTANTS.ALTERNATE_NAMES,
     legalName: SEO_CONSTANTS.ORGANIZATION.LEGAL_NAME,
     description: SEO_CONSTANTS.DEFAULT_DESCRIPTION,
     url,
@@ -62,7 +63,9 @@ export function generateWebSiteSchema(input?: WebSiteSchemaInput) {
     '@type': 'WebSite',
     '@id': `${url}#website`,
     name,
+    alternateName: input?.alternateName || SEO_CONSTANTS.ALTERNATE_NAMES,
     url,
+    inLanguage: 'en-IN',
     description: SEO_CONSTANTS.DEFAULT_DESCRIPTION,
     publisher: {
       '@type': 'Organization',

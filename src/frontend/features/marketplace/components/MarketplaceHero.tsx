@@ -29,7 +29,7 @@ export function MarketplaceHero() {
               <span className="text-orange block sm:inline">Har Shehar Tak.</span>
             </h1>
             <p className="text-[10px] sm:text-[11px] md:text-xs text-slate-600 font-medium leading-snug line-clamp-2 sm:line-clamp-none max-w-xl">
-              Discover fashion from verified local boutiques and clothing stores&nbsp;— trendy,
+              Shop on JiivaaKart from verified local boutiques and clothing stores&nbsp;— trendy,
               affordable and uniquely Indian.
             </p>
           </div>

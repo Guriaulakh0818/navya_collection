@@ -101,6 +101,13 @@ describe('PG-01 — PUBLIC HOMEPAGE FORENSIC QA AUDIT SUITE', () => {
       expect(orgSchema.address.addressCountry).toBe('IN');
       expect(orgSchema.contactPoint[0].telephone).toBe('+91-9053883125');
       expect(orgSchema.contactPoint[0].email).toBe('helpdesk@jiivaakart.com');
+      expect(orgSchema.alternateName).toContain('Jiivaakart');
+      expect(Array.isArray(orgSchema.sameAs)).toBe(true);
+      expect(orgSchema.sameAs.length).toBeGreaterThanOrEqual(5);
+      expect(orgSchema.sameAs).toContain('https://www.instagram.com/jiivaakart/');
+      expect(orgSchema.sameAs).toContain(
+        'https://www.facebook.com/people/JiivaaKart/61595847107930/',
+      );
 
       // Crucial: Must NEVER contain AggregateRating unless verified real reviews exist
       expect(orgSchema.aggregateRating).toBeUndefined();
@@ -113,6 +120,8 @@ describe('PG-01 — PUBLIC HOMEPAGE FORENSIC QA AUDIT SUITE', () => {
       expect(siteSchema['@type']).toBe('WebSite');
       expect(siteSchema['@id']).toBe('https://jiivaakart.com#website');
       expect(siteSchema.url).toBe('https://jiivaakart.com');
+      expect(siteSchema.alternateName).toContain('Jiivaakart');
+      expect(siteSchema.inLanguage).toBe('en-IN');
       expect(siteSchema.publisher['@id']).toBe('https://jiivaakart.com#organization');
       expect(siteSchema.potentialAction['@type']).toBe('SearchAction');
       expect(siteSchema.potentialAction.target.urlTemplate).toBe(
