@@ -430,4 +430,67 @@ export class ProductRepository {
       return null;
     }
   }
+
+  /**
+   * Resolves a safe SEO 308 redirect path for removed/archived or duplicate-suffixed product slugs
+   * so Google Search Console avoids 404 errors when catalog items are discontinued or deduplicated.
+   */
+  static async findFallbackRedirectTarget(idOrSlug: string): Promise<string | null> {
+    try {
+      await Founding50Service.ensureSchema();
+
+      // 1. Check if the slug belongs to an archived/soft-deleted product with a live category or shop
+      const archived = await prisma.product.findFirst({
+        where: {
+          OR: [{ id: idOrSlug }, { slug: idOrSlug }],
+        },
+        select: {
+          category: {
+            select: { slug: true, status: true, deletedAt: true },
+          },
+          shop: {
+            select: { slug: true, status: true, deletedAt: true },
+          },
+        },
+      });
+
+      if (archived) {
+        if (
+          archived.category?.slug &&
+          archived.category.status === 'active' &&
+          !archived.category.deletedAt
+        ) {
+          return `/category/${archived.category.slug}`;
+        }
+        if (
+          archived.shop?.slug &&
+          archived.shop.status === 'APPROVED' &&
+          !archived.shop.deletedAt
+        ) {
+          return `/shop/${archived.shop.slug}`;
+        }
+      }
+
+      // 2. If slug ends with a duplicate numeric suffix (e.g. -1, -2), redirect to the active base slug if present
+      const strippedSlug = idOrSlug.replace(/-\d+$/, '');
+      if (strippedSlug && strippedSlug !== idOrSlug) {
+        const activeBase = await prisma.product.findFirst({
+          where: {
+            slug: strippedSlug,
+            status: 'active',
+            deletedAt: null,
+            OR: [{ shopId: null }, { shop: { status: 'APPROVED', deletedAt: null } }],
+          },
+          select: { slug: true },
+        });
+        if (activeBase?.slug) {
+          return `/product/${activeBase.slug}`;
+        }
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
+  }
 }

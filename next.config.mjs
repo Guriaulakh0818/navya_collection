@@ -216,6 +216,17 @@ const nextConfig = {
       { source: '/category/women-tote-bags', destination: '/category/women-bags', permanent: true },
       { source: '/category/women-shoulder-bags', destination: '/category/women-bags', permanent: true },
       { source: '/category/shops', destination: '/shop', permanent: true },
+      // Discontinued Product SEO Redirects -> Parent Active Category (308)
+      {
+        source: '/product/men-s-wine-maroon-textured-full-sleeve-casual-shirt-1',
+        destination: '/category/men-shirts',
+        permanent: true,
+      },
+      {
+        source: '/product/men-s-white-textured-full-sleeve-casual-shirt',
+        destination: '/category/men-shirts',
+        permanent: true,
+      },
       {
         source: '/:path*',
         has: [

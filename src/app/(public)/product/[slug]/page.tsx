@@ -1,10 +1,11 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 
 import { generateProductJsonLdSchemas, generateProductMetadata, JsonLd } from '@/features/seo';
 import { ProductDetailClient } from '@/frontend/features/products/components/ProductDetailClient';
+import { ProductRepository } from '@/frontend/features/products/repositories/product.repository';
 import { ProductService } from '@/frontend/features/products/services/product.service';
 import { prisma } from '@/lib/prisma';
 import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
@@ -383,6 +384,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const product = await getFormattedProduct(slug);
 
   if (!product) {
+    const redirectTarget = await ProductRepository.findFallbackRedirectTarget(slug);
+    if (redirectTarget) {
+      permanentRedirect(redirectTarget);
+    }
     notFound();
   }
 

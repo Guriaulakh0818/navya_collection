@@ -323,10 +323,10 @@ export class ProductService {
         }
       }
 
-      // Compute and check Slug if name/slug updated
+      // Preserve existing indexed product URL slug on title edits unless slug is explicitly changed
       let computedSlug: string | undefined = undefined;
-      if (input.slug || input.name) {
-        computedSlug = input.slug ? slugify(input.slug) : slugify(input.name!);
+      if (input.slug) {
+        computedSlug = slugify(input.slug);
         if (computedSlug !== existingProduct.slug) {
           const slugConflict = await ProductRepository.findBySlug(computedSlug, id);
           if (slugConflict) {
