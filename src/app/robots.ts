@@ -13,19 +13,15 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        allow: ['/', '/seller-agreement', '/sellers'],
         disallow: [
           '/admin/',
-          '/admin',
           '/seller/',
-          '/seller',
           '/api/',
           '/account/',
-          '/account',
           '/search',
           '/cart',
           '/checkout/',
-          '/checkout',
           '/wishlist',
           '/login',
         ],
