@@ -29,8 +29,8 @@ function generateBoutiqueDescription(payload: GenerateDescriptionPayload): {
   metaDescription: string;
   keywords: string[];
 } {
-  const title = (payload.title || 'Fashion Garment').trim();
-  const brand = (payload.brand || 'Navya Collection').trim();
+  const title = (payload.title || 'Fashion Product').trim();
+  const brand = (payload.brand || 'JiivaaKart').trim();
   const category = (payload.category || '').trim();
   const color = (payload.color || payload.attributes?.color || 'Classic Tone').trim();
   const tone = payload.tone || 'royal';
@@ -93,6 +93,20 @@ function generateBoutiqueDescription(payload: GenerateDescriptionPayload): {
     lowerCat.includes('thermal') ||
     lowerCat.includes('sleep') ||
     lowerCat.includes('night');
+  const isFootwear =
+    lowerCat.includes('shoe') ||
+    lowerCat.includes('footwear') ||
+    lowerCat.includes('sneaker') ||
+    lowerCat.includes('loafer') ||
+    lowerCat.includes('sandal') ||
+    lowerCat.includes('flat') ||
+    lowerCat.includes('heel') ||
+    lowerCat.includes('jutti') ||
+    lowerCat.includes('boot') ||
+    lowerTitle.includes('shoe') ||
+    lowerTitle.includes('sneaker') ||
+    lowerTitle.includes('loafer') ||
+    lowerTitle.includes('sandal');
   const isKids =
     lowerDept.includes('kids') ||
     lowerCat.includes('kids') ||
@@ -202,6 +216,16 @@ function generateBoutiqueDescription(payload: GenerateDescriptionPayload): {
     specSection = `• Garment: Kids Fashion Apparel\n• Fabric: ${fabric}\n• Detailing: ${pattern}\n• Primary Color: ${color}\n• Occasion: ${occasion}\n• Safety: Child-safe seams, breathable & non-irritating`;
     stylingSection = `Pair with comfortable sneakers or cute ethnic juttis for celebratory family events.`;
     careSection = `Machine wash cold with mild baby-safe detergent. Easy care & shrink resistant.`;
+  } else if (isFootwear) {
+    fabric = fabric || 'Breathable Mesh & Synthetic Upper';
+    pattern = pattern || 'Cushioned Comfort Sole';
+    occasion = occasion || 'Walking, Sports & Everyday Casuals';
+
+    storyHook = `Step into all-day comfort and reliable grip with this ${title} from ${brand}. Engineered with lightweight cushioning and durable support for daily movement.`;
+    fabricSection = `Built using ${fabric} paired with a ${pattern} that reduces foot fatigue and delivers steady traction across daily surfaces.`;
+    specSection = `• Footwear Type: ${category || 'Casual & Sports Footwear'}\n• Upper Material: ${fabric}\n• Sole & Cushioning: ${pattern}\n• Color: ${color}\n• Ideal For: ${occasion}`;
+    stylingSection = `Pair seamlessly with joggers, track pants, or everyday denim for workouts, walks, and casual outings.`;
+    careSection = `Wipe gently with a damp cloth after use and air-dry away from direct sunlight to preserve upper finish and sole shape.`;
   } else {
     // General Fallback
     fabric = fabric || 'Premium Quality Blend';
@@ -238,8 +262,8 @@ function generateBoutiqueDescription(payload: GenerateDescriptionPayload): {
       `${fabric.toLowerCase()} ${category.toLowerCase()}`,
       `${color.toLowerCase()} ${category.toLowerCase()}`,
       pattern.toLowerCase(),
-      'designer ethnic wear',
-      'navya collection',
+      'designer boutique fashion',
+      'jiivaakart',
       brand.toLowerCase(),
     ]),
   ).filter(Boolean);
@@ -263,10 +287,10 @@ async function tryLiveLLMGeneration(payload: GenerateDescriptionPayload): Promis
   if (!token) return null;
 
   try {
-    const prompt = `You are a world-class Indian luxury ethnic boutique copywriter for "Navya Collection".
+    const prompt = `You are a world-class Indian luxury boutique copywriter for "JiivaaKart".
 Write an enticing, SEO-rich, premium product description for:
 Product Title: ${payload.title}
-Brand: ${payload.brand || 'Navya Collection'}
+Brand: ${payload.brand || 'JiivaaKart'}
 Category: ${payload.category || 'Ethnic Wear'}
 Fabric: ${payload.fabric || 'Pure Silk Blend'}
 Pattern/Work: ${payload.pattern || 'Artisanal Zari Work'}

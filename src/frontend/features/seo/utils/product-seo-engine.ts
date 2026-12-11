@@ -17,14 +17,34 @@ function smartTruncate(text: string, targetLength: number): string {
   return (lastSpace > 0 ? truncated.substring(0, lastSpace) : truncated) + '...';
 }
 
+function normalizeStaleStoreText(text: string, shopName?: string | null): string {
+  const replacementBrand =
+    shopName && shopName.trim().length > 0 ? shopName.trim() : SEO_CONSTANTS.SITE_NAME;
+  if (replacementBrand.toLowerCase() === 'navya collection') {
+    return text;
+  }
+  return text.replace(/\b(by|from)\s+Navya Collection\b/gi, `$1 ${replacementBrand}`);
+}
+
 /**
  * 1. DYNAMIC META TITLE GENERATOR
- * Formula: {Product Name} - {Shop Name} | Navya Collection (or {Product Name} | Navya Collection)
+ * Formula: {Product Name} - {Category Name} | JiivaaKart (or {Product Name} | JiivaaKart)
  * Target: 50-60 characters
  */
 export function generateProductMetaTitle(product: ProductSeoInput): string {
   if (product.metaTitle && product.metaTitle.trim().length > 0) {
-    return product.metaTitle.trim();
+    const customTitle = product.metaTitle.trim();
+    const productTokens = (product.name || '')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length >= 3);
+    const customLower = customTitle.toLowerCase();
+    const referencesProduct = productTokens.some((tok) => customLower.includes(tok));
+
+    // Only accept custom metaTitle when it genuinely describes this specific product
+    if (referencesProduct || customTitle.length >= 35) {
+      return customTitle;
+    }
   }
 
   const categoryName = product.category?.name;
@@ -52,12 +72,18 @@ export function generateProductMetaTitle(product: ProductSeoInput): string {
  */
 export function generateProductMetaDescription(product: ProductSeoInput): string {
   if (product.metaDescription && product.metaDescription.trim().length > 0) {
-    return smartTruncate(product.metaDescription.trim(), 160);
+    return smartTruncate(
+      normalizeStaleStoreText(product.metaDescription.trim(), product.shop?.name),
+      160,
+    );
   }
 
   // If DB has a genuine description, clean and use it
   if (product.description && product.description.trim().length > 25) {
-    const cleanDesc = product.description.replace(/\s+/g, ' ').trim();
+    const cleanDesc = normalizeStaleStoreText(
+      product.description.replace(/\s+/g, ' ').trim(),
+      product.shop?.name,
+    );
     if (cleanDesc.length <= 160) {
       return cleanDesc;
     }

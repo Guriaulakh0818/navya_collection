@@ -54,12 +54,19 @@ const getFormattedProduct = cache(async (slug: string) => {
             }))
           : [];
 
+      const rawDescription = dbProd.description || '';
+      const shopBrand = dbProd.shop?.name?.trim();
+      const cleanedDescription =
+        shopBrand && shopBrand.toLowerCase() !== 'navya collection'
+          ? rawDescription.replace(/\b(by|from)\s+Navya Collection\b/gi, `$1 ${shopBrand}`)
+          : rawDescription;
+
       return {
         id: dbProd.id,
         name: dbProd.name,
         slug: dbProd.slug,
         sku: dbProd.sku,
-        description: dbProd.description || '',
+        description: cleanedDescription,
         metaTitle: dbProd.metaTitle || null,
         metaDescription: dbProd.metaDescription || null,
         metaKeywords: dbProd.metaKeywords || null,

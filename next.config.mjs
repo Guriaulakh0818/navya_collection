@@ -91,6 +91,24 @@ const nextConfig = {
         source: '/:path*',
         headers: securityHeaders,
       },
+      // Prevent static font/media binary files from appearing in Google's "Crawled - currently not indexed"
+      {
+        source: '/_next/static/media/:path*',
+        headers: [
+          {
+            key: 'X-Robots-Tag',
+            value: 'noindex, nofollow',
+          },
+          ...(isProd
+            ? [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable',
+                },
+              ]
+            : []),
+        ],
+      },
     ];
 
     // Only set immutable asset caching in production
