@@ -426,7 +426,7 @@ const getCachedRawCatalog = unstable_cache(
   },
 );
 
-export async function getMarketplaceCatalogData(
+export async function fetchPublicStoreCatalog(
   customerState = '',
 ): Promise<MarketplaceCatalogPayload> {
   const normalizedState = customerState.trim();

@@ -15,13 +15,13 @@ import {
   normalizeIndianState,
   normalizeUdyamNumber,
   verifyEnrollmentIdMatch,
-} from '@/shared/utils/gst-eligibility';
+} from '../../src/shared/utils/gst-eligibility';
 import {
   businessTypeSchema,
   documentsSchema,
   sellerRegistrationSchema,
-} from '@/shared/validations/seller-registration.schema';
-import { shopManagementSchema } from '@/shared/validations/shop-management.schema';
+} from '../../src/shared/validations/seller-registration.schema';
+import { shopManagementSchema } from '../../src/shared/validations/shop-management.schema';
 
 describe('GST Intra-State Compliance & Udyam Validation', () => {
   it('validates Indian GSTIN format accurately', () => {

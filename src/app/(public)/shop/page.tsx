@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-import { getMarketplaceCatalogData } from '@/backend/services/marketplace-catalog.service';
+import { fetchPublicStoreCatalog } from '@/backend/services/marketplace-catalog.service';
 import { generateBreadcrumbSchema, JsonLd, SEO_CONSTANTS } from '@/features/seo';
 import {
   MarketplaceCatalogContent,
@@ -88,7 +88,7 @@ export default async function MarketplaceShopsCatalogPage({
   };
 
   const [catalog, serverNow] = await Promise.all([
-    getMarketplaceCatalogData(),
+    fetchPublicStoreCatalog(),
     Promise.resolve(Date.now()),
   ]);
 
