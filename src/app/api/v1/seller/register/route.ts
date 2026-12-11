@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 
 import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
-import { createUserSession } from '@/backend/lib/session';
+import { createUserSession, getCurrentUser } from '@/backend/lib/session';
 import { generateShopCode } from '@/backend/lib/sku-generator';
 import { KycVerificationService } from '@/backend/services/kyc-verification.service';
 import { NotificationService } from '@/backend/services/notification.service';
@@ -96,11 +96,23 @@ export async function POST(req: Request) {
     }
 
     // Check for existing user with email or mobile
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        OR: [{ email: basicInfo.email }, { mobile: basicInfo.mobile }],
-      },
-    });
+    const [existingUser, sessionUser] = await Promise.all([
+      prisma.user.findFirst({
+        where: {
+          OR: [{ email: basicInfo.email }, { mobile: basicInfo.mobile }],
+        },
+      }),
+      getCurrentUser(),
+    ]);
+
+    const isSameAuthenticatedUser = Boolean(existingUser && sessionUser?.id === existingUser.id);
+    const trimmedPassword = (basicInfo.password || '').trim();
+    if (!isSameAuthenticatedUser && trimmedPassword.length < 6) {
+      return NextResponse.json(
+        { success: false, message: 'Account password must be at least 6 characters.' },
+        { status: 400 },
+      );
+    }
 
     const existingShop = existingUser
       ? await prisma.shop.findFirst({
@@ -135,7 +147,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const passwordHash = await bcrypt.hash(basicInfo.password, 10);
+    const passwordHash =
+      trimmedPassword.length >= 6 ? await bcrypt.hash(trimmedPassword, 10) : null;
 
     // Generate unique slug for shop
     let baseSlug = shopDetails.shopName
@@ -171,7 +184,7 @@ export async function POST(req: Request) {
               name: basicInfo.fullName,
               email: basicInfo.email,
               mobile: basicInfo.mobile,
-              ...(basicInfo.password ? { password: passwordHash } : {}),
+              ...(passwordHash ? { password: passwordHash } : {}),
               role: Role.SELLER,
               approvalStatus: 'PENDING_APPROVAL',
             },
@@ -182,7 +195,7 @@ export async function POST(req: Request) {
               name: basicInfo.fullName,
               email: basicInfo.email,
               mobile: basicInfo.mobile,
-              password: passwordHash,
+              password: passwordHash || '',
               role: Role.SELLER,
               approvalStatus: 'PENDING_APPROVAL',
               mustChangePassword: false,

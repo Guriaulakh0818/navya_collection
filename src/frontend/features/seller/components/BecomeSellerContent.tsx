@@ -16,6 +16,12 @@ export function BecomeSellerContent() {
   const router = useRouter();
   const [isLoadingStatus, setIsLoadingStatus] = useState(true);
   const [statusData, setStatusData] = useState<SellerStatusData | null>(null);
+  const [loggedInUser, setLoggedInUser] = useState<{
+    id?: string;
+    name?: string;
+    email?: string;
+    mobile?: string;
+  } | null>(null);
   const [forceNewForm, setForceNewForm] = useState(false);
   const [portalMode, setPortalMode] = useState<'register' | 'login'>('register');
 
@@ -28,21 +34,46 @@ export function BecomeSellerContent() {
 
       if (res.ok) {
         const json = await res.json();
-        if (json.success && json.data && json.data.shop) {
-          const shopStatus = json.data.status || json.data.shop.status;
-
-          // If APPROVED, auto redirect to seller dashboard
-          if (json.data.isApproved || shopStatus === 'APPROVED') {
-            router.push('/seller/dashboard');
-            return;
+        if (json.success && json.data) {
+          if (json.data.email) {
+            setLoggedInUser({
+              id: json.data.userId,
+              name: json.data.name || '',
+              email: json.data.email,
+              mobile: json.data.mobile || '',
+            });
           }
 
-          setStatusData(json.data);
+          if (json.data.shop) {
+            const shopStatus = json.data.status || json.data.shop.status;
+
+            // If APPROVED, auto redirect to seller dashboard
+            if (json.data.isApproved || shopStatus === 'APPROVED') {
+              router.push('/seller/dashboard');
+              return;
+            }
+
+            setStatusData(json.data);
+          } else {
+            setStatusData(null);
+          }
         } else {
           setStatusData(null);
         }
       } else {
         setStatusData(null);
+        const sessionRes = await fetch('/api/v1/auth/session', { cache: 'no-store' }).catch(
+          () => null,
+        );
+        const sessionJson = sessionRes ? await sessionRes.json().catch(() => null) : null;
+        if (sessionJson?.authenticated && sessionJson.user?.email) {
+          setLoggedInUser({
+            id: sessionJson.user.id,
+            name: sessionJson.user.name || '',
+            email: sessionJson.user.email,
+            mobile: sessionJson.user.phone || '',
+          });
+        }
       }
     } catch (err) {
       console.warn('[SELLER_STATUS_FETCH_WARN]', err);
@@ -157,7 +188,10 @@ export function BecomeSellerContent() {
       {/* Active Portal View: Registration Wizard or Dedicated Merchant Login */}
       <div className="mb-12">
         {portalMode === 'register' ? (
-          <SellerRegistrationWizard onSwitchToLogin={() => setPortalMode('login')} />
+          <SellerRegistrationWizard
+            onSwitchToLogin={() => setPortalMode('login')}
+            loggedInUser={loggedInUser}
+          />
         ) : (
           <SellerLoginCard onSwitchToRegister={() => setPortalMode('register')} />
         )}

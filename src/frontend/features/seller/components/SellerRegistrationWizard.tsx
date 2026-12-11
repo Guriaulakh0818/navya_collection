@@ -24,8 +24,16 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 
 import { doIndianNamesMatch, normalizeIndianState } from '@/shared/utils/gst-eligibility';
+import { useAuthStore } from '@/stores';
 
 import { PendingApprovalCard } from './PendingApprovalCard';
+
+interface LoggedInSellerApplicant {
+  id?: string;
+  name?: string;
+  email?: string;
+  mobile?: string;
+}
 
 const STEPS = [
   { id: 1, name: 'Email Verification', icon: Mail },
@@ -40,10 +48,25 @@ const STEPS = [
 
 export function SellerRegistrationWizard({
   onSwitchToLogin,
+  loggedInUser,
 }: {
   onSwitchToLogin?: () => void;
+  loggedInUser?: LoggedInSellerApplicant | null;
 } = {}) {
-  const [currentStep, setCurrentStep] = useState(1);
+  const storeUser = useAuthStore((s) => s.user);
+  const activeSessionUser: LoggedInSellerApplicant | null = loggedInUser?.email
+    ? loggedInUser
+    : storeUser?.email
+      ? {
+          id: storeUser.id,
+          name: storeUser.name,
+          email: storeUser.email,
+          mobile: (storeUser as any).mobile || (storeUser as any).phone || '',
+        }
+      : null;
+  const isAuthenticatedSession = Boolean(activeSessionUser?.email);
+
+  const [currentStep, setCurrentStep] = useState<number>(() => (activeSessionUser?.email ? 2 : 1));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
   const [submittedData, setSubmittedData] = useState<any>(null);
@@ -214,8 +237,10 @@ export function SellerRegistrationWizard({
               parsed.currentStep <= 8
             ) {
               setCurrentStep(parsed.currentStep);
+              if (parsed.currentStep > 1) {
+                setDraftRestored(true);
+              }
             }
-            setDraftRestored(true);
           }
         }
       }
@@ -223,6 +248,33 @@ export function SellerRegistrationWizard({
       console.error('Failed to restore seller registration draft:', e);
     }
   }, []);
+
+  // Auto-skip Step 1 Email Verification and prefill Step 2 when user is already logged in
+  useEffect(() => {
+    if (!activeSessionUser?.email) return;
+
+    const cleanEmail = activeSessionUser.email.trim();
+    const cleanName = (activeSessionUser.name || '').trim();
+    const cleanMobile = (activeSessionUser.mobile || '').replace(/\D/g, '').slice(-10);
+
+    setEmailAddress(cleanEmail);
+    setIsOtpVerified(true);
+    setCurrentStep((prev) => (prev <= 1 ? 2 : prev));
+    setFormData((prev) => ({
+      ...prev,
+      basicInfo: {
+        ...prev.basicInfo,
+        email: cleanEmail,
+        fullName: prev.basicInfo.fullName || cleanName,
+        mobile: prev.basicInfo.mobile || cleanMobile,
+      },
+      shopDetails: {
+        ...prev.shopDetails,
+        email: prev.shopDetails.email || cleanEmail,
+        phone: prev.shopDetails.phone || cleanMobile,
+      },
+    }));
+  }, [activeSessionUser?.email, activeSessionUser?.name, activeSessionUser?.mobile]);
 
   // Auto-save draft to localStorage whenever relevant state changes
   useEffect(() => {
@@ -259,15 +311,22 @@ export function SellerRegistrationWizard({
   ]);
 
   const handleClearDraft = () => {
-    if (confirm('Are you sure you want to reset and start the registration from Step 1?')) {
+    const startStep = isAuthenticatedSession ? 2 : 1;
+    if (
+      confirm(`Are you sure you want to reset and start the registration from Step ${startStep}?`)
+    ) {
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch {}
-      setCurrentStep(1);
-      setEmailAddress('');
+      const sessionEmail = activeSessionUser?.email?.trim() || '';
+      const sessionName = activeSessionUser?.name?.trim() || '';
+      const sessionMobile = (activeSessionUser?.mobile || '').replace(/\D/g, '').slice(-10);
+
+      setCurrentStep(startStep);
+      setEmailAddress(sessionEmail);
       setOtpCode('');
       setIsOtpSent(false);
-      setIsOtpVerified(false);
+      setIsOtpVerified(Boolean(sessionEmail));
       setPanVerifiedData(null);
       setEnrollmentVerifiedData(null);
       setGstVerifiedData(null);
@@ -275,8 +334,20 @@ export function SellerRegistrationWizard({
       setBankVerifiedData(null);
       setDraftRestored(false);
       setFormData({
-        basicInfo: { fullName: '', email: '', password: '', mobile: '' },
-        shopDetails: { shopName: '', description: '', logo: '', banner: '', phone: '', email: '' },
+        basicInfo: {
+          fullName: sessionName,
+          email: sessionEmail,
+          password: '',
+          mobile: sessionMobile,
+        },
+        shopDetails: {
+          shopName: '',
+          description: '',
+          logo: '',
+          banner: '',
+          phone: sessionMobile,
+          email: sessionEmail,
+        },
         businessType: {
           businessType: 'PROPRIETORSHIP' as const,
           legalName: '',
@@ -781,8 +852,12 @@ export function SellerRegistrationWizard({
       showToast('Please enter a valid 10-digit mobile number starting with 6-9.');
       return false;
     }
-    if (!password || password.length < 6) {
+    if (!isAuthenticatedSession && (!password || password.length < 6)) {
       showToast('Please enter an account password (at least 6 characters).');
+      return false;
+    }
+    if (isAuthenticatedSession && password && password.length < 6) {
+      showToast('New password must be at least 6 characters (or leave blank to keep existing).');
       return false;
     }
 
@@ -1353,6 +1428,16 @@ export function SellerRegistrationWizard({
       {/* STEP 2: Personal Details */}
       {currentStep === 2 && (
         <div className="space-y-6">
+          {isAuthenticatedSession && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                Signed in as <strong>{activeSessionUser?.email}</strong> — Email Verification (Step
+                1) skipped automatically!
+              </span>
+            </div>
+          )}
+
           <h2 className="text-lg font-extrabold text-navy flex items-center gap-2">
             <User className="w-5 h-5 text-orange" />
             Step 2: Personal &amp; Contact Details
@@ -1443,11 +1528,15 @@ export function SellerRegistrationWizard({
 
             <div>
               <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                Account Password *
+                {isAuthenticatedSession ? 'Account Password (Optional)' : 'Account Password *'}
               </label>
               <input
                 type="password"
-                placeholder="•••••••• (min 6 chars)"
+                placeholder={
+                  isAuthenticatedSession
+                    ? 'Leave blank to keep existing login password'
+                    : '•••••••• (min 6 chars)'
+                }
                 value={formData.basicInfo.password}
                 onChange={(e) =>
                   setFormData((prev) => ({
