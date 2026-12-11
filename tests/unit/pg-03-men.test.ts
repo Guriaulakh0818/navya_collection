@@ -407,6 +407,21 @@ describe('PG-03 — MEN PUBLIC PAGE FORENSIC PRODUCTION AUDIT SUITE', () => {
       expect((metadata.robots as any)?.index).toBe(true);
     });
 
+    it('21b. Empty 0-product category is marked noindex, follow and omits self-canonical to avoid duplicate canonicals', () => {
+      const emptyCategory = {
+        name: 'Ethnic Juttis & Mojaris',
+        slug: 'men-ethnic-footwear',
+        status: 'active',
+      };
+
+      const metadata = generateCategoryMetadata(emptyCategory as any, {
+        hasPublicProducts: false,
+      });
+      expect((metadata.robots as any)?.index).toBe(false);
+      expect((metadata.robots as any)?.follow).toBe(true);
+      expect(metadata.alternates?.canonical).toBeUndefined();
+    });
+
     it('22. Schema.org JSON-LD generates valid BreadcrumbList and ItemList', () => {
       const category = {
         id: 'cat_men',

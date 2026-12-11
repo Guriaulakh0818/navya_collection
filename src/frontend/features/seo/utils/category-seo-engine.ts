@@ -74,7 +74,8 @@ export function generateCategoryMetadata(
   const fullTitle = category.metaTitle || `${category.name} | ${SEO_CONSTANTS.SITE_NAME}`;
   const description = buildNaturalCategoryDescription(category, options?.parentName);
   const imageUrl = category.banner || category.image || SEO_CONSTANTS.DEFAULT_OG_IMAGE;
-  const isIndexable = category.status !== 'inactive';
+  // Do not index empty (0-product) category placeholders to prevent thin/duplicate-canonical SEO issues
+  const isIndexable = category.status !== 'inactive' && options?.hasPublicProducts !== false;
 
   return {
     title: { absolute: fullTitle },
@@ -86,9 +87,13 @@ export function generateCategoryMetadata(
       'local boutiques India',
       SEO_CONSTANTS.SITE_NAME,
     ],
-    alternates: {
-      canonical: canonicalUrl,
-    },
+    ...(isIndexable
+      ? {
+          alternates: {
+            canonical: canonicalUrl,
+          },
+        }
+      : {}),
     robots: {
       index: isIndexable,
       follow: true,

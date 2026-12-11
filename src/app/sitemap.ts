@@ -112,9 +112,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // 2. Canonical Public Categories across marketplace taxonomy
+  // 2. Canonical Public Categories across marketplace taxonomy (only categories with active products)
   const categoryMap = new Map<string, Date>();
-  let dbCategories: Array<{ slug: string; updatedAt: Date }> = [];
+  const populatedCategorySlugs = new Set<string>();
+  let dbCategories: Array<{
+    id: string;
+    slug: string;
+    parentId: string | null;
+    updatedAt: Date;
+  }> = [];
   let dbShops: Array<{ slug: string; updatedAt: Date }> = [];
   let dbProducts: Array<{ slug: string; updatedAt: Date }> = [];
 
@@ -129,14 +135,92 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    // A. Query database categories
-    dbCategories = await prisma.category.findMany({
-      where: {
-        deletedAt: null,
-        status: 'active',
-      },
-      select: { slug: true, updatedAt: true },
-    });
+    // A. Query database categories & active public product counts per category
+    const [cats, productCounts] = await Promise.all([
+      prisma.category.findMany({
+        where: {
+          deletedAt: null,
+          status: 'active',
+        },
+        select: { id: true, slug: true, parentId: true, updatedAt: true },
+      }),
+      prisma.product.groupBy({
+        by: ['categoryId'],
+        where: {
+          status: 'active',
+          deletedAt: null,
+          OR: [{ shopId: null }, { shop: { status: 'APPROVED', deletedAt: null } }],
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    dbCategories = cats;
+    const catById = new Map(cats.map((c) => [c.id, c]));
+
+    for (const row of productCounts) {
+      if ((row._count?._all || 0) <= 0 || !row.categoryId) continue;
+      let curr = catById.get(row.categoryId);
+      const visited = new Set<string>();
+      while (curr && !visited.has(curr.id)) {
+        visited.add(curr.id);
+        if (curr.slug) {
+          populatedCategorySlugs.add(curr.slug.toLowerCase().trim());
+        }
+        curr = curr.parentId ? catById.get(curr.parentId) : undefined;
+      }
+    }
+
+    // Roll up department/group hubs whenever child categories have active products
+    for (const slug of Array.from(populatedCategorySlugs)) {
+      if (slug.startsWith('men-') || slug.includes('men-')) populatedCategorySlugs.add('men');
+      if (slug.startsWith('women-') || slug.includes('women-')) populatedCategorySlugs.add('women');
+      if (
+        slug.startsWith('kids-') ||
+        slug.startsWith('boys-') ||
+        slug.startsWith('girls-') ||
+        slug.startsWith('baby-')
+      ) {
+        populatedCategorySlugs.add('kids');
+      }
+      if (
+        slug.includes('footwear') ||
+        slug.includes('shoe') ||
+        slug.includes('sneaker') ||
+        slug.includes('loafers') ||
+        slug.includes('flats') ||
+        slug.includes('heels') ||
+        slug.includes('sandal') ||
+        slug.includes('boot')
+      ) {
+        populatedCategorySlugs.add('footwear');
+      }
+      if (
+        slug.includes('accessories') ||
+        slug.includes('bag') ||
+        slug.includes('watch') ||
+        slug.includes('belt') ||
+        slug.includes('wallet') ||
+        slug.includes('jewellery') ||
+        slug.includes('sunglass') ||
+        slug.includes('scarf') ||
+        slug.includes('stole')
+      ) {
+        populatedCategorySlugs.add('accessories');
+      }
+    }
+
+    // Also roll up curated CATEGORIES parent slugs whenever any of their subCategories are populated
+    for (const cat of CATEGORIES) {
+      if (
+        cat.slug &&
+        cat.subCategories?.some(
+          (sub) => sub.slug && populatedCategorySlugs.has(sub.slug.toLowerCase().trim()),
+        )
+      ) {
+        populatedCategorySlugs.add(cat.slug.toLowerCase().trim());
+      }
+    }
 
     for (const cat of dbCategories) {
       if (cat.slug && cat.slug !== 'all' && cat.slug !== 'shops') {
@@ -193,12 +277,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
     }
 
-    // E. Strictly purge any alias/redirect slugs and non-category paths so only 200 OK canonicals appear in sitemap
+    // E. Strictly purge any alias/redirect slugs and empty 0-product categories from sitemap.xml
     for (const alias of Object.keys(CATEGORY_ALIAS_MAP)) {
       categoryMap.delete(alias.toLowerCase().trim());
     }
     categoryMap.delete('all');
     categoryMap.delete('shops');
+
+    for (const slug of Array.from(categoryMap.keys())) {
+      if (!populatedCategorySlugs.has(slug)) {
+        categoryMap.delete(slug);
+      }
+    }
   } catch (error) {
     console.warn('[Sitemap] Database categories query fallback:', error);
   }

@@ -270,7 +270,7 @@ export function findCategoryBySlug(slug: string): Category {
       name: mainGroup.name,
       slug: mainGroup.slug,
       description:
-        mainGroup.banner?.subtitle || `Explore ${mainGroup.name} collection at Navya Collection.`,
+        mainGroup.banner?.subtitle || `Explore ${mainGroup.name} collection at JiivaaKart.`,
       image: mainGroup.iconImage,
       banner: mainGroup.banner?.image || mainGroup.iconImage,
       accent: existing?.accent || 'from-navy to-[#234b8f]',
