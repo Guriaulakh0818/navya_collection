@@ -203,12 +203,12 @@ export default function SellerDashboardPage() {
             <p className="text-[11px] sm:text-xs text-rose-900/90">
               Generate your free Enrolment ID in 5 minutes at{' '}
               <a
-                href="https://selfservice.gstsystem.in/"
+                href="https://reg.gst.gov.in/registration/generateuid"
                 target="_blank"
                 rel="noreferrer"
                 className="font-bold underline"
               >
-                selfservice.gstsystem.in
+                reg.gst.gov.in/registration/generateuid
               </a>{' '}
               and add it in Tax &amp; Bank Settings so Bills of Supply stay compliant.
             </p>

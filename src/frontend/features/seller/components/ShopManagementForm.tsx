@@ -701,12 +701,12 @@ export function ShopManagementForm() {
                   Portal is required for intra-state selling and Bill of Supply invoicing. Generate
                   it free in 5 minutes at{' '}
                   <a
-                    href="https://selfservice.gstsystem.in/"
+                    href="https://reg.gst.gov.in/registration/generateuid"
                     target="_blank"
                     rel="noreferrer"
                     className="font-bold underline"
                   >
-                    selfservice.gstsystem.in
+                    reg.gst.gov.in/registration/generateuid
                   </a>{' '}
                   and paste it below.
                 </p>
@@ -785,7 +785,7 @@ export function ShopManagementForm() {
                     GST Enrolment ID {!formData.gstin.trim() ? '*' : '(Non-GST Only)'}
                   </label>
                   <a
-                    href="https://selfservice.gstsystem.in/"
+                    href="https://reg.gst.gov.in/registration/generateuid"
                     target="_blank"
                     rel="noreferrer"
                     className="text-[10px] font-bold text-orange hover:underline inline-flex items-center gap-1"

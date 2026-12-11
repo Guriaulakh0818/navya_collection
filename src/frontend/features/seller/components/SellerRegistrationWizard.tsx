@@ -736,7 +736,7 @@ export function SellerRegistrationWizard({
     }
     if (!hasGst && !/^[A-Z0-9]{15}$/.test(enrollmentId)) {
       showToast(
-        'Please enter your mandatory 15-character GST Enrolment ID from selfservice.gstsystem.in.',
+        'Please enter your mandatory 15-character GST Enrolment ID from reg.gst.gov.in/registration/generateuid.',
       );
       return false;
     }
@@ -1625,7 +1625,7 @@ export function SellerRegistrationWizard({
                         GST Enrolment ID (Without-GST Sellers) *
                       </label>
                       <a
-                        href="https://selfservice.gstsystem.in/"
+                        href="https://reg.gst.gov.in/registration/generateuid"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-[11px] font-bold text-orange hover:underline"
@@ -1635,7 +1635,7 @@ export function SellerRegistrationWizard({
                     </div>
                     <input
                       type="text"
-                      placeholder="15-char Enrolment ID (from selfservice.gstsystem.in)"
+                      placeholder="15-char Enrolment ID (from reg.gst.gov.in/registration/generateuid)"
                       maxLength={15}
                       value={formData.businessType.enrollmentId}
                       onChange={(e) =>
@@ -2165,7 +2165,7 @@ export function SellerRegistrationWizard({
                 {
                   key: 'enrollmentCertificate' as const,
                   label: 'GST Enrolment ID Confirmation / Screenshot *',
-                  hint: 'Confirmation screenshot/PDF photo from selfservice.gstsystem.in (Required for Without-GST sellers)',
+                  hint: 'Confirmation screenshot/PDF photo from reg.gst.gov.in/registration/generateuid (Required for Without-GST sellers)',
                   show:
                     formData.businessType.hasGst === false ||
                     !!formData.documents.enrollmentCertificate,

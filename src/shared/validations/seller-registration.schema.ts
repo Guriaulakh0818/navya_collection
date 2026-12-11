@@ -62,7 +62,7 @@ export const businessTypeSchema = z
       .or(z.literal(''))
       .refine((val) => !val || /^[A-Z0-9]{15}$/.test(val), {
         message:
-          'GST Enrolment ID must be 15 alphanumeric characters (from selfservice.gstsystem.in)',
+          'GST Enrolment ID must be 15 alphanumeric characters (from reg.gst.gov.in/registration/generateuid)',
       }),
     udyamNumber: z
       .string()
@@ -88,7 +88,7 @@ export const businessTypeSchema = z
         code: z.ZodIssueCode.custom,
         path: ['enrollmentId'],
         message:
-          '15-character GST Enrolment ID (from selfservice.gstsystem.in) is mandatory when selling without GST.',
+          '15-character GST Enrolment ID (from reg.gst.gov.in/registration/generateuid) is mandatory when selling without GST.',
       });
     }
   });

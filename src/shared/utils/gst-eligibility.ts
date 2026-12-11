@@ -113,7 +113,7 @@ export function hasValidUdyam(udyam?: string | null): boolean {
 }
 
 /**
- * Normalizes GST Enrolment ID (15-character uppercase alphanumeric from selfservice.gstsystem.in).
+ * Normalizes GST Enrolment ID (15-character uppercase alphanumeric from reg.gst.gov.in/registration/generateuid).
  */
 export function normalizeEnrollmentId(enrollmentId?: string | null): string | null {
   if (!enrollmentId) return null;

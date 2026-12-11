@@ -45,7 +45,7 @@ export const shopManagementSchema = z.object({
     .or(z.literal(''))
     .refine((val) => !val || /^[A-Z0-9]{15}$/.test(val), {
       message:
-        'GST Enrolment ID must be 15 alphanumeric characters (from selfservice.gstsystem.in)',
+        'GST Enrolment ID must be 15 alphanumeric characters (from reg.gst.gov.in/registration/generateuid)',
     }),
   panNumber: z.string().optional().or(z.literal('')),
   udyamNumber: z

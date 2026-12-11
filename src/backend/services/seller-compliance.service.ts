@@ -147,7 +147,7 @@ export async function sendNonGstEnrollmentReminder(params: {
         type: 'SYSTEM',
         channel: 'IN_APP',
         title: reminderTitle,
-        message: `As per Indian GST rules for Intra-State e-commerce sellers without GSTIN, please add your 15-character GST Enrolment ID (from selfservice.gstsystem.in) for "${params.shopName}" under Shop Management.`,
+        message: `As per Indian GST rules for Intra-State e-commerce sellers without GSTIN, please add your 15-character GST Enrolment ID (from reg.gst.gov.in/registration/generateuid) for "${params.shopName}" under Shop Management.`,
         link: '/seller/shop',
       },
     });
@@ -176,7 +176,7 @@ export async function sendNonGstEnrollmentReminder(params: {
             <div style="background: #FFF7ED; border: 1px solid #FDBA74; border-radius: 12px; padding: 16px; margin: 18px 0;">
               <p style="margin: 0 0 8px; font-weight: 700; color: #9A3412;">How to complete this in 2 minutes:</p>
               <ol style="margin: 0; padding-left: 18px; font-size: 13px; color: #7C2D12;">
-                <li>Generate your free Enrolment ID on <a href="https://selfservice.gstsystem.in/" style="color: #EA580C; font-weight: 700;">selfservice.gstsystem.in</a></li>
+                <li>Generate your free Enrolment ID on <a href="https://reg.gst.gov.in/registration/generateuid" style="color: #EA580C; font-weight: 700;">reg.gst.gov.in/registration/generateuid</a></li>
                 <li>Open your JiivaaKart Seller Dashboard → Shop Settings</li>
                 <li>Enter your 15-character Enrolment ID &amp; save changes</li>
               </ol>
