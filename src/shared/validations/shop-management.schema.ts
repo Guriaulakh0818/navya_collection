@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { hasValidGst, verifyEnrollmentIdMatch } from '@/shared/utils/gst-eligibility';
+import {
+  formatIndianStateName,
+  hasValidGst,
+  verifyEnrollmentIdMatch,
+} from '@/shared/utils/gst-eligibility';
 
 export const shopManagementSchema = z
   .object({
@@ -24,7 +28,10 @@ export const shopManagementSchema = z
     email: z.string().email('Valid support email required'),
     fullAddress: z.string().min(5, 'Physical address required'),
     city: z.string().min(2, 'City is required'),
-    state: z.string().min(2, 'State is required'),
+    state: z
+      .string()
+      .min(2, 'State is required')
+      .transform((val) => formatIndianStateName(val)),
     pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Invalid 6-digit Pincode'),
     shippingPolicy: z.string().optional().or(z.literal('')),
     returnPolicy: z.string().optional().or(z.literal('')),

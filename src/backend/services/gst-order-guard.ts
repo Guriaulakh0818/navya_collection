@@ -141,7 +141,7 @@ export async function validateItemsStateDelivery(params: {
         name: item.name || 'Product',
         shopId: shop.id,
         shopName: shop.name,
-        sellerState: shop.state,
+        sellerState: check.sellerState || shop.state,
         customerState,
         reason:
           check.reason ||

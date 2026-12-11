@@ -33,7 +33,7 @@ import { useRouter } from 'next/navigation';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
-import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import { canSellerDeliverToState, formatIndianStateName } from '@/shared/utils/gst-eligibility';
 import {
   useAuthStore,
   useCartStore,
@@ -151,6 +151,7 @@ export function ProductDetailClient({
   );
   const isNonGstIntraStateSeller =
     product?.shop && product.shop.hasGst === false && Boolean(product.shop.state);
+  const canonicalShopState = formatIndianStateName(product?.shop?.state);
 
   const handleCheckPincode = async () => {
     const cleanPin = pincodeInput.replace(/\D/g, '').slice(0, 6);
@@ -1178,7 +1179,7 @@ export function ProductDetailClient({
                 <MapPin className="w-3.5 h-3.5 text-orange shrink-0" />
                 {isNonGstIntraStateSeller ? (
                   <span>
-                    Delivers within <strong>{product.shop.state}</strong> only (Non-GST Seller)
+                    Delivers within <strong>{canonicalShopState}</strong> only (Non-GST Seller)
                   </span>
                 ) : (
                   <span>Pan-India Express Delivery Available</span>
@@ -1561,12 +1562,12 @@ export function ProductDetailClient({
               </div>
               <h4 className="font-extrabold text-navy text-xs sm:text-sm">
                 {isNonGstIntraStateSeller
-                  ? `Intra-State Delivery (${product.shop.state} Only)`
+                  ? `Intra-State Delivery (${canonicalShopState} Only)`
                   : 'Pan-India Express Delivery'}
               </h4>
               <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
                 {isNonGstIntraStateSeller
-                  ? `This seller operates without GST and ships orders strictly within ${product.shop.state}. Orders placed outside ${product.shop.state} are blocked.`
+                  ? `This seller operates without GST and ships orders strictly within ${canonicalShopState}. Orders placed outside ${canonicalShopState} are blocked.`
                   : 'Free shipping on all prepaid orders. Dispatched within 24-48 hours via top express couriers with live WhatsApp & SMS tracking.'}
               </p>
             </div>

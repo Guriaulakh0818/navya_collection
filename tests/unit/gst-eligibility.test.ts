@@ -4,6 +4,7 @@ import {
   canSellerDeliverToState,
   doIndianNamesMatch,
   evaluateTurnoverCompliance,
+  formatIndianStateName,
   getSellerDeliveryScope,
   getSellerTaxDocumentType,
   getSellerTurnoverThresholds,
@@ -46,6 +47,28 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
     expect(normalizeIndianState('  Haryana  ')).toBe('haryana');
     expect(normalizeIndianState('Orissa')).toBe('odisha');
     expect(normalizeIndianState('Jammu & Kashmir')).toBe('jammu and kashmir');
+    expect(normalizeIndianState('Hariyana')).toBe('haryana');
+    expect(normalizeIndianState('Gujrat')).toBe('gujarat');
+    expect(normalizeIndianState('Maharastra')).toBe('maharashtra');
+    expect(normalizeIndianState('Chattisgarh')).toBe('chhattisgarh');
+    expect(formatIndianStateName('Hariyana')).toBe('Haryana');
+    expect(formatIndianStateName('nct of delhi')).toBe('Delhi');
+
+    // Misspelled shop state still allows matching canonical customer state and formats cleanly
+    const misspelledSameState = canSellerDeliverToState(
+      { id: 'downtown', name: 'Down Town', gstin: null, state: 'Hariyana' },
+      'Haryana',
+    );
+    expect(misspelledSameState.allowed).toBe(true);
+    expect(misspelledSameState.sellerState).toBe('Haryana');
+
+    const misspelledCrossState = canSellerDeliverToState(
+      { id: 'downtown', name: 'Down Town', gstin: null, state: 'Hariyana' },
+      'Punjab',
+    );
+    expect(misspelledCrossState.allowed).toBe(false);
+    expect(misspelledCrossState.reason).toContain('Haryana');
+    expect(misspelledCrossState.reason).not.toContain('Hariyana');
   });
 
   it('allows Pan-India delivery for GST sellers and restricts Non-GST sellers to home state', () => {

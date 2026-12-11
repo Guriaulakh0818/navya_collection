@@ -136,7 +136,82 @@ const STATE_ALIASES: Record<string, string> = {
   ua: 'uttarakhand',
   ga: 'goa',
   ch: 'chandigarh',
+  // Common Indian state/UT spelling variants & typos
+  hariyana: 'haryana',
+  harayana: 'haryana',
+  haryna: 'haryana',
+  haryanna: 'haryana',
+  gujrat: 'gujarat',
+  gujarath: 'gujarat',
+  maharastra: 'maharashtra',
+  maharstra: 'maharashtra',
+  karnatka: 'karnataka',
+  panjab: 'punjab',
+  rajsthan: 'rajasthan',
+  rajashthan: 'rajasthan',
+  chattisgarh: 'chhattisgarh',
+  chhatisgarh: 'chhattisgarh',
+  chatisgarh: 'chhattisgarh',
+  'utter pradesh': 'uttar pradesh',
+  uttarpradesh: 'uttar pradesh',
+  'madya pradesh': 'madhya pradesh',
+  madhyapradesh: 'madhya pradesh',
+  'himanchal pradesh': 'himachal pradesh',
+  himachalpradesh: 'himachal pradesh',
+  uttrakhand: 'uttarakhand',
+  uttranchal: 'uttarakhand',
+  telengana: 'telangana',
+  telingana: 'telangana',
+  tamilnadu: 'tamil nadu',
+  'andra pradesh': 'andhra pradesh',
+  andrapradesh: 'andhra pradesh',
+  'arunanchal pradesh': 'arunachal pradesh',
+  jharkand: 'jharkhand',
+  'west bangal': 'west bengal',
+  westbengal: 'west bengal',
+  bangal: 'west bengal',
+  odisa: 'odisha',
+  orrisa: 'odisha',
+  pondicheri: 'puducherry',
+  keral: 'kerala',
+  dihli: 'delhi',
+  dilli: 'delhi',
+  meghalya: 'meghalaya',
+  asam: 'assam',
+  tripra: 'tripura',
 };
+
+const CANONICAL_STATE_DISPLAY_MAP: Record<string, string> = Object.values(GST_STATE_CODES).reduce(
+  (acc, displayName) => {
+    const key = displayName.toLowerCase();
+    if (!acc[key]) {
+      acc[key] = displayName;
+    }
+    return acc;
+  },
+  {} as Record<string, string>,
+);
+
+const CANONICAL_STATE_KEYS = Object.keys(CANONICAL_STATE_DISPLAY_MAP);
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    let prev = i - 1;
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
 
 /**
  * Normalizes GSTIN input (trimmed, uppercased) and checks standard 15-character Indian GSTIN format.
@@ -271,7 +346,8 @@ export function evaluateTurnoverCompliance(params: {
 }
 
 /**
- * Normalizes an Indian state / UT name for reliable equality comparison.
+ * Normalizes an Indian state / UT name for reliable equality comparison,
+ * including common aliases and unambiguous single/minor spelling typos (e.g. "Hariyana" -> "haryana").
  */
 export function normalizeIndianState(state?: string | null): string {
   if (!state) return '';
@@ -282,7 +358,50 @@ export function normalizeIndianState(state?: string | null): string {
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return STATE_ALIASES[cleaned] ?? cleaned;
+  if (!cleaned) return '';
+
+  const aliased = STATE_ALIASES[cleaned] ?? cleaned;
+  if (CANONICAL_STATE_DISPLAY_MAP[aliased]) {
+    return aliased;
+  }
+
+  // Deterministic typo fallback for misspelled state names (only on >= 5 chars to avoid short-code ambiguity)
+  if (aliased.length >= 5) {
+    let bestKey = '';
+    let bestDist = Infinity;
+    let secondBestDist = Infinity;
+
+    for (const candidate of CANONICAL_STATE_KEYS) {
+      const dist = levenshteinDistance(aliased, candidate);
+      if (dist < bestDist) {
+        secondBestDist = bestDist;
+        bestDist = dist;
+        bestKey = candidate;
+      } else if (dist < secondBestDist) {
+        secondBestDist = dist;
+      }
+    }
+
+    if (bestDist === 1 && secondBestDist > 1) {
+      return bestKey;
+    }
+    if (bestDist === 2 && aliased.length >= 7 && secondBestDist - bestDist >= 2) {
+      return bestKey;
+    }
+  }
+
+  return aliased;
+}
+
+/**
+ * Returns the canonical Title Case Indian state/UT name when recognized (e.g. "Hariyana" -> "Haryana"),
+ * falling back to the trimmed raw string otherwise.
+ */
+export function formatIndianStateName(state?: string | null): string {
+  const trimmed = (state || '').trim();
+  if (!trimmed) return '';
+  const normalized = normalizeIndianState(trimmed);
+  return CANONICAL_STATE_DISPLAY_MAP[normalized] || trimmed;
 }
 
 /**
@@ -306,8 +425,8 @@ export function canSellerDeliverToState(
 ): StateDeliveryCheckResult {
   const hasGst = hasValidGst(shop.gstin);
   const deliveryScope: SellerDeliveryScope = hasGst ? 'PAN_INDIA' : 'INTRA_STATE';
-  const sellerStateDisplay = (shop.state || '').trim();
-  const customerStateDisplay = (customerState || '').trim();
+  const sellerStateDisplay = formatIndianStateName(shop.state);
+  const customerStateDisplay = formatIndianStateName(customerState);
 
   if (hasGst) {
     return {

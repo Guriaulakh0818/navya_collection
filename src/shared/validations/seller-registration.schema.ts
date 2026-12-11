@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   doIndianNamesMatch,
+  formatIndianStateName,
   hasValidEnrollmentId,
   hasValidGst,
   verifyEnrollmentIdMatch,
@@ -119,7 +120,10 @@ export const businessTypeSchema = z
 export const shopAddressSchema = z.object({
   fullAddress: z.string().min(5, 'Building, Street & Area required'),
   city: z.string().min(2, 'City is required'),
-  state: z.string().min(2, 'State is required'),
+  state: z
+    .string()
+    .min(2, 'State is required')
+    .transform((val) => formatIndianStateName(val)),
   pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Invalid 6-digit Pincode (e.g. 125001)'),
   landmark: z.string().optional(),
 });
