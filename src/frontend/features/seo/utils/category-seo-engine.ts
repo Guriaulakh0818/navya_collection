@@ -87,13 +87,9 @@ export function generateCategoryMetadata(
       'local boutiques India',
       SEO_CONSTANTS.SITE_NAME,
     ],
-    ...(isIndexable
-      ? {
-          alternates: {
-            canonical: canonicalUrl,
-          },
-        }
-      : {}),
+    alternates: {
+      canonical: canonicalUrl,
+    },
     robots: {
       index: isIndexable,
       follow: true,

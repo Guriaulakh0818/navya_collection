@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 
+import { getCategoryResolvedData } from '@/backend/services/category-catalog.service';
 import {
   CATEGORY_ALIAS_MAP,
   CATEGORY_TAXONOMY,
@@ -287,6 +288,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const slug of Array.from(categoryMap.keys())) {
       if (!populatedCategorySlugs.has(slug)) {
         categoryMap.delete(slug);
+      }
+    }
+
+    // Verify resolved category page actually outputs >= 1 public product so zero noindex pages enter sitemap.xml
+    const candidateSlugs = Array.from(categoryMap.keys());
+    for (let i = 0; i < candidateSlugs.length; i += 8) {
+      const batch = candidateSlugs.slice(i, i + 8);
+      const resolvedBatch = await Promise.all(
+        batch.map(async (slug) => {
+          try {
+            const data = await getCategoryResolvedData(slug);
+            return { slug, hasProducts: Boolean(data.category && data.products.length > 0) };
+          } catch {
+            return { slug, hasProducts: false };
+          }
+        }),
+      );
+      for (const item of resolvedBatch) {
+        if (!item.hasProducts) {
+          categoryMap.delete(item.slug);
+        }
       }
     }
   } catch (error) {
