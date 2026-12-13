@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     const contentType = request.headers.get('content-type') || '';
     const { searchParams } = new URL(request.url);
 
-    const folderParam = (searchParams.get('folder') || 'products') as CloudinaryFolder;
+    let folderParam = (searchParams.get('folder') || '') as CloudinaryFolder;
     const categorySlug =
       searchParams.get('categorySlug') || searchParams.get('category') || undefined;
     const productSlug = searchParams.get('productSlug') || searchParams.get('product') || undefined;
@@ -49,21 +49,29 @@ export async function POST(request: NextRequest) {
       'temp',
     ];
 
-    if (!validFolders.includes(folderParam)) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: `Invalid folder '${folderParam}'. Valid options: ${validFolders.join(', ')}.`,
-        },
-        { status: 400 },
-      );
-    }
-
     const uploadResults = [];
 
     // 1. Handle multipart/form-data upload
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
+      if (!folderParam) {
+        const formFolder = formData.get('folder');
+        folderParam =
+          typeof formFolder === 'string' && formFolder.trim()
+            ? (formFolder.trim() as CloudinaryFolder)
+            : 'products';
+      }
+
+      if (!validFolders.includes(folderParam)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Invalid folder '${folderParam}'. Valid options: ${validFolders.join(', ')}.`,
+          },
+          { status: 400 },
+        );
+      }
+
       const files = formData.getAll('file') as File[];
 
       if (files.length === 0) {
@@ -109,6 +117,17 @@ export async function POST(request: NextRequest) {
         uploadResults.push(result);
       }
     } else {
+      if (!folderParam) folderParam = 'products';
+      if (!validFolders.includes(folderParam)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Invalid folder '${folderParam}'. Valid options: ${validFolders.join(', ')}.`,
+          },
+          { status: 400 },
+        );
+      }
+
       // 2. Handle JSON payload (base64 strings or image URLs)
       const body = await request.json();
       const images: string[] = Array.isArray(body.images)

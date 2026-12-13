@@ -28,6 +28,7 @@ import { useParams } from 'next/navigation';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { ProtectedRoute } from '@/features/auth/components/protected-route';
+import { uploadProofMediaFile } from '@/frontend/lib/media-upload';
 
 const JIIVAA_WHATSAPP_NUMBER = '919053883125';
 
@@ -171,23 +172,13 @@ export default function OrderDetailPage() {
     try {
       const uploaded: string[] = [];
       for (let i = 0; i < files.length; i++) {
-        const formData = new FormData();
-        formData.append('file', files[i]);
-        formData.append('folder', 'return_evidence');
-
-        const res = await fetch('/api/v1/upload', {
-          method: 'POST',
-          body: formData,
-        });
-        const json = await res.json();
-        if (json.success && json.data?.url) {
-          uploaded.push(json.data.url);
-        }
+        const asset = await uploadProofMediaFile(files[i], 'return_evidence');
+        uploaded.push(asset.url);
       }
       setEvidenceUrls((prev) => [...prev, ...uploaded]);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to upload evidence', err);
-      alert('Failed to upload photo evidence.');
+      alert(err?.message || 'Failed to upload photo/video evidence.');
     } finally {
       setIsUploading(false);
     }

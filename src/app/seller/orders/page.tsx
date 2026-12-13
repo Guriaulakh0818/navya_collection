@@ -25,6 +25,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import { uploadProofMediaFile } from '@/frontend/lib/media-upload';
 import { formatPrice } from '@/utils/format-price';
 
 interface PackingProof {
@@ -54,6 +55,8 @@ export default function SellerOrdersPage() {
   );
   const [isUploadingProof, setIsUploadingProof] = useState(false);
   const [proofNotes, setProofNotes] = useState('');
+  const [proofUploadError, setProofUploadError] = useState<string | null>(null);
+  const [proofUploadSuccess, setProofUploadSuccess] = useState<string | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -159,6 +162,8 @@ export default function SellerOrdersPage() {
     setProofOrder(order);
     setIsLoadingProofs(true);
     setProofNotes('');
+    setProofUploadError(null);
+    setProofUploadSuccess(null);
     try {
       const res = await fetch(`/api/v1/seller/orders/${order.id}/packing-proof`);
       const json = await res.json();
@@ -176,28 +181,16 @@ export default function SellerOrdersPage() {
   };
 
   const handleUploadProofFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file || !proofOrder) return;
 
     setIsUploadingProof(true);
+    setProofUploadError(null);
+    setProofUploadSuccess(null);
     try {
-      // 1. Upload to Cloudinary via /api/v1/upload
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('folder', 'packing_proofs');
-
-      const uploadRes = await fetch('/api/v1/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const uploadJson = await uploadRes.json();
-
-      if (!uploadJson.success || !uploadJson.data?.url) {
-        throw new Error(uploadJson.message || 'Upload to storage failed.');
-      }
-
-      const mediaUrl = uploadJson.data.url;
-      const mediaType = file.type.startsWith('video/') ? 'VIDEO' : 'IMAGE';
+      // 1. Upload Photo (<=10MB) or Video (<=50MB) to Cloudinary
+      const uploaded = await uploadProofMediaFile(file, 'packing_proofs');
 
       // 2. Persist in SellerPackingProof DB
       const saveRes = await fetch(`/api/v1/seller/orders/${proofOrder.id}/packing-proof`, {
@@ -205,25 +198,30 @@ export default function SellerOrdersPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           proofType: selectedProofType,
-          mediaUrl,
-          mediaType,
-          notes: proofNotes || undefined,
+          mediaUrl: uploaded.url,
+          publicId: uploaded.publicId,
+          mediaType: uploaded.mediaType,
+          notes: proofNotes.trim() || undefined,
         }),
       });
 
-      const saveJson = await saveRes.json();
-      if (!saveJson.success) {
+      const saveJson = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok || !saveJson.success) {
         throw new Error(saveJson.message || 'Failed to record packing proof in database.');
       }
 
       // Add to current proofs list
       setProofsList((prev) => [saveJson.data, ...prev]);
-      alert('Packing proof recorded successfully!');
+      setProofNotes('');
+      setProofUploadSuccess(
+        `${selectedProofType === 'PRODUCT_CONDITION' ? 'Product Condition' : 'Packed Parcel'} proof uploaded successfully!`,
+      );
     } catch (err: any) {
       console.error('Packing proof upload error', err);
-      alert(`Error: ${err.message}`);
+      setProofUploadError(err?.message || 'Failed to upload packing proof.');
     } finally {
       setIsUploadingProof(false);
+      inputEl.value = '';
     }
   };
 
@@ -890,7 +888,7 @@ export default function SellerOrdersPage() {
                   )}
                   <input
                     type="file"
-                    accept="image/*,video/*"
+                    accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm,image/*,video/*"
                     disabled={isUploadingProof}
                     onChange={handleUploadProofFile}
                     className="hidden"
@@ -898,6 +896,20 @@ export default function SellerOrdersPage() {
                 </label>
               </div>
             </div>
+
+            {proofUploadError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{proofUploadError}</span>
+              </div>
+            )}
+
+            {proofUploadSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                <span>{proofUploadSuccess}</span>
+              </div>
+            )}
 
             {/* List of Existing Uploaded Proofs */}
             <div className="space-y-2">

@@ -428,3 +428,50 @@ export function getCategoryImageUrl(src: string): string {
 export function getBannerImageUrl(src: string): string {
   return getOptimizedImageUrl(src, { width: 1920, height: 700, crop: 'fill' });
 }
+
+/**
+ * Generates server-signed parameters for direct browser-to-Cloudinary upload
+ * so large packing/return videos (up to 50MB) bypass Vercel's 4.5MB serverless payload cap.
+ */
+export function createSignedCloudinaryUpload(options: {
+  folder: CloudinaryFolder | string;
+  resourceType?: 'image' | 'video' | 'auto';
+  customSlug?: string;
+}) {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+  if (!cloudName || !apiKey || !apiSecret || cloudName === 'demo') {
+    throw new Error('Cloudinary upload credentials are not configured on the server.');
+  }
+
+  const targetFolder = buildCloudinaryFolderPath({ folder: options.folder });
+  const publicId = buildCloudinaryPublicId({
+    folder: options.folder,
+    customSlug: options.customSlug,
+  });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const resourceType = options.resourceType || 'auto';
+
+  const paramsToSign: Record<string, string | number> = {
+    folder: targetFolder,
+    timestamp,
+  };
+  if (publicId) {
+    paramsToSign.public_id = publicId;
+  }
+
+  const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret);
+
+  return {
+    cloudName,
+    apiKey,
+    timestamp,
+    signature,
+    folder: targetFolder,
+    publicId,
+    resourceType,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`,
+  };
+}

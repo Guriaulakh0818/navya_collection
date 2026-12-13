@@ -556,6 +556,32 @@ export async function ensureOrderSchemaSynced(force = false): Promise<void> {
         `,
           'CREATE_ORDER_CONTRIBUTIONS_TABLE',
         ),
+        runSafeSql(
+          `
+          CREATE TABLE IF NOT EXISTS "seller_packing_proofs" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "orderId" TEXT NOT NULL,
+            "vendorOrderId" TEXT,
+            "shipmentId" TEXT,
+            "shopId" TEXT NOT NULL,
+            "sellerId" TEXT NOT NULL,
+            "productId" TEXT,
+            "variantId" TEXT,
+            "mediaUrl" TEXT NOT NULL,
+            "publicId" TEXT,
+            "mediaType" TEXT NOT NULL DEFAULT 'IMAGE',
+            "proofType" TEXT NOT NULL DEFAULT 'PRODUCT_CONDITION',
+            "awbCode" TEXT,
+            "notes" TEXT,
+            "uploaderId" TEXT NOT NULL,
+            "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+          CREATE INDEX IF NOT EXISTS "seller_packing_proofs_orderId_idx" ON "seller_packing_proofs"("orderId");
+          CREATE INDEX IF NOT EXISTS "seller_packing_proofs_vendorOrderId_idx" ON "seller_packing_proofs"("vendorOrderId");
+          CREATE INDEX IF NOT EXISTS "seller_packing_proofs_shopId_idx" ON "seller_packing_proofs"("shopId");
+        `,
+          'CREATE_SELLER_PACKING_PROOFS_TABLE',
+        ),
       ]);
 
       globalGuard.__orderSchemaSynced = true;

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureOrderSchemaSynced } from '@/backend/lib/order-schema-guard';
 import { getCurrentUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
+
+const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'SUPERVISOR'];
 
 /**
  * POST /api/v1/seller/orders/[id]/packing-proof
@@ -24,8 +27,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(user.role);
-    const isSeller = user.role === 'SELLER';
+    await ensureOrderSchemaSynced();
+
+    const userRole = String(user.role || '').toUpperCase();
+    const isAdmin = ADMIN_ROLES.includes(userRole);
+    const isSeller = userRole === 'SELLER';
 
     if (!isSeller && !isAdmin) {
       return NextResponse.json(
@@ -45,7 +51,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           { vendorOrderNumber: orderOrVendorOrderId },
           { masterOrderId: orderOrVendorOrderId },
         ],
-        ...(isSeller ? { shop: { ownerId: user.id } } : {}),
+        ...(isSeller
+          ? {
+              shop: {
+                OR: [{ ownerId: user.id }, { sellerProfile: { userId: user.id } }],
+              },
+            }
+          : {}),
       },
       include: {
         shop: true,
@@ -97,7 +109,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
       masterOrderId = masterOrder.id;
       const targetVO = isSeller
-        ? masterOrder.vendorOrders.find((vo) => vo.shop.ownerId === user.id)
+        ? masterOrder.vendorOrders.find((vo) => vo.shop.ownerId === user.id) ||
+          (await prisma.vendorOrder.findFirst({
+            where: {
+              masterOrderId: masterOrder.id,
+              shop: { OR: [{ ownerId: user.id }, { sellerProfile: { userId: user.id } }] },
+            },
+            include: { shop: true },
+          }))
         : masterOrder.vendorOrders[0];
 
       if (!targetVO && isSeller) {
@@ -189,6 +208,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    await ensureOrderSchemaSynced();
+
+    const userRole = String(user.role || '').toUpperCase();
+    const isAdmin = ADMIN_ROLES.includes(userRole);
+    const isSeller = userRole === 'SELLER';
+
     const proofs = await prisma.sellerPackingProof.findMany({
       where: {
         OR: [
@@ -196,6 +221,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           { vendorOrderId: orderOrVendorOrderId },
           { shipmentId: orderOrVendorOrderId },
         ],
+        ...(isAdmin
+          ? {}
+          : isSeller
+            ? {
+                shop: {
+                  OR: [{ ownerId: user.id }, { sellerProfile: { userId: user.id } }],
+                },
+              }
+            : { order: { userId: user.id } }),
       },
       include: {
         uploader: { select: { id: true, name: true, role: true } },
