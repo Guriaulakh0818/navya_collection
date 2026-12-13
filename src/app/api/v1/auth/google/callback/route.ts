@@ -338,9 +338,6 @@ export async function GET(request: NextRequest) {
     if (destination.startsWith('/admin')) {
       destination = '/';
     }
-    if (destination === '/' && user.role === 'SELLER') {
-      destination = '/seller/products';
-    }
 
     console.log(`✅ [GOOGLE_OAUTH] Successfully logged in ${email}, redirecting to ${destination}`);
     const successRedirect = NextResponse.redirect(new URL(destination, baseUrl));
