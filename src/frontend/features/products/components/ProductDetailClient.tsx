@@ -27,7 +27,7 @@ import {
   Truck,
   Zap,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -136,14 +136,15 @@ export function ProductDetailClient({
   const customerPincode = useLocationStore((s) => s.customerPincode);
   const setLocation = useLocationStore((s) => s.setLocation);
   const [pincodeInput, setPincodeInput] = useState(customerPincode || '');
+  const hasUserEditedPincodeRef = useRef(false);
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
   const [pincodeCheckError, setPincodeCheckError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (customerPincode && !pincodeInput) {
+    if (customerPincode && !hasUserEditedPincodeRef.current) {
       setPincodeInput(customerPincode);
     }
-  }, [customerPincode, pincodeInput]);
+  }, [customerPincode]);
 
   const shopDeliveryCheck = useMemo(
     () => canSellerDeliverToState(product?.shop || {}, mounted ? customerState : ''),
@@ -162,6 +163,7 @@ export function ProductDetailClient({
       const res = await fetch(`/api/v1/pincode/${cleanPin}`);
       const json = await res.json();
       if (json.success && json.data?.state) {
+        hasUserEditedPincodeRef.current = false;
         setLocation({
           state: json.data.state,
           city: json.data.city || json.data.district || '',
@@ -1190,6 +1192,7 @@ export function ProductDetailClient({
                 placeholder="Enter delivery pincode"
                 value={pincodeInput}
                 onChange={(e) => {
+                  hasUserEditedPincodeRef.current = true;
                   setPincodeCheckError(null);
                   setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
                 }}
