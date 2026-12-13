@@ -71,7 +71,8 @@ export class ShippingService {
           addressId: input.addressId,
         });
         if (!stateCheck.allowed && stateCheck.restrictedItems.length > 0) {
-          const firstReason = stateCheck.restrictedItems[0].reason;
+          const firstReason =
+            stateCheck.restrictedItems[0].reason || 'Currently your area is unserviceable.';
           return {
             success: true,
             message: firstReason,
@@ -81,7 +82,7 @@ export class ShippingService {
               pincode,
               state: stateCheck.customerState || state,
               shippingCharge: 0,
-              deliveryDays: 'State-Restricted (Non-GST Seller)',
+              deliveryDays: 'Currently Unserviceable',
               isFreeShipping: false,
               shippingMethod: 'N/A',
               availableMethods: [],

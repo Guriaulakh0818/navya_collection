@@ -102,16 +102,16 @@ export function DeliveryStep() {
         </p>
       </div>
 
-      {/* GST / Pincode Non-Serviceable Alert */}
+      {/* Pincode / Area Non-Serviceable Alert */}
       {shippingData && shippingData.isServiceable === false && (
         <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm font-semibold flex items-start gap-2.5 shadow-xs">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-extrabold">Delivery Restricted for Selected State</p>
+            <p className="font-extrabold">Area Currently Unserviceable</p>
             <p className="text-xs text-amber-900 leading-relaxed">
               {(shippingData as any).restrictionReason ||
                 (shippingData as any).stateRestrictedItems?.[0]?.reason ||
-                'One or more items from a non-GST seller cannot be delivered outside their registered state.'}
+                'Currently your area is unserviceable for one or more items in your cart.'}
             </p>
           </div>
         </div>

@@ -143,9 +143,7 @@ export async function validateItemsStateDelivery(params: {
         shopName: shop.name,
         sellerState: check.sellerState || shop.state,
         customerState,
-        reason:
-          check.reason ||
-          `"${shop.name}" does not have GST and only delivers within ${shop.state}.`,
+        reason: check.reason || 'Currently your area is unserviceable.',
       });
     }
   }
@@ -160,9 +158,7 @@ export async function validateItemsStateDelivery(params: {
         shopName: turnoverCheck.blockedShop.shopName,
         sellerState: turnoverCheck.blockedShop.state,
         customerState,
-        reason:
-          turnoverCheck.reason ||
-          `"${turnoverCheck.blockedShop.shopName}" has reached its annual non-GST turnover cap and requires GSTIN verification.`,
+        reason: 'Currently your area is unserviceable for online ordering.',
       });
     }
   }

@@ -200,7 +200,7 @@ export class OrderRepository {
     if (!stateCheck.allowed) {
       throw new Error(
         stateCheck.restrictedItems[0]?.reason ||
-          'Non-GST seller can only accept orders within its registered state.',
+          'Currently your area is unserviceable for one or more items in your order.',
       );
     }
 

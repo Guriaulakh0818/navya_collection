@@ -659,19 +659,18 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
           )}
         </div>
 
-        {/* Top Warning Banner if state-restricted non-GST items are present */}
+        {/* Top Warning Banner if unserviceable items are present */}
         {previewData.hasStateRestrictedItems && (
           <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-col gap-2 shadow-xs">
             <div className="flex items-start gap-2.5 min-w-0">
               <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-extrabold text-amber-950 text-xs sm:text-sm">
-                  Out-of-State Delivery Not Available for Non-GST Seller Item(s)
+                  Currently Your Area Is Unserviceable for Highlighted Item(s)
                 </p>
                 <p className="text-amber-900 text-[11px] sm:text-xs leading-relaxed">
-                  Some sellers in your cart operate without GSTIN and can only accept orders within
-                  their registered home state. Please remove the highlighted item(s) or select a
-                  same-state delivery address.
+                  Currently your area is unserviceable for one or more items in your cart. Please
+                  remove the highlighted item(s) or choose another delivery address.
                 </p>
               </div>
             </div>
@@ -769,7 +768,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <span className="inline-flex items-center gap-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
                           <AlertTriangle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                          Delivers in {item.sellerState || 'Seller State'} only (Non-GST)
+                          Currently your area is unserviceable
                         </span>
                         <button
                           type="button"
@@ -921,7 +920,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
             ) : previewData.availableCount === 0 ? (
               'No Available Items to Order'
             ) : previewData.hasStateRestrictedItems ? (
-              'Remove Out-of-State Non-GST Item(s)'
+              'Remove Unserviceable Item(s)'
             ) : !previewData.isServiceable ? (
               'Address Not Serviceable'
             ) : selectedPaymentMethod === 'ONLINE' ? (

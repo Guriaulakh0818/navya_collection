@@ -26,6 +26,7 @@ export interface StateDeliveryCheckResult {
   sellerState: string;
   customerState: string;
   reason?: string;
+  internalReason?: string;
 }
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -449,8 +450,9 @@ export function canSellerDeliverToState(
         deliveryScope,
         sellerState: sellerStateDisplay,
         customerState: customerStateDisplay,
-        reason: sellerStateDisplay
-          ? `${shop.name || 'This seller'} does not have GSTIN and only delivers within ${sellerStateDisplay}. Please select a delivery address in ${sellerStateDisplay}.`
+        reason: 'Please select a delivery address to check availability.',
+        internalReason: sellerStateDisplay
+          ? `${shop.name || 'This seller'} does not have GSTIN and only delivers within ${sellerStateDisplay}.`
           : `${shop.name || 'This seller'} does not have GSTIN and only accepts same-state orders.`,
       };
     }
@@ -481,8 +483,9 @@ export function canSellerDeliverToState(
     deliveryScope,
     sellerState: sellerStateDisplay,
     customerState: customerStateDisplay,
-    reason: sellerStateDisplay
-      ? `${shopLabel} sells without GST and can only deliver within ${sellerStateDisplay} (selected address is in ${customerStateDisplay}). Remove this item or choose a ${sellerStateDisplay} address.`
+    reason: 'Currently your area is unserviceable.',
+    internalReason: sellerStateDisplay
+      ? `${shopLabel} sells without GST and can only deliver within ${sellerStateDisplay} (selected address is in ${customerStateDisplay}).`
       : `${shopLabel} sells without GST and cannot deliver outside its registered state.`,
   };
 }

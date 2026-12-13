@@ -67,8 +67,11 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       'Punjab',
     );
     expect(misspelledCrossState.allowed).toBe(false);
-    expect(misspelledCrossState.reason).toContain('Haryana');
+    expect(misspelledCrossState.reason).toBe('Currently your area is unserviceable.');
+    expect(misspelledCrossState.reason).not.toContain('GST');
     expect(misspelledCrossState.reason).not.toContain('Hariyana');
+    expect(misspelledCrossState.internalReason).toContain('Haryana');
+    expect(misspelledCrossState.internalReason).not.toContain('Hariyana');
   });
 
   it('allows Pan-India delivery for GST sellers and restricts Non-GST sellers to home state', () => {
@@ -92,12 +95,13 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
     expect(sameStateCheck.allowed).toBe(true);
     expect(sameStateCheck.hasGst).toBe(false);
 
-    // Non-GST seller blocked for out-of-state customers
+    // Non-GST seller blocked for out-of-state customers with clean neutral message
     const crossStateCheck = canSellerDeliverToState(nonGstShop, 'Maharashtra');
     expect(crossStateCheck.allowed).toBe(false);
     expect(crossStateCheck.deliveryScope).toBe('INTRA_STATE');
-    expect(crossStateCheck.reason).toContain('Hisar Craft Loom');
-    expect(crossStateCheck.reason).toContain('Haryana');
+    expect(crossStateCheck.reason).toBe('Currently your area is unserviceable.');
+    expect(crossStateCheck.internalReason).toContain('Hisar Craft Loom');
+    expect(crossStateCheck.internalReason).toContain('Haryana');
 
     // Non-GST seller blocked during strict order creation if state unknown
     const strictUnknown = canSellerDeliverToState(nonGstShop, '', {

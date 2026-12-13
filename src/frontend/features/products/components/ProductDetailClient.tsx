@@ -33,7 +33,7 @@ import { useRouter } from 'next/navigation';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
-import { canSellerDeliverToState, formatIndianStateName } from '@/shared/utils/gst-eligibility';
+import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
 import {
   useAuthStore,
   useCartStore,
@@ -149,9 +149,6 @@ export function ProductDetailClient({
     () => canSellerDeliverToState(product?.shop || {}, mounted ? customerState : ''),
     [product?.shop, customerState, mounted],
   );
-  const isNonGstIntraStateSeller =
-    product?.shop && product.shop.hasGst === false && Boolean(product.shop.state);
-  const canonicalShopState = formatIndianStateName(product?.shop?.state);
 
   const handleCheckPincode = async () => {
     const cleanPin = pincodeInput.replace(/\D/g, '').slice(0, 6);
@@ -1164,26 +1161,18 @@ export function ProductDetailClient({
             additionalSpecs={specifications}
           />
 
-          {/* Delivery Eligibility & Pincode Check (GST Intra-State Compliance) */}
+          {/* Delivery Eligibility & Pincode Check */}
           <div
             className={`rounded-xl border p-3 space-y-2 text-xs ${
               mounted && !shopDeliveryCheck.allowed
                 ? 'bg-amber-50 border-amber-300 text-amber-950'
-                : isNonGstIntraStateSeller
-                  ? 'bg-slate-50 border-slate-200 text-slate-800'
-                  : 'bg-slate-50/70 border-slate-200 text-slate-800'
+                : 'bg-slate-50/70 border-slate-200 text-slate-800'
             }`}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 font-bold text-navy">
                 <MapPin className="w-3.5 h-3.5 text-orange shrink-0" />
-                {isNonGstIntraStateSeller ? (
-                  <span>
-                    Delivers within <strong>{canonicalShopState}</strong> only (Non-GST Seller)
-                  </span>
-                ) : (
-                  <span>Pan-India Express Delivery Available</span>
-                )}
+                <span>Check Delivery Availability</span>
               </div>
               {mounted && customerState && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
@@ -1223,13 +1212,13 @@ export function ProductDetailClient({
             {mounted && customerState && !shopDeliveryCheck.allowed && (
               <div className="flex items-start gap-1.5 text-[11px] font-bold text-amber-900 bg-amber-100/80 border border-amber-300 rounded-lg p-2">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
-                <span>{shopDeliveryCheck.reason}</span>
+                <span>{shopDeliveryCheck.reason || 'Currently your area is unserviceable.'}</span>
               </div>
             )}
 
-            {mounted && customerState && shopDeliveryCheck.allowed && isNonGstIntraStateSeller && (
+            {mounted && customerState && shopDeliveryCheck.allowed && (
               <p className="text-[11px] font-bold text-emerald-700">
-                ✓ Deliverable to your selected state ({customerState}).
+                ✓ Delivery available in your area ({customerState}).
               </p>
             )}
           </div>
@@ -1340,9 +1329,7 @@ export function ProductDetailClient({
                   Free Delivery
                 </strong>
                 <span className="text-[9.5px] sm:text-[10px] text-slate-500 leading-tight">
-                  {isNonGstIntraStateSeller
-                    ? `${product.shop.state} state only`
-                    : 'Pan-India express'}
+                  Express courier delivery
                 </span>
               </div>
             </div>
@@ -1561,14 +1548,11 @@ export function ProductDetailClient({
                 <Truck className="w-5 h-5" />
               </div>
               <h4 className="font-extrabold text-navy text-xs sm:text-sm">
-                {isNonGstIntraStateSeller
-                  ? `Intra-State Delivery (${canonicalShopState} Only)`
-                  : 'Pan-India Express Delivery'}
+                Express Courier Delivery
               </h4>
               <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
-                {isNonGstIntraStateSeller
-                  ? `This seller operates without GST and ships orders strictly within ${canonicalShopState}. Orders placed outside ${canonicalShopState} are blocked.`
-                  : 'Free shipping on all prepaid orders. Dispatched within 24-48 hours via top express couriers with live WhatsApp & SMS tracking.'}
+                Free shipping on eligible prepaid orders. Dispatched within 24-48 hours via verified
+                express couriers with live WhatsApp &amp; SMS tracking.
               </p>
             </div>
 
