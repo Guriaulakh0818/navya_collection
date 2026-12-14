@@ -325,6 +325,9 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
   const [extractedAttributes, setExtractedAttributes] = useState<ExtractedAttributes | null>(null);
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const [isLiveCategorizing, setIsLiveCategorizing] = useState(false);
+  const [hasManualCategorySelection, setHasManualCategorySelection] = useState<boolean>(
+    Boolean(initialData),
+  );
 
   const [formData, setFormData] = useState(() => getDefaultFormData(initialData));
 
@@ -409,7 +412,60 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     );
   }, [currentDepartmentDef, activeSubId]);
 
-  const handleProductTypeChange = (newPtId: string, silent = false) => {
+  const resolveEngineHierarchy = (productTypeId?: string, categoryId?: string) => {
+    const resolved = resolveAttributeTemplate(categoryId, productTypeId);
+    for (const dept of CATEGORY_ENGINE_TAXONOMY) {
+      for (const sub of dept.subCategories) {
+        if (sub.productTypes.some((pt) => pt.id === resolved.id)) {
+          return { deptId: dept.id, subId: sub.id, productTypeId: resolved.id };
+        }
+      }
+    }
+    return {
+      deptId: CATEGORY_ENGINE_TAXONOMY[0].id,
+      subId: CATEGORY_ENGINE_TAXONOMY[0].subCategories[0].id,
+      productTypeId: resolved.id,
+    };
+  };
+
+  const findMatchingCategoryForProductType = (newPtId: string) => {
+    const exactMatch = allFlattenedCategories.find(
+      (c: any) => c.id.toLowerCase() === `cat_${newPtId.toLowerCase()}`,
+    );
+    if (exactMatch) return exactMatch;
+
+    const deptPrefix = newPtId.startsWith('men_')
+      ? 'men'
+      : newPtId.startsWith('women_')
+        ? 'women'
+        : newPtId.startsWith('kids_')
+          ? 'kids'
+          : '';
+    const suffix = newPtId.replace(/^(men_|women_|kids_)/, '');
+
+    if (deptPrefix) {
+      const sameDeptMatch = allFlattenedCategories.find((c: any) => {
+        const cid = c.id.toLowerCase();
+        return (
+          (cid.includes(`_${deptPrefix}_`) || cid.startsWith(`cat_${deptPrefix}_`)) &&
+          (cid.includes(suffix) || suffix.includes(cid.replace(`cat_${deptPrefix}_`, '')))
+        );
+      });
+      if (sameDeptMatch) return sameDeptMatch;
+    }
+
+    return allFlattenedCategories.find(
+      (c: any) =>
+        c.id.toLowerCase().includes(suffix) ||
+        newPtId.includes(c.id.toLowerCase().replace('cat_', '')),
+    );
+  };
+
+  const handleProductTypeChange = (
+    newPtId: string,
+    silent = false,
+    options: { preserveExistingCategories?: boolean; skipCategorySync?: boolean } = {},
+  ) => {
     const targetTemplate = resolveAttributeTemplate(undefined, newPtId);
     const targetSizes = resolveSizeSystem(undefined, newPtId);
 
@@ -418,16 +474,19 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       productType: newPtId,
     }));
 
-    // Auto sync with main category & subcategories
-    const matchingCat = allFlattenedCategories.find(
-      (c: any) =>
-        c.id.toLowerCase() === `cat_${newPtId}` ||
-        c.id.toLowerCase().includes(newPtId.replace(/^(men_|women_|kids_)/, '')) ||
-        newPtId.includes(c.id.replace('cat_', '')),
-    );
-    if (matchingCat) {
-      setSelectedCategoryIds((prev) => Array.from(new Set([matchingCat.id, ...prev])));
-      setFormData((prev) => ({ ...prev, categoryId: matchingCat.id }));
+    if (!options.skipCategorySync) {
+      const matchingCat = findMatchingCategoryForProductType(newPtId);
+      if (matchingCat) {
+        setSelectedCategoryIds((prev) => {
+          if (options.preserveExistingCategories) {
+            return Array.from(new Set([matchingCat.id, ...prev]));
+          }
+          // Replace previous primary category tags while retaining spotlight curation tags
+          const spotlightOnly = prev.filter((id) => id.startsWith('spot_'));
+          return Array.from(new Set([matchingCat.id, ...spotlightOnly]));
+        });
+        setFormData((prev) => ({ ...prev, categoryId: matchingCat.id }));
+      }
     }
 
     // Refresh selected sizes to align with newly selected category's size system
@@ -939,6 +998,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       } catch (e) {}
       setFormData(getDefaultFormData(initialData));
       setSelectedCategoryIds(['cat_women_sarees']);
+      setHasManualCategorySelection(Boolean(initialData));
       setVariantMode('NONE');
       setSelectedColors([]);
       setColorPhotos({});
@@ -953,6 +1013,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
   };
 
   const toggleCategory = (catId: string) => {
+    setHasManualCategorySelection(true);
     setSelectedCategoryIds((prev) => {
       const next = prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId];
       if (next.length > 0) {
@@ -965,6 +1026,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
   };
 
   const removeCategory = (catId: string) => {
+    setHasManualCategorySelection(true);
     setSelectedCategoryIds((prev) => {
       const next = prev.filter((id) => id !== catId);
       if (next.length > 0) {
@@ -974,6 +1036,28 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       }
       return next;
     });
+  };
+
+  const applyCategorizationResult = (res: ReturnType<typeof autoCategorizeProduct>) => {
+    setSelectedCategoryIds(res.categoryIds);
+    if (res.categoryIds.length > 0) {
+      setFormData((fd) => ({ ...fd, categoryId: res.primaryCategoryId || res.categoryIds[0] }));
+    }
+
+    const deptGroup = res.departmentGroup || 'group_women';
+    setSelectedMainCat(deptGroup);
+    const found = CATEGORY_TAXONOMY.find((c) => c.id === deptGroup);
+    if (found && found.sections.length > 0) {
+      setSelectedSectionId(found.sections[0].id);
+    }
+
+    const hierarchy = resolveEngineHierarchy(res.suggestedProductType, res.primaryCategoryId);
+    setActiveDeptId(hierarchy.deptId);
+    setActiveSubId(hierarchy.subId);
+
+    if (res.suggestedProductType) {
+      handleProductTypeChange(res.suggestedProductType, true, { skipCategorySync: true });
+    }
   };
 
   // Live As-You-Type Smart Categorization & Attribute Extraction
@@ -988,14 +1072,17 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
     setIsLiveCategorizing(true);
     const timer = setTimeout(() => {
-      let userSelectedGender: 'men' | 'women' | 'kids' = 'women';
-      if (activeDeptId === 'dept_men' || selectedMainCat === 'group_men') {
-        userSelectedGender = 'men';
-      } else if (activeDeptId === 'dept_kids' || selectedMainCat === 'group_kids') {
-        userSelectedGender = 'kids';
-      } else {
-        userSelectedGender = 'women';
-      }
+      const manualGender =
+        hasManualCategorySelection &&
+        (activeDeptId === 'dept_men' || selectedMainCat === 'group_men')
+          ? 'men'
+          : hasManualCategorySelection &&
+              (activeDeptId === 'dept_kids' || selectedMainCat === 'group_kids')
+            ? 'kids'
+            : hasManualCategorySelection &&
+                (activeDeptId === 'dept_women' || selectedMainCat === 'group_women')
+              ? 'women'
+              : undefined;
 
       const res = autoCategorizeProduct({
         name: formData.name,
@@ -1004,16 +1091,26 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         compareAtPrice: formData.compareAtPrice ? Number(formData.compareAtPrice) : undefined,
         fabric: formData.fabric,
         occasion: formData.occasion,
-        gender: userSelectedGender,
+        gender: manualGender,
       });
 
       setLiveTopCandidates(res.topCandidates || []);
       setLiveSpotlightCurations(res.spotlightCurations || []);
       setExtractedAttributes(res.extractedAttributes || null);
+
+      if (
+        !hasManualCategorySelection &&
+        res.topCandidates.length > 0 &&
+        res.topCandidates[0].score >= 55
+      ) {
+        applyCategorizationResult(res);
+      }
+
       setIsLiveCategorizing(false);
     }, 280);
 
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     formData.name,
     formData.description,
@@ -1021,24 +1118,27 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     formData.compareAtPrice,
     formData.fabric,
     formData.occasion,
+    hasManualCategorySelection,
     activeDeptId,
     selectedMainCat,
   ]);
 
   const handleApplyCandidate = (candidate: RankedCategoryCandidate) => {
+    setHasManualCategorySelection(true);
     // 1. Assign primary category and retain non-conflicting spotlight/tags
     setSelectedCategoryIds((prev) => {
-      const nonCatIds = prev.filter((id) => !id.startsWith('cat_'));
-      return Array.from(new Set([candidate.categoryId, ...nonCatIds]));
+      const spotIds = prev.filter((id) => id.startsWith('spot_'));
+      return Array.from(new Set([candidate.categoryId, ...spotIds]));
     });
     setFormData((prev) => ({
       ...prev,
       categoryId: candidate.categoryId,
     }));
 
-    // 2. Synchronize Department & Subcategory in Category Engine
-    setActiveDeptId(candidate.deptId);
-    setActiveSubId(candidate.subId);
+    // 2. Synchronize Department & Subcategory accurately (including Footwear & Accessories)
+    const hierarchy = resolveEngineHierarchy(candidate.suggestedProductType, candidate.categoryId);
+    setActiveDeptId(hierarchy.deptId);
+    setActiveSubId(hierarchy.subId);
 
     // 3. Synchronize Category Mapping browser tabs
     setSelectedMainCat(candidate.departmentGroup);
@@ -1048,7 +1148,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     }
 
     // 4. Synchronize Product Type & Garment Template
-    handleProductTypeChange(candidate.suggestedProductType, true);
+    handleProductTypeChange(candidate.suggestedProductType, true, { skipCategorySync: true });
 
     showToast(`✓ Applied "${candidate.name}" (${candidate.matchPercentage}% match)`, 'success');
   };
@@ -1086,15 +1186,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       return;
     }
 
-    // Determine user's active department choice:
-    let userSelectedGender: 'men' | 'women' | 'kids' = 'women';
-    if (activeDeptId === 'dept_men' || selectedMainCat === 'group_men') {
-      userSelectedGender = 'men';
-    } else if (activeDeptId === 'dept_kids' || selectedMainCat === 'group_kids') {
-      userSelectedGender = 'kids';
-    } else {
-      userSelectedGender = 'women';
-    }
+    setHasManualCategorySelection(false);
 
     const res = autoCategorizeProduct({
       name: formData.name,
@@ -1103,46 +1195,10 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       compareAtPrice: formData.compareAtPrice ? Number(formData.compareAtPrice) : undefined,
       fabric: formData.fabric,
       occasion: formData.occasion,
-      gender: userSelectedGender,
     });
 
-    // 1. Assign auto-detected categories
-    setSelectedCategoryIds(res.categoryIds);
-    if (res.categoryIds.length > 0) {
-      setFormData((fd) => ({ ...fd, categoryId: res.primaryCategoryId || res.categoryIds[0] }));
-    }
-
-    // 2. Synchronize Department Tab in Category Mapping Browser so seller sees checked items
-    const deptGroup =
-      res.departmentGroup ||
-      (userSelectedGender === 'men'
-        ? 'group_men'
-        : userSelectedGender === 'kids'
-          ? 'group_kids'
-          : 'group_women');
-    setSelectedMainCat(deptGroup);
-    const found = CATEGORY_TAXONOMY.find((c) => c.id === deptGroup);
-    if (found && found.sections.length > 0) {
-      setSelectedSectionId(found.sections[0].id);
-    }
-
-    // Synchronize Step 1 Department in Category Engine
-    if (deptGroup === 'group_men') {
-      setActiveDeptId('dept_men');
-    } else if (deptGroup === 'group_kids') {
-      setActiveDeptId('dept_kids');
-    } else if (deptGroup === 'group_footwear') {
-      setActiveDeptId('group_footwear');
-    } else if (deptGroup === 'group_accessories') {
-      setActiveDeptId('group_accessories');
-    } else {
-      setActiveDeptId('dept_women');
-    }
-
-    // 3. Synchronize Category Engine: Department, Subcategory, Product Type & Attribute Template
-    if (res.suggestedProductType) {
-      handleProductTypeChange(res.suggestedProductType, true);
-    }
+    applyCategorizationResult(res);
+    const deptGroup = res.departmentGroup || 'group_women';
 
     setLiveTopCandidates(res.topCandidates || []);
     setLiveSpotlightCurations(res.spotlightCurations || []);
@@ -2388,6 +2444,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                       key={dept.id}
                       type="button"
                       onClick={() => {
+                        setHasManualCategorySelection(true);
                         setActiveDeptId(dept.id);
                         if (dept.subCategories.length > 0) {
                           const firstSub = dept.subCategories[0];
@@ -2434,6 +2491,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                       key={sub.id}
                       type="button"
                       onClick={() => {
+                        setHasManualCategorySelection(true);
                         setActiveSubId(sub.id);
                         if (
                           sub.productTypes.length > 0 &&
@@ -2467,7 +2525,10 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                     <button
                       key={pt.id}
                       type="button"
-                      onClick={() => handleProductTypeChange(pt.id)}
+                      onClick={() => {
+                        setHasManualCategorySelection(true);
+                        handleProductTypeChange(pt.id);
+                      }}
                       className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                         isPtActive
                           ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-600/20 font-black'
@@ -2489,7 +2550,10 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             </label>
             <select
               value={formData.productType || activeTemplate.id}
-              onChange={(e) => handleProductTypeChange(e.target.value)}
+              onChange={(e) => {
+                setHasManualCategorySelection(true);
+                handleProductTypeChange(e.target.value);
+              }}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-bold focus:border-navy focus:bg-white focus:outline-none transition-all cursor-pointer"
             >
               {CATEGORY_ENGINE_TAXONOMY.map((dept) => (

@@ -263,4 +263,22 @@ describe('Auto-Categorizer Production-Level Test Suite', () => {
     expect(jewelRes.extractedAttributes?.suggestedGstRate).toBe(3);
     verifyAllIdsValid(jewelRes.categoryIds);
   });
+
+  it('auto-detects correct category across departments when gender is omitted (even without "Men/Women" prefix)', () => {
+    const cropTop = autoCategorizeProduct({ name: 'Ribbed Cotton Crop Top' });
+    expect(cropTop.departmentGroup).toBe('group_women');
+    expect(cropTop.suggestedProductType).toBe('women_tops_tees');
+    expect(cropTop.categoryIds).not.toContain('cat_women_sarees');
+
+    const handbag = autoCategorizeProduct({ name: 'Quilted Leather Tote Bag' });
+    expect(handbag.departmentGroup).toBe('group_accessories');
+    expect(handbag.categoryIds).toContain('cat_women_handbags');
+
+    const casualShirt = autoCategorizeProduct({ name: 'Slim Fit Checked Cotton Shirt' });
+    expect(casualShirt.departmentGroup).toBe('group_men');
+    expect(casualShirt.suggestedProductType).toBe('men_shirts');
+
+    const boysEthnic = autoCategorizeProduct({ name: 'Boys Festive Silk Kurta Pajama Set' });
+    expect(boysEthnic.departmentGroup).toBe('group_kids');
+  });
 });

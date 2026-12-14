@@ -2454,6 +2454,7 @@ export function autoCategorizeProduct(
 
   // Determine explicit or inferred gender
   let gender = (product.gender || '').toLowerCase().trim();
+  let hasStrictGender = false;
   if (
     gender.includes('baby') ||
     gender.includes('boy') ||
@@ -2461,10 +2462,13 @@ export function autoCategorizeProduct(
     gender.includes('kid')
   ) {
     gender = 'kids';
+    hasStrictGender = true;
   } else if (gender.includes('women') || gender.includes('lad')) {
     gender = 'women';
+    hasStrictGender = true;
   } else if (gender.includes('men') || gender.includes('gent')) {
     gender = 'men';
+    hasStrictGender = true;
   } else {
     // 1. First, check title (product.name) directly for explicit gender indicators
     // This prevents boilerplate descriptions (e.g. copied saree text) from hijacking men's or kids items!
@@ -2476,6 +2480,7 @@ export function autoCategorizeProduct(
       )
     ) {
       gender = 'kids';
+      hasStrictGender = true;
     } else if (
       hasWord(
         title,
@@ -2483,6 +2488,7 @@ export function autoCategorizeProduct(
       )
     ) {
       gender = 'women';
+      hasStrictGender = true;
     } else if (
       hasWord(
         title,
@@ -2490,6 +2496,7 @@ export function autoCategorizeProduct(
       )
     ) {
       gender = 'men';
+      hasStrictGender = true;
     } else {
       // 2. If title does not have explicit gender indicator, check fullText (title + description)
       if (
@@ -2499,6 +2506,7 @@ export function autoCategorizeProduct(
         )
       ) {
         gender = 'kids';
+        hasStrictGender = true;
       } else if (
         hasWord(
           fullText,
@@ -2506,6 +2514,7 @@ export function autoCategorizeProduct(
         )
       ) {
         gender = 'women';
+        hasStrictGender = true;
       } else if (
         hasWord(
           fullText,
@@ -2513,8 +2522,10 @@ export function autoCategorizeProduct(
         )
       ) {
         gender = 'men';
+        hasStrictGender = true;
       } else {
         gender = 'men';
+        hasStrictGender = false;
       }
     }
   }
@@ -2527,20 +2538,23 @@ export function autoCategorizeProduct(
   }[] = [];
 
   for (const rule of CATEGORY_RULES) {
-    // Strictly isolate departments so a rule from another department cannot override
-    if (gender === 'kids' && rule.department !== 'kids') continue;
-    if (gender === 'men' && rule.department !== 'men') continue;
-    if (gender === 'women' && rule.department !== 'women') continue;
+    // Only strictly isolate departments when an explicit gender/department indicator was provided or detected
+    if (hasStrictGender) {
+      if (gender === 'kids' && rule.department !== 'kids') continue;
+      if (gender === 'men' && rule.department !== 'men') continue;
+      if (gender === 'women' && rule.department !== 'women') continue;
+    }
 
     let score = 0;
     let hasPrimaryMatch = false;
     const reasons: string[] = [];
 
-    // Gender boost or penalty
+    // Gender boost
     if (rule.department === gender) {
-      score += 20;
+      const boost = hasStrictGender ? 20 : 5;
+      score += boost;
       reasons.push(`Matches target gender (${gender})`);
-    } else {
+    } else if (hasStrictGender) {
       score -= 40; // Mismatched gender gets heavy penalty
     }
 
