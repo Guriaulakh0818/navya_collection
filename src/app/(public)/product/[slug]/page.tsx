@@ -9,6 +9,7 @@ import { ProductRepository } from '@/frontend/features/products/repositories/pro
 import { ProductService } from '@/frontend/features/products/services/product.service';
 import { prisma } from '@/lib/prisma';
 import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
+import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
 export const revalidate = 600; // Incremental Static Revalidation (ISR) every 10 minutes
 export const dynamicParams = true;
@@ -104,17 +105,19 @@ const getFormattedProduct = cache(async (slug: string) => {
             };
           });
 
-          if (dbProd.variants && dbProd.variants.length > 0) {
+          if (combinedImages.length === 0 && dbProd.variants && dbProd.variants.length > 0) {
             dbProd.variants.forEach((v: any) => {
-              const vImg = v.imageUrl || (v.attributes as any)?.imageUrl || v.image;
-              if (vImg && !combinedImages.some((img: any) => img.url === vImg)) {
-                combinedImages.push({
-                  id: `v-img-${v.id}`,
-                  url: vImg,
-                  alt: `${dbProd.name} - ${v.color || 'Variant'}`,
-                  isPrimary: combinedImages.length === 0,
-                });
-              }
+              normalizeVariantImages(v).forEach((vImg) => {
+                if (vImg && !combinedImages.some((img: any) => img.url === vImg)) {
+                  combinedImages.push({
+                    id: `v-img-${v.id}-${combinedImages.length}`,
+                    url: vImg,
+                    imageUrl: vImg,
+                    alt: `${dbProd.name} - ${v.color || 'Variant'}`,
+                    isPrimary: combinedImages.length === 0,
+                  });
+                }
+              });
             });
           }
           // Sort so primary image is strictly at index 0
@@ -129,13 +132,8 @@ const getFormattedProduct = cache(async (slug: string) => {
         variants:
           dbProd.variants && dbProd.variants.length > 0
             ? dbProd.variants.map((v: any) => {
-                const variantImg =
-                  v.imageUrl ||
-                  (typeof v.attributes === 'object' && v.attributes !== null
-                    ? (v.attributes as any).imageUrl
-                    : null) ||
-                  v.image ||
-                  null;
+                const variantImages = normalizeVariantImages(v);
+                const variantImg = variantImages[0] || null;
 
                 const vColor =
                   v.color ||
@@ -176,6 +174,7 @@ const getFormattedProduct = cache(async (slug: string) => {
                       ? Number(v.stock)
                       : Number(dbProd.stock || 0),
                   imageUrl: variantImg,
+                  images: variantImages,
                   image: variantImg,
                   attributes: v.attributes || null,
                 };

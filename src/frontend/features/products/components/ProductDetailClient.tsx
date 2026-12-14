@@ -35,6 +35,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
 import { normalizeProductPaymentMode } from '@/shared/utils/product-payment';
+import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
   useAuthStore,
   useCartStore,
@@ -445,12 +446,11 @@ export function ProductDetailClient({
     });
   }, [cartItems, product.id, activeVariant?.id, mounted]);
 
-  const activeVariantImageUrl =
-    activeVariant?.imageUrl ||
-    activeVariant?.image ||
-    (typeof activeVariant?.attributes === 'object' && activeVariant?.attributes !== null
-      ? activeVariant.attributes.imageUrl
-      : null);
+  const activeVariantImages = useMemo(() => {
+    return normalizeVariantImages(activeVariant);
+  }, [activeVariant]);
+
+  const activeVariantImageUrl = activeVariantImages[0] || undefined;
 
   const currentVariantQuantity = currentCartItem?.quantity || 0;
 
@@ -720,20 +720,37 @@ export function ProductDetailClient({
   };
 
   const displayImages = useMemo(() => {
-    const base = [...(product.images || [])];
-    if (
-      activeVariantImageUrl &&
-      !base.some((img: any) => (img.url || img.imageUrl) === activeVariantImageUrl)
-    ) {
-      base.unshift({
-        id: `variant-img-${activeVariant?.id || 'active'}`,
-        url: activeVariantImageUrl,
-        imageUrl: activeVariantImageUrl,
-        alt: `${product.name} - ${activeVariant?.color || 'Variant'}`,
-      });
+    const productGallery = [...(product.images || [])];
+    if (activeVariantImages.length === 0) {
+      return productGallery;
     }
-    return base;
-  }, [product.images, activeVariantImageUrl, product.name, activeVariant]);
+
+    const activeSet = new Set(activeVariantImages);
+    const otherVariantExclusiveUrls = new Set<string>();
+    (product.variants || []).forEach((ov: any) => {
+      if (!ov || ov.id === activeVariant?.id) return;
+      if (activeVariant?.color && ov.color === activeVariant.color) return;
+      normalizeVariantImages(ov).forEach((url) => {
+        if (!activeSet.has(url)) {
+          otherVariantExclusiveUrls.add(url);
+        }
+      });
+    });
+
+    const variantEntries = activeVariantImages.map((url, idx) => ({
+      id: `variant-img-${activeVariant?.id || 'active'}-${idx}`,
+      url,
+      imageUrl: url,
+      alt: `${product.name} - ${activeVariant?.color || activeVariant?.size || 'Variant'}`,
+    }));
+
+    const sharedProductImages = productGallery.filter((img: any) => {
+      const url = (img?.url || img?.imageUrl || '').trim();
+      return url && !activeSet.has(url) && !otherVariantExclusiveUrls.has(url);
+    });
+
+    return [...variantEntries, ...sharedProductImages];
+  }, [product.images, product.variants, activeVariantImages, product.name, activeVariant]);
 
   // Extract all dynamic specifications
   const specifications = useMemo(() => {
@@ -773,7 +790,7 @@ export function ProductDetailClient({
     };
 
     Object.entries(dynamicAttrs).forEach(([key, val]) => {
-      if (!val || typeof val !== 'string' || key === 'imageUrl') return;
+      if (!val || typeof val !== 'string' || key === 'imageUrl' || key === 'images') return;
       const formattedLabel = key
         .replace(/([A-Z])/g, ' $1')
         .replace(/^./, (str) => str.toUpperCase())

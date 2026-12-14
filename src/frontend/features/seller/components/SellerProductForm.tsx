@@ -45,12 +45,19 @@ import {
   SIZE_SYSTEMS,
 } from '@/config/product-attribute-engine';
 import { AiStudioEnhancerModal } from '@/frontend/features/seller/components/AiStudioEnhancerModal';
+import { VariantMultiPhotoPicker } from '@/frontend/features/seller/components/VariantMultiPhotoPicker';
 import {
   autoCategorizeProduct,
   ExtractedAttributes,
   RankedCategoryCandidate,
   SpotlightCurationItem,
 } from '@/shared/utils/auto-categorizer';
+import {
+  mergeUniqueVariantImages,
+  normalizeVariantImages,
+  removeVariantImageAt,
+  reorderPrimaryVariantImage,
+} from '@/shared/utils/variant-images';
 
 import { useSellerLanguage } from '../context/SellerLanguageContext';
 
@@ -249,11 +256,31 @@ function getDefaultFormData(init?: any) {
         sortOrder: idx,
       }));
     })(),
-    variants: (init?.variants || []).map((v: any) => ({
-      ...v,
-      imageUrl: v.attributes?.imageUrl || v.imageUrl || v.image || '',
-    })),
+    variants: (init?.variants || []).map((v: any) => {
+      const imgs = normalizeVariantImages(v);
+      return {
+        ...v,
+        imageUrl: imgs[0] || '',
+        images: imgs,
+      };
+    }),
   };
+}
+
+function normalizeColorPhotosMap(raw: unknown): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, string[]> = {};
+  Object.entries(raw as Record<string, unknown>).forEach(([clr, val]) => {
+    if (typeof val === 'string' && val.trim()) {
+      result[clr] = [val.trim()];
+    } else if (Array.isArray(val)) {
+      const cleaned = val
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((item) => item.trim());
+      if (cleaned.length > 0) result[clr] = Array.from(new Set(cleaned));
+    }
+  });
+  return result;
 }
 
 export function SellerProductForm({ productId, initialData }: ProductFormProps) {
@@ -346,12 +373,12 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
   const [selectedColors, setSelectedColors] = useState<string[]>(
     Array.from(new Set(initialVariants.map((v: any) => v.color).filter(Boolean))),
   );
-  const [colorPhotos, setColorPhotos] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
+  const [colorPhotos, setColorPhotos] = useState<Record<string, string[]>>(() => {
+    const initial: Record<string, string[]> = {};
     (initialVariants || []).forEach((v: any) => {
-      const img = v.attributes?.imageUrl || v.imageUrl || v.image;
-      if (v.color && img && !initial[v.color]) {
-        initial[v.color] = img;
+      const imgs = normalizeVariantImages(v);
+      if (v.color && imgs.length > 0) {
+        initial[v.color] = mergeUniqueVariantImages(initial[v.color] || [], imgs);
       }
     });
     return initial;
@@ -637,10 +664,14 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         Array.from(new Set(loadedVariants.map((v: any) => v.color).filter(Boolean))),
       );
       setSelectedSizes(Array.from(new Set(loadedVariants.map((v: any) => v.size).filter(Boolean))));
-      const loadedColorPhotos: Record<string, string> = {};
+      const loadedColorPhotos: Record<string, string[]> = {};
       loadedVariants.forEach((v: any) => {
-        if (v.color && v.imageUrl && !loadedColorPhotos[v.color]) {
-          loadedColorPhotos[v.color] = v.imageUrl;
+        const imgs = normalizeVariantImages(v);
+        if (v.color && imgs.length > 0) {
+          loadedColorPhotos[v.color] = mergeUniqueVariantImages(
+            loadedColorPhotos[v.color] || [],
+            imgs,
+          );
         }
       });
       setColorPhotos(loadedColorPhotos);
@@ -658,10 +689,14 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         const data = await res.json();
         if (data.success && data.data) {
           const prod = data.data;
-          const loadedVariants = (prod.variants || []).map((v: any) => ({
-            ...v,
-            imageUrl: v.imageUrl || (v.attributes as any)?.imageUrl || v.image || '',
-          }));
+          const loadedVariants = (prod.variants || []).map((v: any) => {
+            const imgs = normalizeVariantImages(v);
+            return {
+              ...v,
+              imageUrl: imgs[0] || '',
+              images: imgs,
+            };
+          });
 
           const inferredProductType =
             prod.productType ||
@@ -765,10 +800,14 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             setSelectedSizes(
               Array.from(new Set(loadedVariants.map((v: any) => v.size).filter(Boolean))),
             );
-            const loadedColorPhotos: Record<string, string> = {};
+            const loadedColorPhotos: Record<string, string[]> = {};
             loadedVariants.forEach((v: any) => {
-              if (v.color && v.imageUrl && !loadedColorPhotos[v.color]) {
-                loadedColorPhotos[v.color] = v.imageUrl;
+              const imgs = normalizeVariantImages(v);
+              if (v.color && imgs.length > 0) {
+                loadedColorPhotos[v.color] = mergeUniqueVariantImages(
+                  loadedColorPhotos[v.color] || [],
+                  imgs,
+                );
               }
             });
             setColorPhotos(loadedColorPhotos);
@@ -824,7 +863,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             }
             if (parsed.variantMode) setVariantMode(parsed.variantMode);
             if (Array.isArray(parsed.selectedColors)) setSelectedColors(parsed.selectedColors);
-            if (parsed.colorPhotos) setColorPhotos(parsed.colorPhotos);
+            if (parsed.colorPhotos) setColorPhotos(normalizeColorPhotosMap(parsed.colorPhotos));
             if (Array.isArray(parsed.selectedSizes)) setSelectedSizes(parsed.selectedSizes);
             if (parsed.customColorInput) setCustomColorInput(parsed.customColorInput);
             if (parsed.customSizeInput) setCustomSizeInput(parsed.customSizeInput);
@@ -1398,18 +1437,9 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
               },
             ];
 
-            // Auto-link to existing variants that do not yet have an image
-            const updatedVariants = prev.variants.map((v: any) => {
-              if (!v.imageUrl) {
-                return { ...v, imageUrl: secureUrl };
-              }
-              return v;
-            });
-
             return {
               ...prev,
               images: updatedImages,
-              variants: updatedVariants,
             };
           });
 
@@ -1460,117 +1490,144 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     });
   };
 
-  // Upload photo specifically for a variant
-  const handleVariantImageUpload = async (index: number, file: File) => {
-    if (!file) return;
+  const uploadImageFilesToCloud = async (files: File[]): Promise<string[]> => {
+    const validFiles = files.filter((f) => f && f.type.startsWith('image/'));
+    if (validFiles.length === 0) return [];
+
+    const uploadedUrls: string[] = [];
+    let failedCount = 0;
+
+    await Promise.all(
+      validFiles.map(async (file) => {
+        try {
+          const fileToUpload = await compressImageFile(file);
+          const uploadData = new FormData();
+          uploadData.append('file', fileToUpload);
+          const res = await fetch('/api/v1/upload?folder=seller_products', {
+            method: 'POST',
+            body: uploadData,
+          });
+          const rawText = await res.text();
+          let data: any;
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            if (res.status === 413 || rawText.toLowerCase().includes('request entity too large')) {
+              throw new Error(
+                'Photo exceeds the allowed upload size. Please select a smaller photo.',
+              );
+            }
+            throw new Error(rawText || `Upload failed with status ${res.status}`);
+          }
+          const uploadedUrl =
+            data.data?.[0]?.secureUrl ||
+            data.data?.[0]?.url ||
+            data.data?.secureUrl ||
+            data.data?.url ||
+            data.data?.secure_url;
+
+          if (data.success && uploadedUrl) {
+            uploadedUrls.push(uploadedUrl);
+          } else {
+            failedCount += 1;
+          }
+        } catch {
+          failedCount += 1;
+        }
+      }),
+    );
+
+    if (failedCount > 0 && uploadedUrls.length === 0) {
+      showToast('Server error: please try again after sometime', 'error');
+    } else if (failedCount > 0) {
+      showToast(
+        `${uploadedUrls.length} photo(s) uploaded, ${failedCount} failed. Please retry failed files.`,
+        'error',
+      );
+    }
+
+    return uploadedUrls;
+  };
+
+  const updateVariantImagesAt = (index: number, nextImages: string[]) => {
+    const targetVariant = formData.variants[index];
+    const targetColor = targetVariant?.color;
+
+    if (targetColor && variantMode === 'COLOR_ONLY') {
+      setColorPhotos((cp) => {
+        const next = { ...cp };
+        if (nextImages.length > 0) next[targetColor] = nextImages;
+        else delete next[targetColor];
+        return next;
+      });
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      variants: prev.variants.map((v: any, i: number) =>
+        i === index ? { ...v, images: nextImages, imageUrl: nextImages[0] || '' } : v,
+      ),
+    }));
+  };
+
+  // Upload one or more photos specifically for a variant row
+  const handleVariantImagesUpload = async (index: number, files: File[]) => {
+    if (!files || files.length === 0) return;
     setVariantUploadingIndex(index);
     try {
-      const fileToUpload = await compressImageFile(file);
-      const uploadData = new FormData();
-      uploadData.append('file', fileToUpload);
-      const res = await fetch('/api/v1/upload?folder=seller_products', {
-        method: 'POST',
-        body: uploadData,
-      });
-      const rawText = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        if (res.status === 413 || rawText.toLowerCase().includes('request entity too large')) {
-          throw new Error('Photo exceeds the allowed upload size. Please select a smaller photo.');
-        }
-        throw new Error(rawText || `Upload failed with status ${res.status}`);
+      const uploadedUrls = await uploadImageFilesToCloud(files);
+      if (uploadedUrls.length > 0) {
+        const currentImgs = normalizeVariantImages(formData.variants[index]);
+        const nextImages = mergeUniqueVariantImages(currentImgs, uploadedUrls);
+        updateVariantImagesAt(index, nextImages);
+        showToast(
+          `${uploadedUrls.length} variant photo${uploadedUrls.length > 1 ? 's' : ''} uploaded!`,
+          'success',
+        );
       }
-      const uploadedUrl =
-        data.data?.[0]?.secureUrl ||
-        data.data?.[0]?.url ||
-        data.data?.secureUrl ||
-        data.data?.url ||
-        data.data?.secure_url;
-
-      if (data.success && uploadedUrl) {
-        const targetVariant = formData.variants[index];
-        const targetColor = targetVariant?.color;
-
-        if (targetColor) {
-          setColorPhotos((cp) => ({ ...cp, [targetColor]: uploadedUrl }));
-        }
-
-        setFormData((prev) => {
-          const updatedVariants = prev.variants.map((v: any, i: number) => {
-            if (i === index) return { ...v, imageUrl: uploadedUrl };
-            if (targetColor && v.color === targetColor && !v.imageUrl) {
-              return { ...v, imageUrl: uploadedUrl };
-            }
-            return v;
-          });
-
-          const hasInGallery = prev.images.some(
-            (img: any) => (img.imageUrl || img.url) === uploadedUrl,
-          );
-          const updatedImages = hasInGallery
-            ? prev.images
-            : [
-                ...prev.images,
-                {
-                  imageUrl: uploadedUrl,
-                  isPrimary: prev.images.length === 0,
-                  sortOrder: prev.images.length,
-                },
-              ];
-
-          return {
-            ...prev,
-            variants: updatedVariants,
-            images: updatedImages,
-          };
-        });
-
-        showToast('Variant photo uploaded successfully!', 'success');
-      } else {
-        showToast(data.message || 'Server error: please try again after sometime', 'error');
-      }
-    } catch (err: any) {
-      showToast('Server error: please try again after sometime', 'error');
     } finally {
       setVariantUploadingIndex(null);
     }
   };
 
-  const handleAssignGalleryImageToVariant = (index: number, imageUrl: string) => {
-    const targetVariant = formData.variants[index];
-    const targetColor = targetVariant?.color;
-
-    if (targetColor && imageUrl) {
-      setColorPhotos((cp) => ({ ...cp, [targetColor]: imageUrl }));
-    }
-
-    setFormData((prev) => ({
-      ...prev,
-      variants: prev.variants.map((v: any, i: number) => {
-        if (i === index) return { ...v, imageUrl };
-        if (imageUrl && targetColor && v.color === targetColor && !v.imageUrl) {
-          return { ...v, imageUrl };
-        }
-        return v;
-      }),
-    }));
-    if (imageUrl) {
-      showToast('Assigned gallery photo to variant!', 'success');
-    } else {
-      showToast('Removed photo from variant');
-    }
+  const handleToggleGalleryImageForVariant = (index: number, imageUrl: string) => {
+    const cleanUrl = imageUrl.trim();
+    if (!cleanUrl) return;
+    const currentImgs = normalizeVariantImages(formData.variants[index]);
+    const exists = currentImgs.includes(cleanUrl);
+    const nextImages = exists
+      ? removeVariantImageAt(currentImgs, cleanUrl)
+      : mergeUniqueVariantImages(currentImgs, [cleanUrl]);
+    updateVariantImagesAt(index, nextImages);
+    showToast(exists ? 'Removed photo from variant' : 'Added gallery photo to variant!', 'success');
   };
 
-  const handleApplyImageToAllColorVariants = (color: string, imageUrl: string) => {
-    if (!color || !imageUrl) return;
-    setColorPhotos((cp) => ({ ...cp, [color]: imageUrl }));
+  const handleSetPrimaryVariantImage = (index: number, imageUrl: string) => {
+    const currentImgs = normalizeVariantImages(formData.variants[index]);
+    const nextImages = reorderPrimaryVariantImage(currentImgs, imageUrl);
+    updateVariantImagesAt(index, nextImages);
+    showToast('Updated main photo for this variant!', 'success');
+  };
+
+  const handleRemoveVariantImage = (index: number, imageUrl: string) => {
+    const currentImgs = normalizeVariantImages(formData.variants[index]);
+    const nextImages = removeVariantImageAt(currentImgs, imageUrl);
+    updateVariantImagesAt(index, nextImages);
+    showToast('Removed variant photo');
+  };
+
+  const handleCopyVariantPhotosToAll = (sourceIndex: number) => {
+    const sourceImgs = normalizeVariantImages(formData.variants[sourceIndex]);
+    if (sourceImgs.length === 0) return;
     setFormData((prev) => ({
       ...prev,
-      variants: prev.variants.map((v: any) => (v.color === color ? { ...v, imageUrl } : v)),
+      variants: prev.variants.map((v: any) => ({
+        ...v,
+        images: [...sourceImgs],
+        imageUrl: sourceImgs[0] || '',
+      })),
     }));
-    showToast(`Applied photo to all ${color} variants!`, 'success');
+    showToast(`Copied ${sourceImgs.length} photo(s) to all sizes!`, 'success');
   };
 
   // Re-build variant combinations
@@ -1588,59 +1645,61 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
     const newVariants: any[] = [];
 
-    const primaryImg =
-      formData.images.find((img: any) => img.isPrimary)?.imageUrl ||
-      formData.images[0]?.imageUrl ||
-      '';
-
     if (mode === 'SIZE_ONLY') {
       sizes.forEach((sz) => {
         const existing = formData.variants.find((v: any) => v.size === sz && !v.color);
+        const existingImgs = normalizeVariantImages(existing);
         newVariants.push({
           size: sz,
           color: '',
           price: existing?.price ?? basePrice ?? 0,
           stock: existing?.stock ?? baseStock ?? 10,
           sku: existing?.sku || '',
-          imageUrl: existing?.imageUrl || primaryImg,
+          images: existingImgs,
+          imageUrl: existingImgs[0] || '',
         });
       });
     } else if (mode === 'COLOR_ONLY') {
-      colors.forEach((clr, cIdx) => {
+      colors.forEach((clr) => {
         const existing = formData.variants.find((v: any) => v.color === clr && !v.size);
-        const colorExisting = formData.variants.find((v: any) => v.color === clr && v.imageUrl);
-        const fallbackImg =
-          existing?.imageUrl ||
-          colorPhotos[clr] ||
-          colorExisting?.imageUrl ||
-          formData.images[cIdx]?.imageUrl ||
-          (colors.length === 1 ? primaryImg : '');
+        const colorExisting = formData.variants.find(
+          (v: any) => v.color === clr && normalizeVariantImages(v).length > 0,
+        );
+        const imgs =
+          normalizeVariantImages(existing).length > 0
+            ? normalizeVariantImages(existing)
+            : colorPhotos[clr]?.length
+              ? colorPhotos[clr]
+              : normalizeVariantImages(colorExisting);
         newVariants.push({
           size: '',
           color: clr,
           price: existing?.price ?? basePrice ?? 0,
           stock: existing?.stock ?? baseStock ?? 10,
           sku: existing?.sku || '',
-          imageUrl: fallbackImg,
+          images: imgs,
+          imageUrl: imgs[0] || '',
         });
       });
     } else if (mode === 'SIZE_AND_COLOR') {
-      colors.forEach((clr, cIdx) => {
-        const colorExisting = formData.variants.find((v: any) => v.color === clr && v.imageUrl);
-        const fallbackImg =
-          colorPhotos[clr] ||
-          colorExisting?.imageUrl ||
-          formData.images[cIdx]?.imageUrl ||
-          (colors.length === 1 ? primaryImg : '');
+      colors.forEach((clr) => {
+        const colorExisting = formData.variants.find(
+          (v: any) => v.color === clr && normalizeVariantImages(v).length > 0,
+        );
+        const sharedColorImgs =
+          colorPhotos[clr]?.length > 0 ? colorPhotos[clr] : normalizeVariantImages(colorExisting);
         sizes.forEach((sz) => {
           const existing = formData.variants.find((v: any) => v.color === clr && v.size === sz);
+          const existingImgs = normalizeVariantImages(existing);
+          const imgs = existingImgs.length > 0 ? existingImgs : sharedColorImgs;
           newVariants.push({
             size: sz,
             color: clr,
             price: existing?.price ?? basePrice ?? 0,
             stock: existing?.stock ?? baseStock ?? 10,
             sku: existing?.sku || '',
-            imageUrl: existing?.imageUrl || colorPhotos[clr] || fallbackImg,
+            images: imgs,
+            imageUrl: imgs[0] || '',
           });
         });
       });
@@ -1667,23 +1726,19 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         stock: totalStock > 0 ? totalStock : prev.stock,
       }));
     } else {
-      const colorExisting = formData.variants.find((v: any) => v.color === color && v.imageUrl);
-      const primaryImg =
-        formData.images.find((img: any) => img.isPrimary)?.imageUrl ||
-        formData.images[0]?.imageUrl ||
-        '';
+      const colorExisting = formData.variants.find(
+        (v: any) => v.color === color && normalizeVariantImages(v).length > 0,
+      );
+      const imgs =
+        colorPhotos[color]?.length > 0 ? colorPhotos[color] : normalizeVariantImages(colorExisting);
       const newVariant = {
         size,
         color,
         price: Number(formData.price) || 0,
         stock: 10,
         sku: '',
-        imageUrl:
-          colorPhotos[color] ||
-          colorExisting?.imageUrl ||
-          (selectedColors.length === 1 ? primaryImg : '') ||
-          formData.images[0]?.imageUrl ||
-          '',
+        images: imgs,
+        imageUrl: imgs[0] || '',
       };
       const updated = [...formData.variants, newVariant];
       const totalStock = updated.reduce((sum: number, v: any) => sum + Number(v.stock || 0), 0);
@@ -1704,14 +1759,24 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     selectedSizes.forEach((sz) => {
       selectedColors.forEach((clr) => {
         const existing = formData.variants.find((v: any) => v.size === sz && v.color === clr);
-        const colorExisting = formData.variants.find((v: any) => v.color === clr && v.imageUrl);
+        const colorExisting = formData.variants.find(
+          (v: any) => v.color === clr && normalizeVariantImages(v).length > 0,
+        );
+        const existingImgs = normalizeVariantImages(existing);
+        const imgs =
+          existingImgs.length > 0
+            ? existingImgs
+            : colorPhotos[clr]?.length > 0
+              ? colorPhotos[clr]
+              : normalizeVariantImages(colorExisting);
         newVariants.push({
           size: sz,
           color: clr,
           price: existing?.price ?? Number(formData.price) ?? 0,
           stock: existing?.stock ?? 10,
           sku: existing?.sku || '',
-          imageUrl: existing?.imageUrl || colorPhotos[clr] || colorExisting?.imageUrl || '',
+          images: imgs,
+          imageUrl: imgs[0] || '',
         });
       });
     });
@@ -1737,90 +1802,71 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     showToast(`Updated all variant prices to ₹${base}!`, 'success');
   };
 
-  const handleUploadColorPhoto = async (color: string, file: File) => {
-    if (!file) return;
+  const updateColorPhotosList = (color: string, nextImages: string[]) => {
+    setColorPhotos((prev) => {
+      const next = { ...prev };
+      if (nextImages.length > 0) next[color] = nextImages;
+      else delete next[color];
+      return next;
+    });
+    setFormData((prev) => ({
+      ...prev,
+      variants: prev.variants.map((v: any) =>
+        v.color === color ? { ...v, images: nextImages, imageUrl: nextImages[0] || '' } : v,
+      ),
+    }));
+  };
+
+  const handleUploadColorPhotos = async (color: string, files: File[]) => {
+    if (!files || files.length === 0) return;
     setColorUploading(color);
     try {
-      const fileToUpload = await compressImageFile(file);
-      const uploadData = new FormData();
-      uploadData.append('file', fileToUpload);
-      const res = await fetch('/api/v1/upload?folder=seller_products', {
-        method: 'POST',
-        body: uploadData,
-      });
-      const rawText = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        if (res.status === 413 || rawText.toLowerCase().includes('request entity too large')) {
-          throw new Error('Photo exceeds the allowed upload size. Please select a smaller photo.');
-        }
-        throw new Error(rawText || `Upload failed with status ${res.status}`);
+      const uploadedUrls = await uploadImageFilesToCloud(files);
+      if (uploadedUrls.length > 0) {
+        const currentImgs = colorPhotos[color] || [];
+        const nextImages = mergeUniqueVariantImages(currentImgs, uploadedUrls);
+        updateColorPhotosList(color, nextImages);
+        showToast(
+          `${uploadedUrls.length} photo${uploadedUrls.length > 1 ? 's' : ''} uploaded for ${color}!`,
+          'success',
+        );
       }
-      const uploadedUrl =
-        data.data?.[0]?.secureUrl ||
-        data.data?.[0]?.url ||
-        data.data?.secureUrl ||
-        data.data?.url ||
-        data.data?.secure_url;
-
-      if (data.success && uploadedUrl) {
-        setColorPhotos((prev) => ({ ...prev, [color]: uploadedUrl }));
-        setFormData((prev) => {
-          const updatedVariants = prev.variants.map((v: any) =>
-            v.color === color ? { ...v, imageUrl: uploadedUrl } : v,
-          );
-          const hasInGallery = prev.images.some(
-            (img: any) => (img.imageUrl || img.url) === uploadedUrl,
-          );
-          const updatedImages = hasInGallery
-            ? prev.images
-            : [
-                ...prev.images,
-                {
-                  imageUrl: uploadedUrl,
-                  isPrimary: prev.images.length === 0,
-                  sortOrder: prev.images.length,
-                },
-              ];
-
-          return {
-            ...prev,
-            variants: updatedVariants,
-            images: updatedImages,
-          };
-        });
-        showToast(`Photo for ${color} uploaded and linked to all variants!`, 'success');
-      } else {
-        showToast(data.message || 'Server error: please try again after sometime', 'error');
-      }
-    } catch {
-      showToast('Server error: please try again after sometime', 'error');
     } finally {
       setColorUploading(null);
     }
   };
 
-  const handleAssignGalleryImageToColor = (color: string, imageUrl: string) => {
-    if (imageUrl) {
-      setColorPhotos((prev) => ({ ...prev, [color]: imageUrl }));
-    } else {
-      setColorPhotos((prev) => {
-        const next = { ...prev };
-        delete next[color];
-        return next;
-      });
+  const handleToggleGalleryImageForColor = (color: string, imageUrl: string, addOnly = false) => {
+    const cleanUrl = imageUrl.trim();
+    if (!cleanUrl) return;
+    const currentImgs = colorPhotos[color] || [];
+    const exists = currentImgs.includes(cleanUrl);
+    if (exists && addOnly) {
+      showToast(`Photo already linked to ${color}`, 'success');
+      return;
     }
-    setFormData((prev) => ({
-      ...prev,
-      variants: prev.variants.map((v: any) => (v.color === color ? { ...v, imageUrl } : v)),
-    }));
-    if (imageUrl) {
-      showToast(`Assigned gallery photo to all ${color} variants!`, 'success');
-    } else {
-      showToast(`Removed photo from all ${color} variants`);
-    }
+    const nextImages = exists
+      ? removeVariantImageAt(currentImgs, cleanUrl)
+      : mergeUniqueVariantImages(currentImgs, [cleanUrl]);
+    updateColorPhotosList(color, nextImages);
+    showToast(
+      exists ? `Removed photo from ${color} variants` : `Added photo to ${color} variants!`,
+      'success',
+    );
+  };
+
+  const handleSetPrimaryColorPhoto = (color: string, imageUrl: string) => {
+    const currentImgs = colorPhotos[color] || [];
+    const nextImages = reorderPrimaryVariantImage(currentImgs, imageUrl);
+    updateColorPhotosList(color, nextImages);
+    showToast(`Set main photo for ${color}!`, 'success');
+  };
+
+  const handleRemoveColorPhoto = (color: string, imageUrl: string) => {
+    const currentImgs = colorPhotos[color] || [];
+    const nextImages = removeVariantImageAt(currentImgs, imageUrl);
+    updateColorPhotosList(color, nextImages);
+    showToast(`Removed photo from ${color}`);
   };
 
   const handleToggleColor = (color: string) => {
@@ -1898,7 +1944,11 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       return;
     }
 
-    if (formData.images.length === 0) {
+    const variantFallbackUrls = Array.from(
+      new Set<string>((formData.variants || []).flatMap((v: any) => normalizeVariantImages(v))),
+    ).filter((u) => !u.startsWith('data:') && !u.startsWith('blob:'));
+
+    if (formData.images.length === 0 && variantFallbackUrls.length === 0) {
       showToast('Please upload at least 1 product image.', 'error');
       return;
     }
@@ -1929,7 +1979,16 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       const method = productId ? 'PUT' : 'POST';
 
       // 1. Normalize images: support { imageUrl }, { url }, { secureUrl }, string URLs
-      const normalizedImages = (formData.images || [])
+      const rawProductImages =
+        formData.images && formData.images.length > 0
+          ? formData.images
+          : variantFallbackUrls.map((url, idx) => ({
+              imageUrl: url,
+              isPrimary: idx === 0,
+              sortOrder: idx,
+            }));
+
+      const normalizedImages = rawProductImages
         .map((img: any, idx: number) => {
           const resolvedUrl =
             typeof img === 'string' ? img : (img.imageUrl || img.secureUrl || img.url || '').trim();
@@ -2027,13 +2086,17 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
       // Normalize variants images
       const normalizedVariants = (formData.variants || []).map((v: any) => {
-        let vImgUrl = typeof v.imageUrl === 'string' ? v.imageUrl : v.image || '';
-        if (vImgUrl.startsWith('data:')) {
-          const matched = sanitizedImages.find(
-            (si: any) => si.imageUrl && !si.imageUrl.startsWith('data:'),
-          );
-          vImgUrl = matched ? matched.imageUrl : '';
-        }
+        const rawVariantImgs = normalizeVariantImages(v).map((url) => {
+          if (url.startsWith('data:')) {
+            const matched = sanitizedImages.find(
+              (si: any) => si.imageUrl && !si.imageUrl.startsWith('data:'),
+            );
+            return matched ? matched.imageUrl : '';
+          }
+          return url;
+        });
+        const cleanVariantImgs = mergeUniqueVariantImages(rawVariantImgs, []);
+        const vImgUrl = cleanVariantImgs[0] || '';
         return {
           ...v,
           price: Number(v.price) || Number(formData.price),
@@ -2041,6 +2104,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             v.compareAtPrice && Number(v.compareAtPrice) > 0 ? Number(v.compareAtPrice) : undefined,
           costPrice: v.costPrice && Number(v.costPrice) > 0 ? Number(v.costPrice) : undefined,
           stock: Number(v.stock) || 0,
+          images: cleanVariantImgs,
           imageUrl: vImgUrl,
         };
       });
@@ -3060,15 +3124,15 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                         onChange={(e) => {
                           const clr = e.target.value;
                           if (clr) {
-                            handleAssignGalleryImageToColor(clr, img.imageUrl);
+                            handleToggleGalleryImageForColor(clr, img.imageUrl, true);
                           }
                           e.target.value = '';
                         }}
                         className="w-full text-center px-1 py-0.5 bg-white text-navy font-bold text-[9px] rounded shadow-xs outline-none cursor-pointer"
-                        title="Link photo to a color variant"
+                        title="Add photo to a color variant"
                       >
                         <option value="" disabled>
-                          To Color ▾
+                          + To Color ▾
                         </option>
                         {selectedColors.map((clr) => (
                           <option key={clr} value={clr}>
@@ -3084,15 +3148,21 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                         onClick={() => {
                           setFormData((prev) => ({
                             ...prev,
-                            variants: prev.variants.map((v: any) => ({
-                              ...v,
-                              imageUrl: img.imageUrl,
-                            })),
+                            variants: prev.variants.map((v: any) => {
+                              const nextImgs = mergeUniqueVariantImages(normalizeVariantImages(v), [
+                                img.imageUrl,
+                              ]);
+                              return {
+                                ...v,
+                                images: nextImgs,
+                                imageUrl: nextImgs[0] || img.imageUrl,
+                              };
+                            }),
                           }));
-                          showToast('Applied this photo to all variants!', 'success');
+                          showToast('Added this photo to all variants!', 'success');
                         }}
                         className="w-full text-center px-1.5 py-0.5 bg-orange hover:bg-orange/90 text-white font-black text-[8px] uppercase tracking-wider rounded shadow-xs cursor-pointer"
-                        title="Apply to all variants"
+                        title="Add to all variants"
                       >
                         All Variants
                       </button>
@@ -3951,165 +4021,62 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                     </button>
                   </div>
 
-                  {/* Shared Color Photos Cards */}
+                  {/* Shared Color Photos Cards (Multiple Photos per Color) */}
                   {selectedColors.length > 0 && (
                     <div className="pt-3 border-t border-slate-200/80">
                       <div className="flex items-center justify-between mb-2">
                         <label className="block font-bold text-navy text-[11px] uppercase tracking-wider">
-                          Color Photos (Uploaded once per color — shared across all sizes)
+                          Color Photos (Upload multiple photos per color — shared across all sizes)
                         </label>
                         <span className="text-[10px] text-slate-400 font-medium">
-                          Auto-links to all sizes with this color
+                          Auto-links all photos to matching color sizes
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         {selectedColors.map((clr) => {
-                          const firstWithImg = formData.variants.find(
-                            (v: any) => v.color === clr && v.imageUrl,
+                          const firstWithImgs = formData.variants.find(
+                            (v: any) => v.color === clr && normalizeVariantImages(v).length > 0,
                           );
-                          const colorImgUrl = colorPhotos[clr] || firstWithImg?.imageUrl || '';
+                          const clrImages =
+                            colorPhotos[clr]?.length > 0
+                              ? colorPhotos[clr]
+                              : normalizeVariantImages(firstWithImgs);
                           const hex = COLOR_HEX_MAP[clr] || '#94a3b8';
 
                           return (
                             <div
                               key={clr}
-                              className="bg-white border border-slate-200 rounded-xl p-3 flex items-center gap-3 shadow-2xs"
+                              className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 shadow-2xs"
                             >
-                              <div className="relative w-12 h-14 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0 flex items-center justify-center group">
-                                {colorImgUrl ? (
-                                  <>
-                                    <img
-                                      src={colorImgUrl}
-                                      alt={clr}
-                                      loading="lazy"
-                                      decoding="async"
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAssignGalleryImageToColor(clr, '')}
-                                      className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] font-bold shadow-xs cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
-                                      title="Remove photo"
-                                    >
-                                      ×
-                                    </button>
-                                  </>
-                                ) : (
-                                  <ImageIcon className="w-5 h-5 text-slate-300" />
-                                )}
-                              </div>
-
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1.5 mb-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                   <span
-                                    className="w-2.5 h-2.5 rounded-full border border-black/10 shrink-0"
+                                    className="w-3 h-3 rounded-full border border-black/10 shrink-0"
                                     style={{ backgroundColor: hex }}
                                   />
                                   <span className="font-bold text-xs text-navy truncate">
                                     {clr}
                                   </span>
                                 </div>
-
-                                <div className="space-y-1.5">
-                                  <div className="flex items-center gap-1.5">
-                                    <label className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-navy border border-slate-200 rounded text-[10px] font-bold cursor-pointer transition-colors shadow-2xs">
-                                      {colorUploading === clr ? (
-                                        <span className="text-orange font-bold animate-pulse">
-                                          Uploading...
-                                        </span>
-                                      ) : (
-                                        <>
-                                          <Upload className="w-2.5 h-2.5 text-orange" />
-                                          <span>{colorImgUrl ? 'Change' : 'Upload'}</span>
-                                        </>
-                                      )}
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        disabled={colorUploading === clr}
-                                        onChange={(e) => {
-                                          const file = e.target.files?.[0];
-                                          if (file) handleUploadColorPhoto(clr, file);
-                                          e.target.value = '';
-                                        }}
-                                        className="hidden"
-                                      />
-                                    </label>
-
-                                    {formData.images.length > 0 && (
-                                      <select
-                                        defaultValue=""
-                                        onChange={(e) => {
-                                          const val = e.target.value;
-                                          if (val === '__CLEAR__') {
-                                            handleAssignGalleryImageToColor(clr, '');
-                                          } else if (val) {
-                                            handleAssignGalleryImageToColor(clr, val);
-                                          }
-                                          e.target.value = '';
-                                        }}
-                                        className="text-[9px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded px-1.5 py-0.5 outline-none cursor-pointer"
-                                        title="Select from product gallery"
-                                      >
-                                        <option value="" disabled>
-                                          Gallery ▾
-                                        </option>
-                                        {formData.images.map((img: any, iIdx: number) => (
-                                          <option key={iIdx} value={img.imageUrl}>
-                                            Photo {iIdx + 1}
-                                          </option>
-                                        ))}
-                                        {colorImgUrl && (
-                                          <option
-                                            value="__CLEAR__"
-                                            className="text-rose-600 font-semibold"
-                                          >
-                                            ✕ Remove Photo
-                                          </option>
-                                        )}
-                                      </select>
-                                    )}
-                                  </div>
-
-                                  {/* Quick Gallery Thumbnail Click-to-Assign */}
-                                  {formData.images.length > 0 && (
-                                    <div className="flex items-center gap-1 pt-1 flex-wrap">
-                                      <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                                        Tap to link:
-                                      </span>
-                                      {formData.images.map((img: any, iIdx: number) => {
-                                        const isSelected = colorImgUrl === img.imageUrl;
-                                        return (
-                                          <button
-                                            key={iIdx}
-                                            type="button"
-                                            onClick={() =>
-                                              handleAssignGalleryImageToColor(
-                                                clr,
-                                                isSelected ? '' : img.imageUrl,
-                                              )
-                                            }
-                                            className={`relative w-6 h-7 rounded border overflow-hidden cursor-pointer transition-all ${
-                                              isSelected
-                                                ? 'border-orange ring-2 ring-orange/50 scale-105 shadow-2xs'
-                                                : 'border-slate-200 hover:border-slate-400 opacity-60 hover:opacity-100'
-                                            }`}
-                                            title={`Click to assign Photo ${iIdx + 1} to ${clr}`}
-                                          >
-                                            <img
-                                              src={img.imageUrl}
-                                              alt=""
-                                              loading="lazy"
-                                              decoding="async"
-                                              className="w-full h-full object-cover"
-                                            />
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
+                                {clrImages.length > 0 && (
+                                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full shrink-0">
+                                    {clrImages.length} photo{clrImages.length > 1 ? 's' : ''}
+                                  </span>
+                                )}
                               </div>
+
+                              <VariantMultiPhotoPicker
+                                images={clrImages}
+                                galleryImages={formData.images}
+                                isUploading={colorUploading === clr}
+                                label={clr}
+                                onUploadFiles={(files) => handleUploadColorPhotos(clr, files)}
+                                onToggleGalleryImage={(url) =>
+                                  handleToggleGalleryImageForColor(clr, url)
+                                }
+                                onSetPrimaryImage={(url) => handleSetPrimaryColorPhoto(clr, url)}
+                                onRemoveImage={(url) => handleRemoveColorPhoto(clr, url)}
+                              />
                             </div>
                           );
                         })}
@@ -4246,108 +4213,26 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
                                       return (
                                         <tr key={v.color} className="hover:bg-slate-50/50">
-                                          <td className="py-2 px-3">
-                                            <div className="flex items-center gap-2">
-                                              <div className="relative w-8 h-10 rounded-md border border-slate-200 overflow-hidden bg-slate-50 shrink-0 shadow-2xs flex items-center justify-center group">
-                                                {v.imageUrl ? (
-                                                  <>
-                                                    <img
-                                                      src={v.imageUrl}
-                                                      alt=""
-                                                      loading="lazy"
-                                                      decoding="async"
-                                                      className="w-full h-full object-cover"
-                                                    />
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        handleAssignGalleryImageToVariant(
-                                                          globalIndex,
-                                                          '',
-                                                        )
-                                                      }
-                                                      className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[9px] font-bold shadow-xs cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
-                                                      title="Remove photo"
-                                                    >
-                                                      ×
-                                                    </button>
-                                                  </>
-                                                ) : (
-                                                  <ImageIcon className="w-3.5 h-3.5 text-slate-300" />
-                                                )}
-                                              </div>
-
-                                              <div className="flex flex-col gap-1">
-                                                <label className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-white hover:bg-slate-100 text-navy border border-slate-200 rounded text-[9px] font-bold cursor-pointer transition-colors shadow-2xs">
-                                                  {variantUploadingIndex === globalIndex ? (
-                                                    <span className="text-orange font-bold animate-pulse">
-                                                      ...
-                                                    </span>
-                                                  ) : (
-                                                    <>
-                                                      <Upload className="w-2.5 h-2.5 text-orange" />
-                                                      <span>
-                                                        {v.imageUrl ? 'Change' : 'Upload'}
-                                                      </span>
-                                                    </>
-                                                  )}
-                                                  <input
-                                                    type="file"
-                                                    accept="image/*"
-                                                    disabled={variantUploadingIndex === globalIndex}
-                                                    onChange={(e) => {
-                                                      const file = e.target.files?.[0];
-                                                      if (file)
-                                                        handleVariantImageUpload(globalIndex, file);
-                                                      e.target.value = '';
-                                                    }}
-                                                    className="hidden"
-                                                  />
-                                                </label>
-
-                                                {formData.images.length > 0 && (
-                                                  <select
-                                                    defaultValue=""
-                                                    onChange={(e) => {
-                                                      const val = e.target.value;
-                                                      if (val === '__CLEAR__') {
-                                                        handleAssignGalleryImageToVariant(
-                                                          globalIndex,
-                                                          '',
-                                                        );
-                                                      } else if (val) {
-                                                        handleAssignGalleryImageToVariant(
-                                                          globalIndex,
-                                                          val,
-                                                        );
-                                                      }
-                                                      e.target.value = '';
-                                                    }}
-                                                    className="text-[9px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded px-1 py-0.5 max-w-[80px] outline-none cursor-pointer"
-                                                    title="Pick photo from gallery"
-                                                  >
-                                                    <option value="" disabled>
-                                                      Gallery ▾
-                                                    </option>
-                                                    {formData.images.map(
-                                                      (img: any, iIdx: number) => (
-                                                        <option key={iIdx} value={img.imageUrl}>
-                                                          Photo {iIdx + 1}
-                                                        </option>
-                                                      ),
-                                                    )}
-                                                    {v.imageUrl && (
-                                                      <option
-                                                        value="__CLEAR__"
-                                                        className="text-rose-600 font-semibold"
-                                                      >
-                                                        ✕ Clear
-                                                      </option>
-                                                    )}
-                                                  </select>
-                                                )}
-                                              </div>
-                                            </div>
+                                          <td className="py-2 px-3 min-w-[180px]">
+                                            <VariantMultiPhotoPicker
+                                              compact
+                                              images={normalizeVariantImages(v)}
+                                              galleryImages={formData.images}
+                                              isUploading={variantUploadingIndex === globalIndex}
+                                              label={`${v.size || ''} ${v.color || ''}`.trim()}
+                                              onUploadFiles={(files) =>
+                                                handleVariantImagesUpload(globalIndex, files)
+                                              }
+                                              onToggleGalleryImage={(url) =>
+                                                handleToggleGalleryImageForVariant(globalIndex, url)
+                                              }
+                                              onSetPrimaryImage={(url) =>
+                                                handleSetPrimaryVariantImage(globalIndex, url)
+                                              }
+                                              onRemoveImage={(url) =>
+                                                handleRemoveVariantImage(globalIndex, url)
+                                              }
+                                            />
                                           </td>
                                           <td className="py-2 px-3 font-bold text-navy">
                                             <div className="flex items-center gap-1.5">
@@ -4503,7 +4388,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase tracking-wider text-[10px]">
                         <tr>
-                          <th className="p-3">Photo</th>
+                          <th className="p-3">Photos</th>
                           <th className="p-3">Size</th>
                           <th className="p-3">Price (₹)</th>
                           <th className="p-3">Stock Units</th>
@@ -4514,82 +4399,25 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                       <tbody className="divide-y divide-slate-100 bg-white">
                         {formData.variants.map((v: any, idx: number) => (
                           <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="p-3">
-                              <div className="flex items-center gap-2">
-                                {v.imageUrl ? (
-                                  <div className="relative w-10 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0 shadow-2xs">
-                                    <img
-                                      src={v.imageUrl}
-                                      alt=""
-                                      loading="lazy"
-                                      decoding="async"
-                                      className="w-full h-full object-cover"
-                                    />
-                                  </div>
-                                ) : (
-                                  <div className="w-10 h-12 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
-                                    <ImageIcon className="w-4 h-4 opacity-40" />
-                                  </div>
-                                )}
-
-                                <div className="flex flex-col gap-1">
-                                  <label className="inline-flex items-center gap-1 px-2 py-0.5 bg-white hover:bg-slate-100 text-navy border border-slate-200 rounded text-[9px] font-bold cursor-pointer transition-colors shadow-2xs">
-                                    {variantUploadingIndex === idx ? (
-                                      <span>Uploading...</span>
-                                    ) : (
-                                      <>
-                                        <Upload className="w-2.5 h-2.5 text-orange" />
-                                        <span>{v.imageUrl ? 'Change' : 'Upload'}</span>
-                                      </>
-                                    )}
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      disabled={variantUploadingIndex === idx}
-                                      onChange={(e) => {
-                                        const file = e.target.files?.[0];
-                                        if (file) handleVariantImageUpload(idx, file);
-                                        e.target.value = '';
-                                      }}
-                                      className="hidden"
-                                    />
-                                  </label>
-
-                                  {formData.images.length > 0 && (
-                                    <select
-                                      defaultValue=""
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (val === '__CLEAR__') {
-                                          handleAssignGalleryImageToVariant(idx, '');
-                                        } else if (val) {
-                                          handleAssignGalleryImageToVariant(idx, val);
-                                        }
-                                        e.target.value = '';
-                                      }}
-                                      className="text-[9px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded px-1 py-0.5 max-w-[85px] outline-none cursor-pointer"
-                                      title="Select from product gallery"
-                                    >
-                                      <option value="" disabled>
-                                        Gallery ▾
-                                      </option>
-                                      {formData.images.map((img: any, iIdx: number) => (
-                                        <option key={iIdx} value={img.imageUrl}>
-                                          Photo {iIdx + 1}
-                                        </option>
-                                      ))}
-                                      {v.imageUrl && (
-                                        <option
-                                          value="__CLEAR__"
-                                          className="text-rose-600 font-semibold"
-                                        >
-                                          ✕ Clear
-                                        </option>
-                                      )}
-                                    </select>
-                                  )}
-                                </div>
-                              </div>
+                            <td className="p-3 min-w-[200px]">
+                              <VariantMultiPhotoPicker
+                                compact
+                                images={normalizeVariantImages(v)}
+                                galleryImages={formData.images}
+                                isUploading={variantUploadingIndex === idx}
+                                label={v.size || `Size ${idx + 1}`}
+                                onUploadFiles={(files) => handleVariantImagesUpload(idx, files)}
+                                onToggleGalleryImage={(url) =>
+                                  handleToggleGalleryImageForVariant(idx, url)
+                                }
+                                onSetPrimaryImage={(url) => handleSetPrimaryVariantImage(idx, url)}
+                                onRemoveImage={(url) => handleRemoveVariantImage(idx, url)}
+                                onCopyToAll={
+                                  formData.variants.length > 1
+                                    ? () => handleCopyVariantPhotosToAll(idx)
+                                    : undefined
+                                }
+                              />
                             </td>
                             <td className="p-3 font-bold text-slate-800">{v.size}</td>
                             <td className="p-3">
@@ -4716,7 +4544,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-slate-100 text-slate-700 font-extrabold uppercase tracking-wider text-[10px]">
                         <tr>
-                          <th className="p-3">Color Photo</th>
+                          <th className="p-3">Color Photos</th>
                           <th className="p-3">Color</th>
                           <th className="p-3">Price (₹)</th>
                           <th className="p-3">Stock Units</th>
@@ -4731,90 +4559,22 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
                           return (
                             <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
-                              <td className="p-3">
-                                <div className="flex items-center gap-2">
-                                  {v.imageUrl ? (
-                                    <div className="relative w-12 h-14 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                                      <img
-                                        src={v.imageUrl}
-                                        alt="Variant"
-                                        loading="lazy"
-                                        decoding="async"
-                                        className="w-full h-full object-cover"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => handleAssignGalleryImageToVariant(idx, '')}
-                                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] font-bold shadow-xs cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
-                                        title="Remove photo"
-                                      >
-                                        ×
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="w-12 h-14 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
-                                      <ImageIcon className="w-5 h-5 opacity-40" />
-                                    </div>
-                                  )}
-
-                                  <div className="flex flex-col gap-1">
-                                    <label className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 text-navy border border-slate-200 rounded-lg text-[10px] font-bold cursor-pointer transition-colors shadow-2xs">
-                                      {isUploadingThis ? (
-                                        <span>Uploading...</span>
-                                      ) : (
-                                        <>
-                                          <Upload className="w-3 h-3 text-orange" />
-                                          <span>{v.imageUrl ? 'Change' : 'Upload'}</span>
-                                        </>
-                                      )}
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        disabled={isUploadingThis}
-                                        onChange={(e) => {
-                                          const file = e.target.files?.[0];
-                                          if (file) handleVariantImageUpload(idx, file);
-                                          e.target.value = '';
-                                        }}
-                                        className="hidden"
-                                      />
-                                    </label>
-
-                                    {formData.images.length > 0 && (
-                                      <select
-                                        defaultValue=""
-                                        onChange={(e) => {
-                                          const val = e.target.value;
-                                          if (val === '__CLEAR__') {
-                                            handleAssignGalleryImageToVariant(idx, '');
-                                          } else if (val) {
-                                            handleAssignGalleryImageToVariant(idx, val);
-                                          }
-                                          e.target.value = '';
-                                        }}
-                                        className="text-[9px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded px-1.5 py-0.5 max-w-[95px] outline-none cursor-pointer"
-                                        title="Select from product gallery"
-                                      >
-                                        <option value="" disabled>
-                                          From Gallery ▾
-                                        </option>
-                                        {formData.images.map((img: any, iIdx: number) => (
-                                          <option key={iIdx} value={img.imageUrl}>
-                                            Photo {iIdx + 1}
-                                          </option>
-                                        ))}
-                                        {v.imageUrl && (
-                                          <option
-                                            value="__CLEAR__"
-                                            className="text-rose-600 font-semibold"
-                                          >
-                                            ✕ Remove Photo
-                                          </option>
-                                        )}
-                                      </select>
-                                    )}
-                                  </div>
-                                </div>
+                              <td className="p-3 min-w-[200px]">
+                                <VariantMultiPhotoPicker
+                                  compact
+                                  images={normalizeVariantImages(v)}
+                                  galleryImages={formData.images}
+                                  isUploading={isUploadingThis}
+                                  label={v.color || `Color ${idx + 1}`}
+                                  onUploadFiles={(files) => handleVariantImagesUpload(idx, files)}
+                                  onToggleGalleryImage={(url) =>
+                                    handleToggleGalleryImageForVariant(idx, url)
+                                  }
+                                  onSetPrimaryImage={(url) =>
+                                    handleSetPrimaryVariantImage(idx, url)
+                                  }
+                                  onRemoveImage={(url) => handleRemoveVariantImage(idx, url)}
+                                />
                               </td>
 
                               <td className="p-3 font-bold text-navy">

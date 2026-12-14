@@ -10,6 +10,7 @@ import { NotificationService } from '@/backend/services/notification.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 import { prisma } from '@/lib/prisma';
 import { doIndianNamesMatch } from '@/shared/utils/gst-eligibility';
+import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
   enforceReturnPolicy,
   sellerProductSchema,
@@ -405,19 +406,20 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 2. Collect & Create Product Images (including any variant-specific images)
+      // 2. Collect & Create Product Images (keep main gallery clean; fallback to variant photos if gallery is empty)
       const allImages = [...(data.images || [])];
-      if (hasVariants) {
+      if (allImages.length === 0 && hasVariants) {
         data.variants!.forEach((v) => {
-          const vUrl = v.imageUrl || v.image;
-          if (vUrl && !allImages.some((img) => img.imageUrl === vUrl)) {
-            allImages.push({
-              imageUrl: vUrl,
-              altText: `${data.name} - ${v.color || 'Variant'}`,
-              isPrimary: false,
-              sortOrder: allImages.length,
-            });
-          }
+          normalizeVariantImages(v).forEach((vUrl) => {
+            if (!allImages.some((img) => img.imageUrl === vUrl)) {
+              allImages.push({
+                imageUrl: vUrl,
+                altText: `${data.name} - ${v.color || 'Variant'}`,
+                isPrimary: false,
+                sortOrder: allImages.length,
+              });
+            }
+          });
         });
       }
 
@@ -441,7 +443,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      // 3. Create Product Variants with Auto-Generated Variant SKUs, Dedicated Image URL & Attributes
+      // 3. Create Product Variants with Auto-Generated Variant SKUs, Dedicated Multi-Image List & Attributes
       if (hasVariants) {
         await tx.productVariant.createMany({
           data: data.variants!.map((v, index) => {
@@ -452,11 +454,19 @@ export async function POST(request: NextRequest) {
 
             const primaryProductImg =
               allImages.find((img) => img.isPrimary)?.imageUrl || allImages[0]?.imageUrl || null;
-            const variantImgUrl = v.imageUrl || v.image || primaryProductImg;
+            const variantImages = normalizeVariantImages(v);
+            const variantImgUrl = variantImages[0] || primaryProductImg;
+
+            const rawVariantAttrs =
+              typeof v.attributes === 'object' && v.attributes !== null ? { ...v.attributes } : {};
+            delete rawVariantAttrs.imageUrl;
+            delete rawVariantAttrs.images;
+
             const attributesPayload = {
               ...(data.attributes || {}),
-              ...(typeof v.attributes === 'object' && v.attributes !== null ? v.attributes : {}),
+              ...rawVariantAttrs,
               ...(variantImgUrl ? { imageUrl: variantImgUrl } : {}),
+              ...(variantImages.length > 0 ? { images: variantImages } : {}),
               ...(v.weight ? { weight: v.weight } : {}),
             };
 

@@ -28,6 +28,7 @@ export interface ProductVariant {
   color?: string;
   size?: string;
   imageUrl?: string;
+  images?: string[];
   image?: string;
 }
 

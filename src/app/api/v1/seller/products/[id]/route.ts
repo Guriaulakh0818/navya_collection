@@ -8,6 +8,7 @@ import { ADMIN_SESSION_COOKIE_NAME, SESSION_COOKIE_NAME } from '@/backend/lib/se
 import { generateVariantSku } from '@/backend/lib/sku-generator';
 import { NotificationService } from '@/backend/services/notification.service';
 import { prisma } from '@/lib/prisma';
+import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
   enforceReturnPolicy,
   sellerProductSchema,
@@ -98,13 +99,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       neck: variantAttrs.neck || '',
       weight: firstVariant?.weight || 500,
       barcode: firstVariant?.barcode || '',
-      variants: product.variants.map((v) => ({
-        ...v,
-        price: Number(v.price),
-        compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : 0,
-        stock: Number(v.stock),
-        imageUrl: v.imageUrl || (v.attributes as any)?.imageUrl || '',
-      })),
+      variants: product.variants.map((v) => {
+        const variantImages = normalizeVariantImages(v as any);
+        return {
+          ...v,
+          price: Number(v.price),
+          compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : 0,
+          stock: Number(v.stock),
+          imageUrl: variantImages[0] || v.imageUrl || (v.attributes as any)?.imageUrl || '',
+          images: variantImages,
+        };
+      }),
     };
 
     return NextResponse.json({ success: true, data: mappedProduct });
@@ -255,19 +260,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         },
       });
 
-      // 2. Refresh Product Images (including variant photos)
+      // 2. Refresh Product Images (keep main gallery clean; fallback to variant photos if gallery is empty)
       const allImages: any[] = data.images ? [...data.images] : [];
-      if (hasVariants && data.variants) {
+      if (allImages.length === 0 && hasVariants && data.variants) {
         data.variants.forEach((v) => {
-          const vUrl = v.imageUrl || v.image;
-          if (vUrl && !allImages.some((img: any) => img.imageUrl === vUrl)) {
-            allImages.push({
-              imageUrl: vUrl,
-              altText: `${data.name} - ${v.color || 'Variant'}`,
-              isPrimary: false,
-              sortOrder: allImages.length,
-            });
-          }
+          normalizeVariantImages(v).forEach((vUrl) => {
+            if (!allImages.some((img: any) => img.imageUrl === vUrl)) {
+              allImages.push({
+                imageUrl: vUrl,
+                altText: `${data.name} - ${v.color || 'Variant'}`,
+                isPrimary: false,
+                sortOrder: allImages.length,
+              });
+            }
+          });
         });
       }
 
@@ -292,7 +298,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         });
       }
 
-      // 3. Refresh Variants with Auto-Generated Variant SKUs, Dedicated Image URL & Dynamic Attributes
+      // 3. Refresh Variants with Auto-Generated Variant SKUs, Dedicated Multi-Image List & Dynamic Attributes
       if (data.variants) {
         await tx.productVariant.deleteMany({ where: { productId: id } });
         if (hasVariants) {
@@ -307,11 +313,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
                 allImages.find((img: any) => img.isPrimary)?.imageUrl ||
                 allImages[0]?.imageUrl ||
                 null;
-              const variantImgUrl = v.imageUrl || v.image || primaryProductImg;
+              const variantImages = normalizeVariantImages(v);
+              const variantImgUrl = variantImages[0] || primaryProductImg;
+
+              const rawVariantAttrs =
+                typeof v.attributes === 'object' && v.attributes !== null
+                  ? { ...v.attributes }
+                  : {};
+              delete rawVariantAttrs.imageUrl;
+              delete rawVariantAttrs.images;
+
               const attributesPayload = {
                 ...(data.attributes || {}),
-                ...(typeof v.attributes === 'object' && v.attributes !== null ? v.attributes : {}),
+                ...rawVariantAttrs,
                 ...(variantImgUrl ? { imageUrl: variantImgUrl } : {}),
+                ...(variantImages.length > 0 ? { images: variantImages } : {}),
                 ...(v.weight ? { weight: v.weight } : {}),
               };
 

@@ -14,6 +14,7 @@ export const variantSchema = z
     stock: z.number().int().nonnegative('Stock cannot be negative'),
     weight: z.number().optional().nullable(),
     imageUrl: z.string().optional().nullable(),
+    images: z.array(z.string()).optional().nullable(),
     image: z.string().optional().nullable(),
     attributes: z.record(z.string(), z.any()).optional().nullable(),
   })

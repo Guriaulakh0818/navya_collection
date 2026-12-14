@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { resolveAttributeTemplate } from '@/config/product-attribute-engine';
 import { SellerProductForm } from '@/frontend/features/seller/components/SellerProductForm';
 import { prisma } from '@/lib/prisma';
+import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
 export const metadata: Metadata = {
   title: 'Edit Product Listing | JiivaaKart Merchant Portal',
@@ -89,19 +90,23 @@ export default async function EditSellerProductPage({
       isPrimary: img.isPrimary,
       sortOrder: img.sortOrder,
     })),
-    variants: product.variants.map((v) => ({
-      id: v.id,
-      sku: v.sku,
-      barcode: v.barcode || '',
-      price: Number(v.price),
-      compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : undefined,
-      stock: Number(v.stock),
-      size: v.size || '',
-      color: v.color || '',
-      imageUrl: v.imageUrl || (v.attributes as any)?.imageUrl || '',
-      weight: v.weight ? Number(v.weight) : undefined,
-      attributes: v.attributes || {},
-    })),
+    variants: product.variants.map((v) => {
+      const variantImages = normalizeVariantImages(v as any);
+      return {
+        id: v.id,
+        sku: v.sku,
+        barcode: v.barcode || '',
+        price: Number(v.price),
+        compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : undefined,
+        stock: Number(v.stock),
+        size: v.size || '',
+        color: v.color || '',
+        imageUrl: variantImages[0] || v.imageUrl || (v.attributes as any)?.imageUrl || '',
+        images: variantImages,
+        weight: v.weight ? Number(v.weight) : undefined,
+        attributes: v.attributes || {},
+      };
+    }),
   };
 
   return <SellerProductForm productId={id} initialData={serializedProduct} />;
