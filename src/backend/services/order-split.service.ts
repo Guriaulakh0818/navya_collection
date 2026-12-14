@@ -8,6 +8,7 @@ import {
 
 import { CouponService } from '@/features/coupons/services/coupon.service';
 import { prisma } from '@/lib/prisma';
+import { evaluateCartPaymentModes } from '@/shared/utils/product-payment';
 
 import { CommissionService } from './commission.service';
 import { Founding50Service } from './founding-50.service';
@@ -70,8 +71,31 @@ export class OrderSplitService {
     });
     if (!stateCheck.allowed) {
       throw new Error(
-        `[GST_STATE_RESTRICTION] ${stateCheck.restrictedItems[0]?.reason || 'Non-GST seller can only deliver within its registered state.'}`,
+        `[GST_STATE_RESTRICTION] ${stateCheck.restrictedItems[0]?.reason || 'Currently your area is unserviceable.'}`,
       );
+    }
+
+    // Enforce product-level payment mode (COD_ONLY vs PREPAID_ONLY)
+    const productIds = Array.from(new Set(items.map((i) => i.productId).filter(Boolean)));
+    if (productIds.length > 0) {
+      const productModes = await prisma.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, paymentMode: true },
+      });
+      const paymentEval = evaluateCartPaymentModes(productModes);
+      if (paymentEval.hasConflict && paymentEval.conflictReason) {
+        throw new Error(`[PAYMENT_MODE_RESTRICTION] ${paymentEval.conflictReason}`);
+      }
+      if (paymentMethod === 'COD' && !paymentEval.allowsCod && paymentEval.codBlockedReason) {
+        throw new Error(`[PAYMENT_MODE_RESTRICTION] ${paymentEval.codBlockedReason}`);
+      }
+      if (
+        paymentMethod !== 'COD' &&
+        !paymentEval.allowsPrepaid &&
+        paymentEval.prepaidBlockedReason
+      ) {
+        throw new Error(`[PAYMENT_MODE_RESTRICTION] ${paymentEval.prepaidBlockedReason}`);
+      }
     }
 
     // 1. Group items by shopId

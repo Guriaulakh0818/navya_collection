@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Boxes,
   CheckCircle2,
+  CreditCard,
   Globe,
   HelpCircle,
   ImageIcon,
@@ -23,6 +24,7 @@ import {
   Truck,
   Upload,
   Video,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -212,6 +214,7 @@ function getDefaultFormData(init?: any) {
     manufacturerDetails: init?.manufacturerDetails || 'JiivaaKart Artisan Partner, India',
     status: init?.status || 'active',
     returnPolicyType: init?.returnPolicyType || 'RETURN_AND_REPLACEMENT',
+    paymentMode: (init?.paymentMode || 'BOTH') as 'BOTH' | 'PREPAID_ONLY' | 'COD_ONLY',
     categoryId: init?.categoryId || '',
     metaTitle: init?.metaTitle || '',
     metaDescription: init?.metaDescription || '',
@@ -524,6 +527,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       manufacturerDetails: initialData.manufacturerDetails || 'JiivaaKart Artisan Partner, India',
       status: initialData.status || 'active',
       returnPolicyType: initialData.returnPolicyType || 'RETURN_AND_REPLACEMENT',
+      paymentMode: (initialData.paymentMode || 'BOTH') as 'BOTH' | 'PREPAID_ONLY' | 'COD_ONLY',
       categoryId: initialData.categoryId || '',
       metaTitle: initialData.metaTitle || '',
       metaDescription: initialData.metaDescription || '',
@@ -633,6 +637,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             manufacturerDetails: prod.manufacturerDetails || 'JiivaaKart Artisan Partner, India',
             status: prod.status || 'active',
             returnPolicyType: prod.returnPolicyType || 'RETURN_AND_REPLACEMENT',
+            paymentMode: (prod.paymentMode || 'BOTH') as 'BOTH' | 'PREPAID_ONLY' | 'COD_ONLY',
             categoryId: prod.categoryId || '',
             metaTitle: prod.metaTitle || '',
             metaDescription: prod.metaDescription || '',
@@ -3586,6 +3591,132 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             <strong>Enforced by JiivaaKart Marketplace:</strong> Sellers cannot input arbitrary
             return days. When an order is placed, this policy is permanently locked to that order.
           </span>
+        </div>
+
+        {/* Accepted Payment Modes: COD vs Prepaid */}
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div>
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5 sm:gap-2">
+              <Wallet className="w-4 h-4 text-orange shrink-0" />{' '}
+              {t('form.sectionPaymentTitle', 'Accepted Payment Options (COD / Prepaid)')}{' '}
+              <span className="text-rose-500">*</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Choose whether customers can pay via Cash on Delivery (COD), Online Prepaid, or both
+              for this product.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* COD + Prepaid */}
+            <div
+              onClick={() => setFormData({ ...formData, paymentMode: 'BOTH' })}
+              className={`p-4 rounded-2xl border-2 cursor-pointer transition-all relative ${
+                formData.paymentMode === 'BOTH'
+                  ? 'border-orange bg-orange/5 ring-2 ring-orange/20 shadow-xs'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  Recommended • Highest Conversion
+                </span>
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                    formData.paymentMode === 'BOTH'
+                      ? 'border-orange bg-orange text-white'
+                      : 'border-slate-300 bg-white'
+                  }`}
+                >
+                  {formData.paymentMode === 'BOTH' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                </div>
+              </div>
+              <h4 className="font-extrabold text-navy text-sm mb-1 flex items-center gap-1.5">
+                <Wallet className="w-4 h-4 text-orange shrink-0" />
+                Both COD &amp; Prepaid
+              </h4>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Customers can choose either Cash on Delivery or Online Prepaid (UPI, Cards,
+                NetBanking) at checkout.
+              </p>
+            </div>
+
+            {/* Prepaid Only */}
+            <div
+              onClick={() => setFormData({ ...formData, paymentMode: 'PREPAID_ONLY' })}
+              className={`p-4 rounded-2xl border-2 cursor-pointer transition-all relative ${
+                formData.paymentMode === 'PREPAID_ONLY'
+                  ? 'border-orange bg-orange/5 ring-2 ring-orange/20 shadow-xs'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-navy/10 text-navy border border-navy/20">
+                  Zero RTO Risk
+                </span>
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                    formData.paymentMode === 'PREPAID_ONLY'
+                      ? 'border-orange bg-orange text-white'
+                      : 'border-slate-300 bg-white'
+                  }`}
+                >
+                  {formData.paymentMode === 'PREPAID_ONLY' && (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                </div>
+              </div>
+              <h4 className="font-extrabold text-navy text-sm mb-1 flex items-center gap-1.5">
+                <CreditCard className="w-4 h-4 text-navy shrink-0" />
+                Prepaid Only (Online)
+              </h4>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                COD is disabled for this item. Customers must pay online via UPI, Cards, or
+                NetBanking.
+              </p>
+            </div>
+
+            {/* COD Only */}
+            <div
+              onClick={() => setFormData({ ...formData, paymentMode: 'COD_ONLY' })}
+              className={`p-4 rounded-2xl border-2 cursor-pointer transition-all relative ${
+                formData.paymentMode === 'COD_ONLY'
+                  ? 'border-orange bg-orange/5 ring-2 ring-orange/20 shadow-xs'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                  Cash on Delivery Only
+                </span>
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                    formData.paymentMode === 'COD_ONLY'
+                      ? 'border-orange bg-orange text-white'
+                      : 'border-slate-300 bg-white'
+                  }`}
+                >
+                  {formData.paymentMode === 'COD_ONLY' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                </div>
+              </div>
+              <h4 className="font-extrabold text-navy text-sm mb-1 flex items-center gap-1.5">
+                <Wallet className="w-4 h-4 text-amber-600 shrink-0" />
+                COD Only
+              </h4>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Online Prepaid is disabled. Customers pay Cash on Delivery (marketplace ₹5,000 COD
+                order limit applies).
+              </p>
+            </div>
+          </div>
+
+          {formData.paymentMode === 'COD_ONLY' && Number(formData.price || 0) > 5000 && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] font-semibold text-amber-900">
+              Note: This product&apos;s selling price exceeds ₹5,000, while marketplace policy caps
+              COD orders at ₹5,000. Consider selecting &quot;Both COD &amp; Prepaid&quot; or
+              &quot;Prepaid Only&quot; so customers can still buy this item.
+            </div>
+          )}
         </div>
       </div>
 

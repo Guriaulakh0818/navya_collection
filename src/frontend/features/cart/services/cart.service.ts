@@ -106,6 +106,7 @@ export class CartService {
           availableStock,
           image: primaryImage,
           subtotal: itemSubtotal,
+          paymentMode: (item.product as any)?.paymentMode || 'BOTH',
         };
       });
 

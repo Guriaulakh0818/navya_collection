@@ -50,14 +50,14 @@ export async function POST(request: NextRequest) {
     const isClientBlocked =
       typeof error?.message === 'string' &&
       (error.message.includes('[GST_STATE_RESTRICTION]') ||
+        error.message.includes('[PAYMENT_MODE_RESTRICTION]') ||
         error.message.includes('Cart items are required'));
     return NextResponse.json(
       {
         success: false,
-        message: (error.message || 'Checkout order split execution failed.').replace(
-          '[GST_STATE_RESTRICTION] ',
-          '',
-        ),
+        message: (error.message || 'Checkout order split execution failed.')
+          .replace('[GST_STATE_RESTRICTION] ', '')
+          .replace('[PAYMENT_MODE_RESTRICTION] ', ''),
       },
       { status: isClientBlocked ? 400 : 500 },
     );

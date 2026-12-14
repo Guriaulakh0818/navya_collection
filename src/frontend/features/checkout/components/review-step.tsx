@@ -182,13 +182,27 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
       if (json.success && json.data) {
         setPreviewData(json.data);
 
-        // Pre-set payment method in context
-        const selected = json.data.paymentMethods.find((m: any) => m.id === selectedPaymentMethod);
-        if (selected) {
+        const currentMethodObj = json.data.paymentMethods.find(
+          (m: any) => m.id === selectedPaymentMethod,
+        );
+        const fallbackAvailable = json.data.paymentMethods.find((m: any) => m.isAvailable);
+
+        if (currentMethodObj && !currentMethodObj.isAvailable && fallbackAvailable) {
+          setSelectedPaymentMethod(fallbackAvailable.id);
+          setPaymentNotice(
+            currentMethodObj.description ||
+              `Switched to ${fallbackAvailable.name} because ${currentMethodObj.name} is unavailable for this cart.`,
+          );
           setPaymentMethod({
-            id: selected.id,
-            name: selected.name,
-            description: selected.description,
+            id: fallbackAvailable.id,
+            name: fallbackAvailable.name,
+            description: fallbackAvailable.description,
+          });
+        } else if (currentMethodObj) {
+          setPaymentMethod({
+            id: currentMethodObj.id,
+            name: currentMethodObj.name,
+            description: currentMethodObj.description,
           });
         }
       } else {
@@ -905,12 +919,18 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
             disabled={
               isPlacing ||
               !previewData.isServiceable ||
+              !previewData.paymentMethods?.some(
+                (m) => m.id === selectedPaymentMethod && m.isAvailable,
+              ) ||
               (previewData.availableCount !== undefined && previewData.availableCount === 0)
             }
             className={`w-full sm:w-auto flex-1 sm:flex-initial rounded-full font-extrabold text-xs sm:text-sm px-6 py-3.5 sm:py-4 transition-all flex items-center justify-center gap-2 text-center break-words ${
               previewData.availableCount === 0 ||
               previewData.hasStateRestrictedItems ||
-              !previewData.isServiceable
+              !previewData.isServiceable ||
+              !previewData.paymentMethods?.some(
+                (m) => m.id === selectedPaymentMethod && m.isAvailable,
+              )
                 ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                 : 'bg-orange hover:bg-orange-600 text-white shadow-lg active:scale-[0.99] cursor-pointer'
             }`}

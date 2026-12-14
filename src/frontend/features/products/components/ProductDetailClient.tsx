@@ -34,6 +34,7 @@ import { useRouter } from 'next/navigation';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import { normalizeProductPaymentMode } from '@/shared/utils/product-payment';
 import {
   useAuthStore,
   useCartStore,
@@ -150,6 +151,7 @@ export function ProductDetailClient({
     () => canSellerDeliverToState(product?.shop || {}, mounted ? customerState : ''),
     [product?.shop, customerState, mounted],
   );
+  const productPaymentMode = normalizeProductPaymentMode(product?.paymentMode);
 
   const handleCheckPincode = async () => {
     const cleanPin = pincodeInput.replace(/\D/g, '').slice(0, 6);
@@ -498,6 +500,7 @@ export function ProductDetailClient({
           shopName: product.shop?.name || 'Independent Boutique',
           shopSlug: product.shop?.slug || 'shop',
           shopLogo: product.shop?.logo,
+          paymentMode: productPaymentMode,
           buyNow: false,
         };
         sessionStorage.setItem('jiivaa_pending_cart_item', JSON.stringify(pendingItem));
@@ -527,6 +530,7 @@ export function ProductDetailClient({
       shopName: product.shop?.name || 'Independent Boutique',
       shopSlug: product.shop?.slug || 'shop',
       shopLogo: product.shop?.logo,
+      paymentMode: productPaymentMode,
     });
   };
 
@@ -598,6 +602,7 @@ export function ProductDetailClient({
           shopName: product.shop?.name || 'Independent Boutique',
           shopSlug: product.shop?.slug || 'shop',
           shopLogo: product.shop?.logo,
+          paymentMode: productPaymentMode,
           buyNow: true,
         };
         sessionStorage.setItem('jiivaa_pending_cart_item', JSON.stringify(pendingItem));
@@ -1341,10 +1346,18 @@ export function ProductDetailClient({
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <div>
                 <strong className="block text-navy font-bold text-[10.5px] sm:text-[11px] leading-tight">
-                  N-Assured Quality
+                  {productPaymentMode === 'PREPAID_ONLY'
+                    ? 'Prepaid Payment Only'
+                    : productPaymentMode === 'COD_ONLY'
+                      ? 'Cash on Delivery Only'
+                      : 'COD & Online Payment'}
                 </strong>
                 <span className="text-[9.5px] sm:text-[10px] text-slate-500 leading-tight">
-                  Verified boutique
+                  {productPaymentMode === 'PREPAID_ONLY'
+                    ? 'UPI, Cards, NetBanking'
+                    : productPaymentMode === 'COD_ONLY'
+                      ? 'Pay on doorstep delivery'
+                      : 'UPI, Cards & COD available'}
                 </span>
               </div>
             </div>
@@ -1593,8 +1606,11 @@ export function ProductDetailClient({
                 Secure &amp; Protected Checkout
               </h4>
               <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
-                100% safe payments powered by SSL 256-bit encryption. UPI (GPay, PhonePe), Cards,
-                NetBanking, and Cash on Delivery supported.
+                {productPaymentMode === 'PREPAID_ONLY'
+                  ? '100% safe prepaid checkout powered by SSL 256-bit encryption. UPI (GPay, PhonePe), Cards, and NetBanking supported (Prepaid only).'
+                  : productPaymentMode === 'COD_ONLY'
+                    ? 'Cash on Delivery supported for this product — pay easily when your parcel arrives at your doorstep.'
+                    : '100% safe payments powered by SSL 256-bit encryption. UPI (GPay, PhonePe), Cards, NetBanking, and Cash on Delivery supported.'}
               </p>
             </div>
           </div>

@@ -413,6 +413,9 @@ model Product {
   specialShippingMode String?  @default("STANDARD") // STANDARD, SPECIAL, FREE, SELLER_FUNDED, NAVYA_FUNDED, EXCLUDED
   specialShippingRate Decimal? @db.Decimal(10, 2)
 
+  // Payment Mode Policy (BOTH, PREPAID_ONLY, COD_ONLY)
+  paymentMode String @default("BOTH") // BOTH, PREPAID_ONLY, COD_ONLY
+
   // BM-06 Tax & HSN Configuration
   taxRate Decimal? @default(0) @db.Decimal(5, 2)
   hsnCode String?

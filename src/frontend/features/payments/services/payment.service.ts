@@ -89,6 +89,17 @@ export class PaymentService {
         };
       }
 
+      const onlineMethod = preview.paymentMethods?.find((m: any) => m.id === 'ONLINE');
+      if (onlineMethod && !onlineMethod.isAvailable) {
+        return {
+          success: false,
+          message:
+            onlineMethod.description ||
+            'Online Prepaid payment is unavailable for one or more items in your cart.',
+          statusCode: 400,
+        };
+      }
+
       // 2. Authoritative Grand Total in Paise (1 INR = 100 Paise)
       const amountInPaise = Math.round(Number(preview.grandTotal) * 100);
 
@@ -434,18 +445,27 @@ export class PaymentService {
         };
       }
 
-      // 2. Authoritative ₹5,000 Selling-Price Subtotal Cap (BM-07 Section 2)
-      // The ₹5,000 limit applies ONLY to the product selling-price subtotal.
+      // 2. Authoritative ₹5,000 Selling-Price Subtotal Cap & Seller COD Eligibility
+      const codMethod = preview.paymentMethods?.find((m: any) => m.id === 'COD');
       if (preview.subtotal > 5000 || !preview.isCodEligible) {
+        const policyWarning = (preview as any).warnings?.find(
+          (w: string) =>
+            w.toLowerCase().includes('prepaid') ||
+            w.toLowerCase().includes('conflicting') ||
+            w.toLowerCase().includes('cash on delivery'),
+        );
         return {
           success: false,
           message:
-            preview.subtotal > 5000
-              ? 'Cash on Delivery is unavailable for orders where product selling price exceeds ₹5,000.'
-              : (preview as any).warnings?.find((w: string) =>
-                  w.toLowerCase().includes('cash on delivery'),
-                ) ||
-                'Cash on Delivery is unavailable for orders where product selling price exceeds ₹5,000.',
+            codMethod?.badge === 'PREPAID ONLY' || (preview as any).hasPaymentModeConflict
+              ? policyWarning ||
+                codMethod?.description ||
+                'Cash on Delivery is unavailable for one or more items in your cart.'
+              : preview.subtotal > 5000
+                ? 'Cash on Delivery is unavailable for orders where product selling price exceeds ₹5,000.'
+                : policyWarning ||
+                  codMethod?.description ||
+                  'Cash on Delivery is unavailable for this order.',
           statusCode: 400,
         };
       }
@@ -459,6 +479,17 @@ export class PaymentService {
           success: false,
           message:
             'All items in your cart are currently unavailable. Please remove them to proceed.',
+          statusCode: 400,
+        };
+      }
+
+      const onlineMethod = preview.paymentMethods?.find((m: any) => m.id === 'ONLINE');
+      if (onlineMethod && !onlineMethod.isAvailable) {
+        return {
+          success: false,
+          message:
+            onlineMethod.description ||
+            'Online Prepaid payment is unavailable for one or more items in your cart.',
           statusCode: 400,
         };
       }

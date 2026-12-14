@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import { AppliedCoupon } from '@/features/coupons/components/CouponInputCard';
+import type { ProductPaymentMode } from '@/shared/utils/product-payment';
 
 export interface CartStoreItem {
   id: string;
@@ -31,6 +32,7 @@ export interface CartStoreItem {
   inStock?: boolean;
   availabilityStatus?: 'AVAILABLE' | 'OUT_OF_STOCK' | 'DELETED' | 'INACTIVE';
   availabilityMessage?: string;
+  paymentMode?: ProductPaymentMode;
 }
 
 export interface CartCalculatedTotals {
@@ -80,6 +82,7 @@ interface CartStore extends CartCalculatedTotals {
     shopName?: string;
     shopSlug?: string;
     shopLogo?: string;
+    paymentMode?: ProductPaymentMode;
   }) => Promise<void>;
   updateQuantity: (itemIdOrProductId: string, quantity: number) => Promise<void>;
   removeItem: (itemIdOrProductId: string, variantId?: string | null) => Promise<void>;

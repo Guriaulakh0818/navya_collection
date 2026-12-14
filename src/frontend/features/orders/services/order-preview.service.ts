@@ -12,6 +12,10 @@ import { ensureUserExists } from '@/lib/ensure-user';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { hasValidGst } from '@/shared/utils/gst-eligibility';
+import {
+  evaluateCartPaymentModes,
+  normalizeProductPaymentMode,
+} from '@/shared/utils/product-payment';
 
 import { OrderPreviewQueryInput } from '../schemas/order-preview.schema';
 
@@ -328,6 +332,7 @@ export class OrderPreviewService {
             subtotal: itemSubtotal,
             taxRate,
             taxAmount: CommissionService.roundMoney((itemSubtotal * taxRate) / (100 + taxRate)),
+            paymentMode: normalizeProductPaymentMode((dbProduct as any)?.paymentMode),
           };
         });
 
@@ -599,7 +604,15 @@ export class OrderPreviewService {
         } catch {}
       }
 
-      const isCodEligible = subtotal <= 5000 && availableItems.length > 0 && !isHighRtoRisk;
+      const paymentPolicy = evaluateCartPaymentModes(availableItems);
+      const isCodEligible =
+        subtotal <= 5000 &&
+        availableItems.length > 0 &&
+        !isHighRtoRisk &&
+        paymentPolicy.allowsCod &&
+        !paymentPolicy.hasConflict;
+      const isOnlineEligible =
+        availableItems.length > 0 && paymentPolicy.allowsPrepaid && !paymentPolicy.hasConflict;
 
       let codFee = 0;
       let codFeeTax = 0;
@@ -706,9 +719,13 @@ export class OrderPreviewService {
         });
       }
 
-      if (input.paymentMethod === 'COD') {
+      if (paymentPolicy.hasConflict && paymentPolicy.conflictReason) {
+        warnings.push(paymentPolicy.conflictReason);
+      } else if (input.paymentMethod === 'COD') {
         if (!isCodEligible) {
-          if (isHighRtoRisk) {
+          if (paymentPolicy.codBlockedReason) {
+            warnings.push(paymentPolicy.codBlockedReason);
+          } else if (isHighRtoRisk) {
             warnings.push(
               'Cash on Delivery is unavailable on this account due to previous courier delivery exceptions. Please complete your order via Online Payment (UPI / Cards).',
             );
@@ -725,6 +742,9 @@ export class OrderPreviewService {
           );
         }
       } else {
+        if (!isOnlineEligible && paymentPolicy.prepaidBlockedReason) {
+          warnings.push(paymentPolicy.prepaidBlockedReason);
+        }
         grandTotal = CommissionService.roundMoney(netSubtotal + shipping + tax);
       }
 
@@ -734,9 +754,17 @@ export class OrderPreviewService {
           id: 'ONLINE',
           code: 'RAZORPAY',
           name: 'Online Payment (Razorpay)',
-          description: 'UPI, Credit/Debit Cards, NetBanking, Wallets',
-          isAvailable: availableItems.length > 0,
-          badge: 'INSTANT CONFIRMATION',
+          description: isOnlineEligible
+            ? 'UPI, Credit/Debit Cards, NetBanking, Wallets'
+            : paymentPolicy.conflictReason ||
+              paymentPolicy.prepaidBlockedReason ||
+              'Online payment is unavailable for one or more items in your cart.',
+          isAvailable: isOnlineEligible,
+          badge: isOnlineEligible
+            ? 'INSTANT CONFIRMATION'
+            : paymentPolicy.hasCodOnlyItems
+              ? 'COD ONLY'
+              : 'UNAVAILABLE',
         },
         {
           id: 'COD',
@@ -744,11 +772,17 @@ export class OrderPreviewService {
           name: 'Cash on Delivery (COD)',
           description: isCodEligible
             ? 'Pay cash upon package arrival at your doorstep (1.5% COD handling fee applies)'
-            : isHighRtoRisk
-              ? 'COD disabled due to prior courier return history. Please choose Online Payment.'
-              : 'Cash on Delivery is unavailable for orders with product value exceeding ₹5,000',
+            : paymentPolicy.conflictReason ||
+              paymentPolicy.codBlockedReason ||
+              (isHighRtoRisk
+                ? 'COD disabled due to prior courier return history. Please choose Online Payment.'
+                : 'Cash on Delivery is unavailable for orders with product value exceeding ₹5,000'),
           isAvailable: isCodEligible,
-          badge: isCodEligible ? 'PAY ON DELIVERY (1.5% FEE)' : 'UNAVAILABLE ABOVE ₹5,000',
+          badge: isCodEligible
+            ? 'PAY ON DELIVERY (1.5% FEE)'
+            : paymentPolicy.hasPrepaidOnlyItems
+              ? 'PREPAID ONLY'
+              : 'UNAVAILABLE ABOVE ₹5,000',
         },
       ];
 
@@ -781,10 +815,15 @@ export class OrderPreviewService {
           warnings,
           hasStateRestrictedItems: !stateCheck.allowed,
           stateRestrictedItems: stateCheck.restrictedItems,
+          hasPaymentModeConflict: paymentPolicy.hasConflict,
           hasUnavailableItems: unavailableItems.length > 0,
           unavailableCount: unavailableItems.length,
           availableCount: availableItems.length,
-          isOrderable: availableItems.length > 0 && isServiceable && stateCheck.allowed,
+          isOrderable:
+            availableItems.length > 0 &&
+            isServiceable &&
+            stateCheck.allowed &&
+            !paymentPolicy.hasConflict,
         },
       };
     } catch (error: any) {

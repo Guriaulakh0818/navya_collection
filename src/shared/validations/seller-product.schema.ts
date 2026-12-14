@@ -119,6 +119,9 @@ export const sellerProductSchema = z
     replacementAllowed: z.boolean().optional().nullable(),
     replacementWindowDays: z.number().int().optional().nullable(),
 
+    // Accepted Payment Modes (BOTH = COD + Prepaid, PREPAID_ONLY, COD_ONLY)
+    paymentMode: z.enum(['BOTH', 'PREPAID_ONLY', 'COD_ONLY']).default('BOTH'),
+
     // SEO
     metaTitle: z.string().optional().nullable(),
     metaDescription: z.string().optional().nullable(),

@@ -397,6 +397,7 @@ export async function POST(request: NextRequest) {
           returnWindowDays: policy.returnWindowDays,
           replacementAllowed: policy.replacementAllowed,
           replacementWindowDays: policy.replacementWindowDays,
+          paymentMode: data.paymentMode || 'BOTH',
           metaTitle: data.metaTitle || null,
           metaDescription: data.metaDescription || null,
           metaKeywords: metaKeywordsUpdate || null,

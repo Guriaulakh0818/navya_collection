@@ -576,11 +576,30 @@ export async function ensureOrderSchemaSynced(force = false): Promise<void> {
             "uploaderId" TEXT NOT NULL,
             "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
           );
-          CREATE INDEX IF NOT EXISTS "seller_packing_proofs_orderId_idx" ON "seller_packing_proofs"("orderId");
-          CREATE INDEX IF NOT EXISTS "seller_packing_proofs_vendorOrderId_idx" ON "seller_packing_proofs"("vendorOrderId");
-          CREATE INDEX IF NOT EXISTS "seller_packing_proofs_shopId_idx" ON "seller_packing_proofs"("shopId");
         `,
           'CREATE_SELLER_PACKING_PROOFS_TABLE',
+        ),
+        runSafeSql(
+          `
+          ALTER TABLE "products"
+            ADD COLUMN IF NOT EXISTS "paymentMode" TEXT NOT NULL DEFAULT 'BOTH';
+        `,
+          'PRODUCT_PAYMENT_MODE_GUARD',
+        ),
+      ]);
+
+      await Promise.all([
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "seller_packing_proofs_orderId_idx" ON "seller_packing_proofs"("orderId");`,
+          'IDX_PACKING_PROOF_ORDER',
+        ),
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "seller_packing_proofs_vendorOrderId_idx" ON "seller_packing_proofs"("vendorOrderId");`,
+          'IDX_PACKING_PROOF_VENDOR_ORDER',
+        ),
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "seller_packing_proofs_shopId_idx" ON "seller_packing_proofs"("shopId");`,
+          'IDX_PACKING_PROOF_SHOP',
         ),
       ]);
 
