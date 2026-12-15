@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
+import { FOOTWEAR_CONVERSION_CHART } from '@/shared/config/footwear-sizes';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
 import { normalizeProductPaymentMode } from '@/shared/utils/product-payment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
@@ -813,6 +814,29 @@ export function ProductDetailClient({
       cat.includes('pant')
     );
   }, [product.category]);
+
+  const isFootwear = useMemo(() => {
+    const catText =
+      `${product.category?.name || ''} ${product.category?.slug || ''} ${product.name || ''}`.toLowerCase();
+    const hasFootwearSize = (product.variants || []).some((v: any) =>
+      /^(uk|us|eu|ind)\s+\d+|\d+(\.\d+)?\s*cm$/i.test(String(v?.size || '').trim()),
+    );
+    return (
+      hasFootwearSize ||
+      catText.includes('footwear') ||
+      catText.includes('shoe') ||
+      catText.includes('sneaker') ||
+      catText.includes('heel') ||
+      catText.includes('sandal') ||
+      catText.includes('jutti') ||
+      catText.includes('mojari') ||
+      catText.includes('loafer') ||
+      catText.includes('boot') ||
+      catText.includes('clog') ||
+      catText.includes('flip-flop') ||
+      catText.includes('slipper')
+    );
+  }, [product.category, product.name, product.variants]);
 
   const isKids = useMemo(() => {
     const cat = (product.category?.name || '').toLowerCase();
@@ -1887,10 +1911,55 @@ export function ProductDetailClient({
       >
         <div className="space-y-4 text-xs">
           <p className="text-slate-600 font-medium">
-            Standard Indian sizing measurements in inches for this product category:
+            {isFootwear
+              ? 'International Footwear Conversion Chart (UK / IND, US, Euro EU & Foot Length in CM):'
+              : 'Standard Indian sizing measurements in inches for this product category:'}
           </p>
 
-          {isBottomwear ? (
+          {isFootwear ? (
+            (() => {
+              const catText = `${product.category?.name || ''} ${product.name || ''}`.toLowerCase();
+              const footwearGroup = isKids
+                ? 'KIDS'
+                : catText.includes('women') || catText.includes('heel') || catText.includes('flat')
+                  ? 'WOMEN'
+                  : 'MEN';
+              const rows = FOOTWEAR_CONVERSION_CHART[footwearGroup];
+              return (
+                <div className="space-y-3">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-100 text-navy font-extrabold">
+                        <tr>
+                          <th className="p-2.5 border-r border-b border-slate-200">UK / IND</th>
+                          <th className="p-2.5 border-r border-b border-slate-200">US Size</th>
+                          <th className="p-2.5 border-r border-b border-slate-200">Euro (EU)</th>
+                          <th className="p-2.5 border-b border-slate-200">Foot Length (CM)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {rows.map((r) => (
+                          <tr key={r.uk}>
+                            <td className="p-2.5 border-r border-slate-200 font-bold text-navy">
+                              {r.uk}
+                            </td>
+                            <td className="p-2.5 border-r border-slate-200">{r.us}</td>
+                            <td className="p-2.5 border-r border-slate-200">{r.eu}</td>
+                            <td className="p-2.5">{r.cm}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Tip: Stand barefoot on a sheet of paper against a wall, mark the longest toe,
+                    and measure heel-to-toe length in centimeters (CM) to pick your exact UK/US/EU
+                    size.
+                  </p>
+                </div>
+              );
+            })()
+          ) : isBottomwear ? (
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-100 text-navy font-extrabold">

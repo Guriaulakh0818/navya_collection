@@ -46,6 +46,18 @@ import {
 } from '@/config/product-attribute-engine';
 import { AiStudioEnhancerModal } from '@/frontend/features/seller/components/AiStudioEnhancerModal';
 import { VariantMultiPhotoPicker } from '@/frontend/features/seller/components/VariantMultiPhotoPicker';
+import { VariantSizeSelectorPanel } from '@/frontend/features/seller/components/VariantSizeSelectorPanel';
+import {
+  FOOTWEAR_AUDIENCES,
+  FOOTWEAR_SIZE_STANDARDS,
+  FootwearAudience,
+  FootwearStandard,
+  getAllFootwearPresetSizes,
+  getFootwearSizes,
+  inferFootwearAudience,
+  inferFootwearStandardFromSizes,
+  isFootwearSizeSystem,
+} from '@/shared/config/footwear-sizes';
 import {
   autoCategorizeProduct,
   ExtractedAttributes,
@@ -399,9 +411,38 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     return resolveAttributeTemplate(primaryCategoryId, formData.productType);
   }, [primaryCategoryId, formData.productType]);
 
+  const isFootwearProduct = isFootwearSizeSystem(activeTemplate.sizeSystemId);
+  const [footwearStandard, setFootwearStandard] = useState<FootwearStandard>(() =>
+    inferFootwearStandardFromSizes(initialVariants.map((v: any) => v?.size || '')),
+  );
+  const [footwearAudience, setFootwearAudience] = useState<FootwearAudience>(() =>
+    inferFootwearAudience(
+      activeTemplate.sizeSystemId,
+      initialData?.categoryId,
+      initialData?.productType,
+    ),
+  );
+
+  useEffect(() => {
+    if (isFootwearSizeSystem(activeTemplate.sizeSystemId)) {
+      setFootwearAudience(
+        inferFootwearAudience(activeTemplate.sizeSystemId, primaryCategoryId, formData.productType),
+      );
+    }
+  }, [activeTemplate.sizeSystemId, primaryCategoryId, formData.productType]);
+
   const activeSizeOptions = useMemo(() => {
+    if (isFootwearProduct) {
+      return getFootwearSizes(footwearAudience, footwearStandard);
+    }
     return resolveSizeSystem(primaryCategoryId, formData.productType);
-  }, [primaryCategoryId, formData.productType]);
+  }, [
+    isFootwearProduct,
+    footwearAudience,
+    footwearStandard,
+    primaryCategoryId,
+    formData.productType,
+  ]);
 
   // Derive initial department and subcategory from activeTemplate
   const currentHierarchy = useMemo(() => {
@@ -517,8 +558,14 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     }
 
     // Refresh selected sizes to align with newly selected category's size system
+    const allFootwearSizes = getAllFootwearPresetSizes();
+    const isTargetFootwear = isFootwearSizeSystem(targetTemplate.sizeSystemId);
     setSelectedSizes((prev) => {
-      return prev.filter((sz) => targetSizes.includes(sz));
+      return prev.filter((sz) =>
+        isTargetFootwear
+          ? targetSizes.includes(sz) || allFootwearSizes.has(sz)
+          : targetSizes.includes(sz),
+      );
     });
 
     if (!silent) {
@@ -663,7 +710,13 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       setSelectedColors(
         Array.from(new Set(loadedVariants.map((v: any) => v.color).filter(Boolean))),
       );
-      setSelectedSizes(Array.from(new Set(loadedVariants.map((v: any) => v.size).filter(Boolean))));
+      const loadedSizes = Array.from(
+        new Set(loadedVariants.map((v: any) => v.size).filter(Boolean)),
+      ) as string[];
+      setSelectedSizes(loadedSizes);
+      if (loadedSizes.length > 0) {
+        setFootwearStandard(inferFootwearStandardFromSizes(loadedSizes));
+      }
       const loadedColorPhotos: Record<string, string[]> = {};
       loadedVariants.forEach((v: any) => {
         const imgs = normalizeVariantImages(v);
@@ -797,9 +850,13 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             setSelectedColors(
               Array.from(new Set(loadedVariants.map((v: any) => v.color).filter(Boolean))),
             );
-            setSelectedSizes(
-              Array.from(new Set(loadedVariants.map((v: any) => v.size).filter(Boolean))),
-            );
+            const loadedSizes = Array.from(
+              new Set(loadedVariants.map((v: any) => v.size).filter(Boolean)),
+            ) as string[];
+            setSelectedSizes(loadedSizes);
+            if (loadedSizes.length > 0) {
+              setFootwearStandard(inferFootwearStandardFromSizes(loadedSizes));
+            }
             const loadedColorPhotos: Record<string, string[]> = {};
             loadedVariants.forEach((v: any) => {
               const imgs = normalizeVariantImages(v);
@@ -864,7 +921,12 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             if (parsed.variantMode) setVariantMode(parsed.variantMode);
             if (Array.isArray(parsed.selectedColors)) setSelectedColors(parsed.selectedColors);
             if (parsed.colorPhotos) setColorPhotos(normalizeColorPhotosMap(parsed.colorPhotos));
-            if (Array.isArray(parsed.selectedSizes)) setSelectedSizes(parsed.selectedSizes);
+            if (Array.isArray(parsed.selectedSizes)) {
+              setSelectedSizes(parsed.selectedSizes);
+              if (parsed.selectedSizes.length > 0) {
+                setFootwearStandard(inferFootwearStandardFromSizes(parsed.selectedSizes));
+              }
+            }
             if (parsed.customColorInput) setCustomColorInput(parsed.customColorInput);
             if (parsed.customSizeInput) setCustomSizeInput(parsed.customSizeInput);
 
@@ -3908,61 +3970,39 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                ========================================================================= */}
             {variantMode === 'SIZE_AND_COLOR' && (
               <>
-                {/* Step 1: Select Available Sizes */}
-                <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-                  <div className="flex items-center justify-between">
-                    <label className="block font-bold text-navy uppercase tracking-wider text-xs">
-                      {t('form.step1Sizes', 'Step 1: Select Available Sizes')} (
-                      {SIZE_SYSTEMS[activeTemplate.sizeSystemId]?.name})
-                    </label>
-                    <span className="text-[11px] text-navy font-bold">
-                      System: {activeTemplate.sizeSystemId}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {activeSizeOptions.map((sz) => {
-                      const isSelected = selectedSizes.includes(sz);
-                      return (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => handleToggleSize(sz)}
-                          className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-orange text-white shadow-xs ring-2 ring-orange/20 font-black'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {sz} {isSelected ? '✓' : '+'}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-2">
-                    <input
-                      type="text"
-                      placeholder={t(
-                        'form.customSizePlaceholder',
-                        'Custom size (e.g. Free Size, Plus 46)',
-                      )}
-                      value={customSizeInput}
-                      onChange={(e) => setCustomSizeInput(e.target.value)}
-                      onKeyDown={(e) =>
-                        e.key === 'Enter' && (e.preventDefault(), handleAddCustomSize())
-                      }
-                      className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 font-medium focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddCustomSize}
-                      className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl cursor-pointer"
-                    >
-                      {t('form.addSizeBtn', 'Add Size')}
-                    </button>
-                  </div>
-                </div>
+                {/* Step 1: Select Available Sizes (with UK/US/EU/CM/IND Footwear Standards) */}
+                <VariantSizeSelectorPanel
+                  headingLabel={`${t('form.step1Sizes', 'Step 1: Select Available Sizes')} (${
+                    isFootwearProduct
+                      ? `${FOOTWEAR_AUDIENCES.find((a) => a.id === footwearAudience)?.label || 'Footwear'} — ${
+                          FOOTWEAR_SIZE_STANDARDS.find((s) => s.id === footwearStandard)?.label ||
+                          'UK / IND'
+                        }`
+                      : SIZE_SYSTEMS[activeTemplate.sizeSystemId]?.name
+                  })`}
+                  systemBadge={
+                    isFootwearProduct
+                      ? `FOOTWEAR_${footwearAudience}_${footwearStandard}`
+                      : activeTemplate.sizeSystemId
+                  }
+                  sizeOptions={activeSizeOptions}
+                  selectedSizes={selectedSizes}
+                  customSizeInput={customSizeInput}
+                  customPlaceholder={
+                    isFootwearProduct
+                      ? 'Custom size (e.g. UK 8.5, US 9.5, EU 41.5, 26.5 CM)'
+                      : t('form.customSizePlaceholder', 'Custom size (e.g. Free Size, Plus 46)')
+                  }
+                  addButtonLabel={t('form.addSizeBtn', 'Add Size')}
+                  isFootwear={isFootwearProduct}
+                  footwearStandard={footwearStandard}
+                  footwearAudience={footwearAudience}
+                  onChangeFootwearStandard={setFootwearStandard}
+                  onChangeFootwearAudience={setFootwearAudience}
+                  onToggleSize={handleToggleSize}
+                  onChangeCustomSizeInput={setCustomSizeInput}
+                  onAddCustomSize={handleAddCustomSize}
+                />
 
                 {/* Step 2: Select Product Colors & Shared Color Photos */}
                 <div className="space-y-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
@@ -4332,56 +4372,38 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                ========================================================================= */}
             {variantMode === 'SIZE_ONLY' && (
               <div className="space-y-4">
-                <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-                  <div className="flex items-center justify-between">
-                    <label className="block font-bold text-navy uppercase tracking-wider text-xs">
-                      Select Available Sizes ({SIZE_SYSTEMS[activeTemplate.sizeSystemId]?.name})
-                    </label>
-                    <span className="text-[11px] text-navy font-bold">
-                      System: {activeTemplate.sizeSystemId}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {activeSizeOptions.map((sz) => {
-                      const isSelected = selectedSizes.includes(sz);
-                      return (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => handleToggleSize(sz)}
-                          className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-orange text-white shadow-xs ring-2 ring-orange/20 font-black'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {sz} {isSelected ? '✓' : '+'}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-2">
-                    <input
-                      type="text"
-                      placeholder="Custom size (e.g. Free Size, Plus 46)"
-                      value={customSizeInput}
-                      onChange={(e) => setCustomSizeInput(e.target.value)}
-                      onKeyDown={(e) =>
-                        e.key === 'Enter' && (e.preventDefault(), handleAddCustomSize())
-                      }
-                      className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 font-medium focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddCustomSize}
-                      className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl cursor-pointer"
-                    >
-                      Add Size
-                    </button>
-                  </div>
-                </div>
+                <VariantSizeSelectorPanel
+                  headingLabel={`Select Available Sizes (${
+                    isFootwearProduct
+                      ? `${FOOTWEAR_AUDIENCES.find((a) => a.id === footwearAudience)?.label || 'Footwear'} — ${
+                          FOOTWEAR_SIZE_STANDARDS.find((s) => s.id === footwearStandard)?.label ||
+                          'UK / IND'
+                        }`
+                      : SIZE_SYSTEMS[activeTemplate.sizeSystemId]?.name
+                  })`}
+                  systemBadge={
+                    isFootwearProduct
+                      ? `FOOTWEAR_${footwearAudience}_${footwearStandard}`
+                      : activeTemplate.sizeSystemId
+                  }
+                  sizeOptions={activeSizeOptions}
+                  selectedSizes={selectedSizes}
+                  customSizeInput={customSizeInput}
+                  customPlaceholder={
+                    isFootwearProduct
+                      ? 'Custom size (e.g. UK 8.5, US 9.5, EU 41.5, 26.5 CM)'
+                      : 'Custom size (e.g. Free Size, Plus 46)'
+                  }
+                  addButtonLabel="Add Size"
+                  isFootwear={isFootwearProduct}
+                  footwearStandard={footwearStandard}
+                  footwearAudience={footwearAudience}
+                  onChangeFootwearStandard={setFootwearStandard}
+                  onChangeFootwearAudience={setFootwearAudience}
+                  onToggleSize={handleToggleSize}
+                  onChangeCustomSizeInput={setCustomSizeInput}
+                  onAddCustomSize={handleAddCustomSize}
+                />
 
                 {formData.variants.length > 0 && (
                   <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-2xs">

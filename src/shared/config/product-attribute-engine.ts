@@ -10,6 +10,8 @@
  * the seller panel without changing database models or core logic.
  */
 
+import { FOOTWEAR_SIZE_MATRIX } from './footwear-sizes';
+
 export type FieldInputType = 'select' | 'multi-select' | 'text' | 'number' | 'boolean';
 
 export interface AttributeFieldDefinition {
@@ -42,8 +44,21 @@ export interface ProductTypeDefinition {
     | 'KIDS_AGE'
     | 'ACCESSORIES_ONE_SIZE'
     | 'FOOTWEAR_MEN_UK'
+    | 'FOOTWEAR_MEN_US'
+    | 'FOOTWEAR_MEN_EU'
+    | 'FOOTWEAR_MEN_CM'
     | 'FOOTWEAR_WOMEN_UK'
+    | 'FOOTWEAR_WOMEN_US'
+    | 'FOOTWEAR_WOMEN_EU'
+    | 'FOOTWEAR_WOMEN_CM'
     | 'FOOTWEAR_UNISEX_UK'
+    | 'FOOTWEAR_UNISEX_US'
+    | 'FOOTWEAR_UNISEX_EU'
+    | 'FOOTWEAR_UNISEX_CM'
+    | 'FOOTWEAR_KIDS_UK'
+    | 'FOOTWEAR_KIDS_US'
+    | 'FOOTWEAR_KIDS_EU'
+    | 'FOOTWEAR_KIDS_CM'
     | 'BELT_WAIST_SIZE'
     | 'BANGLE_SIZE';
   attributes: AttributeFieldDefinition[];
@@ -119,19 +134,97 @@ export const SIZE_SYSTEMS: Record<string, SizeSystemOption> = {
     id: 'FOOTWEAR_MEN_UK',
     name: "Men's Footwear (UK / IND)",
     description: 'Standard UK / India sizes for Men sneakers, formals, loafers, juttis & sandals',
-    sizes: ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11', 'UK 12'],
+    sizes: FOOTWEAR_SIZE_MATRIX.MEN.UK,
+  },
+  FOOTWEAR_MEN_US: {
+    id: 'FOOTWEAR_MEN_US',
+    name: "Men's Footwear (US)",
+    description: 'Standard US sizes for Men sneakers, running shoes, boots & formals',
+    sizes: FOOTWEAR_SIZE_MATRIX.MEN.US,
+  },
+  FOOTWEAR_MEN_EU: {
+    id: 'FOOTWEAR_MEN_EU',
+    name: "Men's Footwear (Euro / EU)",
+    description: 'Standard European (EU) sizes for Men footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.MEN.EU,
+  },
+  FOOTWEAR_MEN_CM: {
+    id: 'FOOTWEAR_MEN_CM',
+    name: "Men's Footwear (CM / JP)",
+    description: 'Foot length in centimeters (CM / Mondo / Japan) for Men footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.MEN.CM,
   },
   FOOTWEAR_WOMEN_UK: {
     id: 'FOOTWEAR_WOMEN_UK',
     name: "Women's Footwear (UK / IND)",
     description: 'Standard UK / India sizes for Women heels, flats, juttis, sneakers & sandals',
-    sizes: ['UK 3', 'UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8', 'UK 9'],
+    sizes: FOOTWEAR_SIZE_MATRIX.WOMEN.UK,
+  },
+  FOOTWEAR_WOMEN_US: {
+    id: 'FOOTWEAR_WOMEN_US',
+    name: "Women's Footwear (US)",
+    description: 'Standard US sizes for Women heels, flats, sneakers & sandals',
+    sizes: FOOTWEAR_SIZE_MATRIX.WOMEN.US,
+  },
+  FOOTWEAR_WOMEN_EU: {
+    id: 'FOOTWEAR_WOMEN_EU',
+    name: "Women's Footwear (Euro / EU)",
+    description: 'Standard European (EU) sizes for Women footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.WOMEN.EU,
+  },
+  FOOTWEAR_WOMEN_CM: {
+    id: 'FOOTWEAR_WOMEN_CM',
+    name: "Women's Footwear (CM / JP)",
+    description: 'Foot length in centimeters (CM / Mondo / Japan) for Women footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.WOMEN.CM,
   },
   FOOTWEAR_UNISEX_UK: {
     id: 'FOOTWEAR_UNISEX_UK',
     name: 'Unisex Footwear (UK / IND)',
     description: 'Full UK / India range for unisex sneakers, sliders & clogs',
-    sizes: ['UK 3', 'UK 4', 'UK 5', 'UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11', 'UK 12'],
+    sizes: FOOTWEAR_SIZE_MATRIX.UNISEX.UK,
+  },
+  FOOTWEAR_UNISEX_US: {
+    id: 'FOOTWEAR_UNISEX_US',
+    name: 'Unisex Footwear (US)',
+    description: 'Full US range for unisex sneakers, sliders & clogs',
+    sizes: FOOTWEAR_SIZE_MATRIX.UNISEX.US,
+  },
+  FOOTWEAR_UNISEX_EU: {
+    id: 'FOOTWEAR_UNISEX_EU',
+    name: 'Unisex Footwear (Euro / EU)',
+    description: 'Full Euro (EU) range for unisex sneakers, sliders & clogs',
+    sizes: FOOTWEAR_SIZE_MATRIX.UNISEX.EU,
+  },
+  FOOTWEAR_UNISEX_CM: {
+    id: 'FOOTWEAR_UNISEX_CM',
+    name: 'Unisex Footwear (CM / JP)',
+    description: 'Foot length CM range for unisex footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.UNISEX.CM,
+  },
+  FOOTWEAR_KIDS_UK: {
+    id: 'FOOTWEAR_KIDS_UK',
+    name: "Kids' Footwear (UK / IND)",
+    description: 'Standard UK / India C & Y sizes for Toddlers, Kids & Juniors',
+    sizes: FOOTWEAR_SIZE_MATRIX.KIDS.UK,
+  },
+  FOOTWEAR_KIDS_US: {
+    id: 'FOOTWEAR_KIDS_US',
+    name: "Kids' Footwear (US)",
+    description: 'Standard US C & Y sizes for Toddlers, Kids & Juniors',
+    sizes: FOOTWEAR_SIZE_MATRIX.KIDS.US,
+  },
+  FOOTWEAR_KIDS_EU: {
+    id: 'FOOTWEAR_KIDS_EU',
+    name: "Kids' Footwear (Euro / EU)",
+    description: 'Standard European (EU 20–38) sizes for Kids footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.KIDS.EU,
+  },
+  FOOTWEAR_KIDS_CM: {
+    id: 'FOOTWEAR_KIDS_CM',
+    name: "Kids' Footwear (CM / JP)",
+    description: 'Foot length in centimeters (12–24 CM) for Kids footwear',
+    sizes: FOOTWEAR_SIZE_MATRIX.KIDS.CM,
   },
   BELT_WAIST_SIZE: {
     id: 'BELT_WAIST_SIZE',
@@ -4670,6 +4763,94 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
           },
         ],
       },
+      {
+        id: 'sec_footwear_unisex',
+        name: 'Unisex Footwear',
+        slug: 'unisex-footwear',
+        productTypes: [
+          {
+            id: 'unisex_footwear_general',
+            name: 'Unisex Sneakers, Clogs & Sliders',
+            description: 'Unisex Sneakers, Clogs, Flip-Flops, Crocs & Lifestyle Footwear',
+            sizeSystemId: 'FOOTWEAR_UNISEX_UK',
+            attributes: [
+              {
+                id: 'upper_material',
+                label: 'Upper Material',
+                type: 'select',
+                required: true,
+                options: [
+                  'EVA / Croslite',
+                  'Breathable Mesh / Knit',
+                  'Faux / PU Leather',
+                  'Canvas',
+                  'Rubber / Synthetic',
+                ],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'sole_material',
+                label: 'Sole Material',
+                type: 'select',
+                required: true,
+                options: ['EVA (Lightweight)', 'Rubber', 'TPR', 'Phylon', 'PU'],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'closure_type',
+                label: 'Closure Type',
+                type: 'select',
+                options: ['Slip-On', 'Lace-Up', 'Backstrap', 'Velcro'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'sec_footwear_kids',
+        name: "Kids' & Junior Footwear",
+        slug: 'kids-footwear',
+        productTypes: [
+          {
+            id: 'kids_footwear_general',
+            name: "Kids' Shoes, Sandals & Sneakers",
+            description: 'Toddler & Junior Shoes, Light-Up Sneakers, School Shoes & Clogs',
+            sizeSystemId: 'FOOTWEAR_KIDS_UK',
+            attributes: [
+              {
+                id: 'upper_material',
+                label: 'Upper Material',
+                type: 'select',
+                required: true,
+                options: [
+                  'Breathable Mesh / Knit',
+                  'EVA / Synthetic',
+                  'Faux / PU Leather',
+                  'Canvas',
+                  'Velvet / Festive Silk',
+                ],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'sole_material',
+                label: 'Sole Material',
+                type: 'select',
+                required: true,
+                options: ['EVA (Anti-Skid)', 'TPR', 'Rubber', 'PVC / Lightweight'],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'closure_type',
+                label: 'Closure Type',
+                type: 'select',
+                options: ['Velcro', 'Slip-On', 'Lace-Up', 'Elastic Backstrap'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+        ],
+      },
     ],
   },
 
@@ -4982,6 +5163,22 @@ export function resolveAttributeTemplate(
     normalized.includes('slipper') ||
     normalized.includes('boot')
   ) {
+    if (
+      normalized.includes('kid') ||
+      normalized.includes('boy') ||
+      normalized.includes('girl') ||
+      normalized.includes('junior') ||
+      normalized.includes('child')
+    ) {
+      return resolveAttributeTemplate(undefined, 'kids_footwear_general');
+    }
+    if (
+      normalized.includes('unisex') ||
+      normalized.includes('clog') ||
+      normalized.includes('slider')
+    ) {
+      return resolveAttributeTemplate(undefined, 'unisex_footwear_general');
+    }
     if (
       normalized.includes('women') ||
       normalized.includes('heel') ||
