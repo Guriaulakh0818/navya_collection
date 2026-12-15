@@ -739,7 +739,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
               >
                 <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                   <div
-                    className={`relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 border ${isUnavailable ? 'border-rose-200 opacity-60' : 'border-slate-200'}`}
+                    className={`relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-lg sm:rounded-xl overflow-hidden bg-white border ${isUnavailable ? 'border-rose-200 opacity-60' : 'border-slate-200'}`}
                   >
                     <Image
                       src={
@@ -748,7 +748,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
                       }
                       alt={item.name}
                       fill
-                      className="object-cover"
+                      className="object-contain p-0.5"
                     />
                   </div>
 

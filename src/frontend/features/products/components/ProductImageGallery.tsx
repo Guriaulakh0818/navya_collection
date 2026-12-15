@@ -105,7 +105,7 @@ export function ProductImageGallery({
         onTouchEnd={onTouchEnd}
         className={
           className ||
-          'relative aspect-[3/4] w-full max-w-[420px] lg:max-w-[450px] xl:max-w-[480px] max-h-[480px] sm:max-h-[520px] lg:max-h-[550px] mx-auto overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-100 border border-slate-200 shadow-sm group touch-pan-y'
+          'relative aspect-[3/4] w-full max-w-[420px] lg:max-w-[450px] xl:max-w-[480px] max-h-[480px] sm:max-h-[520px] lg:max-h-[550px] mx-auto overflow-hidden rounded-2xl sm:rounded-3xl bg-white border border-slate-200 shadow-sm group touch-pan-y'
         }
       >
         {!isCurrentFailed ? (
@@ -119,7 +119,7 @@ export function ProductImageGallery({
                 setFailedUrls((prev) => ({ ...prev, [activeSrc]: true }));
               }
             }}
-            className="object-cover object-top transition-all duration-500 group-hover:scale-105 select-none overflow-hidden [text-indent:-9999px]"
+            className="object-contain object-center p-2 sm:p-3 transition-all duration-500 group-hover:scale-105 select-none overflow-hidden [text-indent:-9999px]"
             sizes="(min-width: 1024px) 35vw, 100vw"
             priority
           />
@@ -189,7 +189,7 @@ export function ProductImageGallery({
                   key={img.id || idx}
                   type="button"
                   onClick={() => setActiveIdx(idx)}
-                  className={`relative h-13 w-13 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border-2 transition-all cursor-pointer snap-start ${
+                  className={`relative h-13 w-13 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border-2 bg-white transition-all cursor-pointer snap-start ${
                     activeIdx === idx
                       ? 'border-navy shadow-md scale-95 ring-2 ring-navy/30 opacity-100'
                       : 'border-slate-200 opacity-70 hover:opacity-100'
@@ -206,7 +206,7 @@ export function ProductImageGallery({
                           setFailedUrls((prev) => ({ ...prev, [thumbSrc]: true }));
                         }
                       }}
-                      className="object-cover object-top transition-all duration-300 select-none overflow-hidden [text-indent:-9999px]"
+                      className="object-contain object-center p-1 transition-all duration-300 select-none overflow-hidden [text-indent:-9999px]"
                     />
                   ) : (
                     <div className="w-full h-full bg-slate-100 flex items-center justify-center">

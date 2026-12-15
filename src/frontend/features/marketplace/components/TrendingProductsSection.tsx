@@ -132,7 +132,7 @@ export function TrendingProductsSection({ products }: TrendingProductsSectionPro
                 className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl overflow-hidden hover:border-orange/60 hover:shadow-lg transition-all duration-300 shadow-xs flex flex-col justify-between w-[200px] xs:w-[220px] sm:w-[240px] shrink-0 snap-start group"
               >
                 {/* Product Image Container with Badges */}
-                <div className="aspect-square bg-slate-100 relative overflow-hidden select-none">
+                <div className="aspect-square bg-white border-b border-slate-100 relative overflow-hidden select-none">
                   <Link href={`/product/${p.slug}`} className="block w-full h-full">
                     <Image
                       src={imageSrc}
@@ -140,7 +140,7 @@ export function TrendingProductsSection({ products }: TrendingProductsSectionPro
                       fill
                       priority={index < 1}
                       sizes="240px"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
                     />
                   </Link>
 

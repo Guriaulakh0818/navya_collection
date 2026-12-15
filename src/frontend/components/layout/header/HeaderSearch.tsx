@@ -147,14 +147,14 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
                         onClick={() => setIsOpen(false)}
                         className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-xl transition-all group"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center text-slate-400 select-none">
+                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center text-slate-400 select-none">
                           {p.images?.[0]?.imageUrl ? (
                             <Image
                               src={p.images[0].imageUrl}
                               alt={p.name}
                               width={40}
                               height={40}
-                              className="w-full h-full object-cover select-none overflow-hidden"
+                              className="w-full h-full object-contain p-0.5 select-none overflow-hidden"
                             />
                           ) : (
                             <ShoppingBag className="w-5 h-5" />

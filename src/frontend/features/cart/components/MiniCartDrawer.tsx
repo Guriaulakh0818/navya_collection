@@ -160,12 +160,17 @@ export function MiniCartDrawer({ open, onClose }: MiniCartDrawerProps) {
                         }`}
                       >
                         <div
-                          className={`relative h-14 w-14 shrink-0 rounded-lg overflow-hidden bg-slate-100 border ${
+                          className={`relative h-14 w-14 shrink-0 rounded-lg overflow-hidden bg-white border ${
                             isUnavailable ? 'border-rose-200 opacity-60' : 'border-slate-100'
                           }`}
                         >
                           {item.image ? (
-                            <Image src={item.image} alt={item.name} fill className="object-cover" />
+                            <Image
+                              src={item.image}
+                              alt={item.name}
+                              fill
+                              className="object-contain p-0.5"
+                            />
                           ) : (
                             <div className="h-full w-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-400">
                               BOUTIQUE

@@ -281,7 +281,7 @@ export default function MultiVendorWishlistPage() {
                 {/* Image Container with Fashion Aspect Ratio */}
                 <Link
                   href={productHref}
-                  className="relative aspect-[3/4] w-full bg-slate-100 overflow-hidden block select-none cursor-pointer"
+                  className="relative aspect-[3/4] w-full bg-white border-b border-slate-100 overflow-hidden block select-none cursor-pointer"
                 >
                   {item.image ? (
                     <Image
@@ -290,7 +290,7 @@ export default function MultiVendorWishlistPage() {
                       fill
                       unoptimized
                       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 p-2 bg-gradient-to-br from-slate-100 to-orange-50/20">

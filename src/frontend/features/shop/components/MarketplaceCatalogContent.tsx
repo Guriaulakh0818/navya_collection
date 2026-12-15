@@ -867,14 +867,14 @@ export function MarketplaceCatalogContent({
                       href={`/product/${product.slug}`}
                       className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                     >
-                      <div className="aspect-[3/4] bg-slate-100 relative overflow-hidden select-none">
+                      <div className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none">
                         {product.images?.[0]?.imageUrl ? (
                           <Image
                             src={product.images[0].imageUrl}
                             alt={product.name}
                             fill
                             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                            className="object-cover group-hover:scale-105 transition-transform duration-500"
+                            className="object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-slate-400">

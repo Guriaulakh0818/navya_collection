@@ -96,12 +96,12 @@ export function CartReviewStep() {
             >
               {/* Product Thumbnail Image */}
               <div
-                className={`relative h-14 w-14 sm:h-16 sm:w-16 flex-shrink-0 rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 border ${
+                className={`relative h-14 w-14 sm:h-16 sm:w-16 flex-shrink-0 rounded-lg sm:rounded-xl overflow-hidden bg-white border ${
                   isUnavailable ? 'border-rose-200 opacity-60' : 'border-slate-200'
                 }`}
               >
                 {item.image ? (
-                  <Image src={item.image} alt={item.name} fill className="object-cover" />
+                  <Image src={item.image} alt={item.name} fill className="object-contain p-0.5" />
                 ) : (
                   <div className="h-full w-full bg-slate-100 flex items-center justify-center text-[9px] font-bold text-slate-400">
                     NAVYA

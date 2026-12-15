@@ -52,7 +52,7 @@ export function ProductCard({ product }: ProductCardProps) {
       <Link
         href={`/product/${product.slug}`}
         prefetch={true}
-        className="relative aspect-[4/5] w-full overflow-hidden bg-brand-divider block cursor-pointer select-none"
+        className="relative aspect-[4/5] w-full overflow-hidden bg-white border-b border-slate-100 block cursor-pointer select-none"
       >
         {imageSrc && !hasImgError ? (
           <Image
@@ -61,7 +61,7 @@ export function ProductCard({ product }: ProductCardProps) {
             fill
             unoptimized={true}
             onError={() => setHasImgError(true)}
-            className="object-cover group-hover:scale-105 transition-transform duration-500 select-none overflow-hidden [text-indent:-9999px]"
+            className="object-contain object-center p-1.5 sm:p-2 group-hover:scale-105 transition-transform duration-500 select-none overflow-hidden [text-indent:-9999px]"
             sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
           />
         ) : (

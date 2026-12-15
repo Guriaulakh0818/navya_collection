@@ -327,13 +327,13 @@ export function MarketplaceSearchResults({
                           href={`/product/${p.slug}`}
                           className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                         >
-                          <div className="aspect-[3/4] bg-slate-100 relative overflow-hidden">
+                          <div className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden">
                             {p.images?.[0]?.imageUrl ? (
                               <Image
                                 src={p.images[0].imageUrl}
                                 alt={p.name}
                                 fill
-                                className="object-cover group-hover:scale-105 transition-transform duration-500"
+                                className="object-contain object-center p-2 group-hover:scale-105 transition-transform duration-500"
                                 unoptimized
                               />
                             ) : (

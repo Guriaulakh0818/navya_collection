@@ -213,13 +213,13 @@ export default function MultiVendorCartPage() {
                       className="pt-3.5 first:pt-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4"
                     >
                       <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 w-full">
-                        <div className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl sm:rounded-2xl bg-slate-100 overflow-hidden relative border border-slate-200 shadow-xs">
+                        <div className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl sm:rounded-2xl bg-white overflow-hidden relative border border-slate-200 shadow-xs">
                           {item.image ? (
                             <Image
                               src={item.image}
                               alt={item.name}
                               fill
-                              className="object-cover"
+                              className="object-contain p-1"
                               unoptimized
                             />
                           ) : (
