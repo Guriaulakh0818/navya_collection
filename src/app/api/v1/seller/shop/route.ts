@@ -459,6 +459,22 @@ export async function PUT(req: Request) {
       console.warn('[BACKGROUND_LOGISTICS_PICKUP_SYNC_ERROR]', err);
     });
 
+    // 5. Purge cached storefront/catalog data immediately so GST scope/address changes reflect live
+    try {
+      const { revalidatePath, revalidateTag } = await import('next/cache');
+      revalidateTag('marketplace-catalog');
+      revalidateTag('marketplace-home');
+      revalidateTag('products');
+      revalidateTag('shops');
+      revalidatePath('/');
+      revalidatePath('/shop');
+      if (updatedShop.slug) {
+        revalidatePath(`/shop/${updatedShop.slug}`);
+      }
+    } catch {
+      // Non-fatal cache revalidation fallback
+    }
+
     return NextResponse.json({
       success: true,
       message:

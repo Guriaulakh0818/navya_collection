@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
-import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
+import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 const safeCache = typeof cache === 'function' ? cache : (fn: any) => fn;
@@ -44,8 +44,8 @@ function sanitizeProduct(p: any) {
           logo: optimizeCloudinaryUrl(p.shop.logo || null, 120),
           verificationBadge: p.shop.verificationBadge || 'NONE',
           state: p.shop.state || null,
-          hasGst: hasValidGst(p.shop.gstin),
-          deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+          hasGst: isShopGstRegistered(p.shop),
+          deliveryScope: getSellerDeliveryScope(p.shop),
         }
       : null,
     category: p.category
@@ -88,8 +88,8 @@ function sanitizeShop(s: any) {
     verificationBadge: s.verificationBadge || 'NONE',
     city: s.city || null,
     state: s.state || null,
-    hasGst: hasValidGst(s.gstin),
-    deliveryScope: getSellerDeliveryScope(s.gstin),
+    hasGst: isShopGstRegistered(s),
+    deliveryScope: getSellerDeliveryScope(s),
     _count: {
       products: s._count?.products ? Number(s._count.products) : 0,
     },
@@ -124,6 +124,7 @@ const fetchMarketplaceHomeData = async () => {
             city: true,
             state: true,
             gstin: true,
+            sellerProfile: { select: { gstin: true } },
             _count: {
               select: { products: { where: { deletedAt: null, status: 'active' } } },
             },
@@ -192,6 +193,7 @@ const fetchMarketplaceHomeData = async () => {
                 verificationBadge: true,
                 state: true,
                 gstin: true,
+                sellerProfile: { select: { gstin: true } },
               },
             },
             category: { select: { id: true, name: true, slug: true } },
@@ -237,7 +239,16 @@ const fetchMarketplaceHomeData = async () => {
               take: 1,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
             },
-            shop: { select: { id: true, name: true, slug: true, state: true, gstin: true } },
+            shop: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                state: true,
+                gstin: true,
+                sellerProfile: { select: { gstin: true } },
+              },
+            },
             category: { select: { id: true, name: true, slug: true } },
           },
         })
@@ -267,7 +278,16 @@ const fetchMarketplaceHomeData = async () => {
               take: 1,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
             },
-            shop: { select: { id: true, name: true, slug: true, state: true, gstin: true } },
+            shop: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                state: true,
+                gstin: true,
+                sellerProfile: { select: { gstin: true } },
+              },
+            },
             category: { select: { id: true, name: true, slug: true } },
           },
         })
@@ -327,7 +347,7 @@ const fetchMarketplaceHomeData = async () => {
 
 const getCachedMarketplaceHomeData = unstable_cache(
   fetchMarketplaceHomeData,
-  ['marketplace-home-data'],
+  ['marketplace-home-data-v2'],
   {
     revalidate: 120, // 2 minutes
     tags: ['marketplace-home', 'products', 'shops'],

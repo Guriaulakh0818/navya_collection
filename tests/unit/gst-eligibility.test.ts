@@ -11,10 +11,12 @@ import {
   hasValidEnrollmentId,
   hasValidGst,
   hasValidUdyam,
+  isShopGstRegistered,
   isSpecialCategoryGstState,
   normalizeEnrollmentId,
   normalizeIndianState,
   normalizeUdyamNumber,
+  resolveShopEffectiveGstin,
   verifyEnrollmentIdMatch,
 } from '../../src/shared/utils/gst-eligibility';
 import {
@@ -108,6 +110,45 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
       requireKnownCustomerStateForNonGst: true,
     });
     expect(strictUnknown.allowed).toBe(false);
+
+    // Sanitized public shop objects (no raw gstin exposed, only hasGst/deliveryScope) must allow Pan-India for GST sellers
+    const sanitizedWugoShop = {
+      id: 'wugo-id',
+      name: 'Wugo',
+      state: 'Uttar Pradesh',
+      gstin: undefined,
+      hasGst: true,
+      deliveryScope: 'PAN_INDIA' as const,
+    };
+    expect(isShopGstRegistered(sanitizedWugoShop)).toBe(true);
+    expect(getSellerDeliveryScope(sanitizedWugoShop)).toBe('PAN_INDIA');
+    expect(canSellerDeliverToState(sanitizedWugoShop, 'Haryana').allowed).toBe(true);
+    expect(canSellerDeliverToState(sanitizedWugoShop, 'Maharashtra').allowed).toBe(true);
+    expect(canSellerDeliverToState(sanitizedWugoShop, 'Tamil Nadu').allowed).toBe(true);
+
+    // Shop whose GSTIN is stored on sellerProfile relation instead of shop.gstin must allow Pan-India
+    const profileGstShop = {
+      id: 'wugo-profile-id',
+      name: 'Wugo',
+      state: 'Uttar Pradesh',
+      gstin: null,
+      sellerProfile: { gstin: '09ABCDE1234F1Z5' },
+    };
+    expect(resolveShopEffectiveGstin(profileGstShop)).toBe('09ABCDE1234F1Z5');
+    expect(isShopGstRegistered(profileGstShop)).toBe(true);
+    expect(canSellerDeliverToState(profileGstShop, 'Haryana').allowed).toBe(true);
+
+    // Explicitly sanitized Non-GST shop stays intra-state only
+    const sanitizedNonGstShop = {
+      id: 'non-gst-id',
+      name: 'Local Crafts',
+      state: 'Uttar Pradesh',
+      gstin: undefined,
+      hasGst: false,
+      deliveryScope: 'INTRA_STATE' as const,
+    };
+    expect(canSellerDeliverToState(sanitizedNonGstShop, 'Uttar Pradesh').allowed).toBe(true);
+    expect(canSellerDeliverToState(sanitizedNonGstShop, 'Haryana').allowed).toBe(false);
   });
 
   it('validates seller registration with Udyam and non-GST mode + document photos', () => {

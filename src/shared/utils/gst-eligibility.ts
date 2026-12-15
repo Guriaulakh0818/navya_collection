@@ -15,6 +15,9 @@ export interface GstEligibleShop {
   id?: string;
   name?: string;
   gstin?: string | null;
+  hasGst?: boolean | null;
+  deliveryScope?: SellerDeliveryScope | null;
+  sellerProfile?: { gstin?: string | null } | null;
   enrollmentId?: string | null;
   state?: string | null;
 }
@@ -219,8 +222,36 @@ function levenshteinDistance(a: string, b: string): number {
  */
 export function hasValidGst(gstin?: string | null): boolean {
   if (!gstin) return false;
-  const cleaned = gstin.trim().toUpperCase();
+  const cleaned = gstin.trim().toUpperCase().replace(/\s+/g, '');
   return GSTIN_REGEX.test(cleaned);
+}
+
+/**
+ * Resolves the effective GSTIN from either `shop.gstin` or `shop.sellerProfile.gstin`.
+ */
+export function resolveShopEffectiveGstin(shop?: GstEligibleShop | null): string | null {
+  if (!shop) return null;
+  const shopGstin = (shop.gstin || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (shopGstin) return shopGstin;
+  const profileGstin = (shop.sellerProfile?.gstin || '').trim().toUpperCase().replace(/\s+/g, '');
+  return profileGstin || null;
+}
+
+/**
+ * Determines whether a shop is GST-registered for Pan-India selling, supporting both
+ * full server objects (`gstin` / `sellerProfile.gstin`) and sanitized client shop objects
+ * (`hasGst` / `deliveryScope === 'PAN_INDIA'`).
+ */
+export function isShopGstRegistered(shop?: GstEligibleShop | null): boolean {
+  if (!shop) return false;
+  const effectiveGstin = resolveShopEffectiveGstin(shop);
+  if (effectiveGstin) {
+    return hasValidGst(effectiveGstin);
+  }
+  if (typeof shop.hasGst === 'boolean') {
+    return shop.hasGst;
+  }
+  return shop.deliveryScope === 'PAN_INDIA';
 }
 
 /**
@@ -408,8 +439,13 @@ export function formatIndianStateName(state?: string | null): string {
 /**
  * Returns whether a seller is enabled for Pan-India selling or restricted to Intra-State only.
  */
-export function getSellerDeliveryScope(gstin?: string | null): SellerDeliveryScope {
-  return hasValidGst(gstin) ? 'PAN_INDIA' : 'INTRA_STATE';
+export function getSellerDeliveryScope(
+  gstinOrShop?: string | GstEligibleShop | null,
+): SellerDeliveryScope {
+  if (typeof gstinOrShop === 'object' && gstinOrShop !== null) {
+    return isShopGstRegistered(gstinOrShop) ? 'PAN_INDIA' : 'INTRA_STATE';
+  }
+  return hasValidGst(gstinOrShop) ? 'PAN_INDIA' : 'INTRA_STATE';
 }
 
 /**
@@ -424,7 +460,7 @@ export function canSellerDeliverToState(
   customerState?: string | null,
   options: { requireKnownCustomerStateForNonGst?: boolean } = {},
 ): StateDeliveryCheckResult {
-  const hasGst = hasValidGst(shop.gstin);
+  const hasGst = isShopGstRegistered(shop);
   const deliveryScope: SellerDeliveryScope = hasGst ? 'PAN_INDIA' : 'INTRA_STATE';
   const sellerStateDisplay = formatIndianStateName(shop.state);
   const customerStateDisplay = formatIndianStateName(customerState);

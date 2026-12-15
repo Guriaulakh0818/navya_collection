@@ -190,7 +190,11 @@ export async function POST(request: NextRequest) {
 
     // Purge public marketplace cache immediately on status change
     try {
-      const { revalidatePath } = await import('next/cache');
+      const { revalidatePath, revalidateTag } = await import('next/cache');
+      revalidateTag('marketplace-catalog');
+      revalidateTag('marketplace-home');
+      revalidateTag('products');
+      revalidateTag('shops');
       revalidatePath('/', 'layout');
       revalidatePath('/shop');
       if (targetShop.slug) {

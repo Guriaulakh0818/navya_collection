@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import {
   canSellerDeliverToState,
   getSellerDeliveryScope,
-  hasValidGst,
+  isShopGstRegistered,
 } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
           city: true,
           state: true,
           gstin: true,
+          sellerProfile: { select: { gstin: true } },
           _count: {
             select: { products: { where: { deletedAt: null, status: 'active' } } },
           },
@@ -70,6 +71,7 @@ export async function GET(request: Request) {
           city: true,
           state: true,
           gstin: true,
+          sellerProfile: { select: { gstin: true } },
           createdAt: true,
         },
       }),
@@ -99,6 +101,7 @@ export async function GET(request: Request) {
               verificationBadge: true,
               state: true,
               gstin: true,
+              sellerProfile: { select: { gstin: true } },
             },
           },
           category: { select: { id: true, name: true, slug: true } },
@@ -122,7 +125,16 @@ export async function GET(request: Request) {
             take: 1,
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           },
-          shop: { select: { id: true, name: true, slug: true, state: true, gstin: true } },
+          shop: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              state: true,
+              gstin: true,
+              sellerProfile: { select: { gstin: true } },
+            },
+          },
           category: { select: { id: true, name: true, slug: true } },
         },
       }),
@@ -144,7 +156,16 @@ export async function GET(request: Request) {
             take: 1,
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           },
-          shop: { select: { id: true, name: true, slug: true, state: true, gstin: true } },
+          shop: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              state: true,
+              gstin: true,
+              sellerProfile: { select: { gstin: true } },
+            },
+          },
           category: { select: { id: true, name: true, slug: true } },
         },
       }),
@@ -184,8 +205,9 @@ export async function GET(request: Request) {
     const sanitizeShopCompliance = (s: any) => ({
       ...s,
       gstin: undefined,
-      hasGst: hasValidGst(s.gstin),
-      deliveryScope: getSellerDeliveryScope(s.gstin),
+      sellerProfile: undefined,
+      hasGst: isShopGstRegistered(s),
+      deliveryScope: getSellerDeliveryScope(s),
       banner: '/images/default-shop-banner.png',
       logo:
         s.slug === 'navya-collection' || s.name?.toLowerCase().trim() === 'navya collection'
@@ -201,8 +223,9 @@ export async function GET(request: Request) {
         ? {
             ...p.shop,
             gstin: undefined,
-            hasGst: hasValidGst(p.shop.gstin),
-            deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+            sellerProfile: undefined,
+            hasGst: isShopGstRegistered(p.shop),
+            deliveryScope: getSellerDeliveryScope(p.shop),
           }
         : null,
     });

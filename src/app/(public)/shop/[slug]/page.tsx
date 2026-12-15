@@ -6,7 +6,7 @@ import { Founding50Service } from '@/backend/services/founding-50.service';
 import { generateShopJsonLdSchemas, generateShopMetadata, JsonLd } from '@/features/seo';
 import { ShopProfileStorefront } from '@/frontend/features/shop/components/ShopProfileStorefront';
 import { prisma } from '@/lib/prisma';
-import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
+import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export const revalidate = 300; // Incremental Static Revalidation (ISR) every 5 minutes
@@ -52,6 +52,7 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
         city: true,
         state: true,
         gstin: true,
+        sellerProfile: { select: { gstin: true } },
         pincode: true,
         fullAddress: true,
         phone: true,
@@ -131,8 +132,9 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
       shop: {
         ...shop,
         gstin: undefined,
-        hasGst: hasValidGst(shop.gstin),
-        deliveryScope: getSellerDeliveryScope(shop.gstin),
+        sellerProfile: undefined,
+        hasGst: isShopGstRegistered(shop),
+        deliveryScope: getSellerDeliveryScope(shop),
       },
       products: diversifyProductOrder(
         products.map((p) => ({

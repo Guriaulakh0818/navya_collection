@@ -1270,6 +1270,12 @@ export function ProductDetailClient({
                 ✓ Delivery available in your area ({customerState}).
               </p>
             )}
+
+            {mounted && !customerState && shopDeliveryCheck.hasGst && (
+              <p className="text-[11px] font-bold text-emerald-700">
+                ✓ All-India Pan-India delivery available.
+              </p>
+            )}
           </div>
 
           {/* Action Buttons: Dynamic Add to Cart / Quantity Controller & Buy Now */}

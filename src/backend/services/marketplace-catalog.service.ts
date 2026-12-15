@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import {
   canSellerDeliverToState,
   getSellerDeliveryScope,
-  hasValidGst,
+  isShopGstRegistered,
 } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
@@ -322,6 +322,7 @@ const getCachedRawCatalog = unstable_cache(
             city: true,
             state: true,
             gstin: true,
+            sellerProfile: { select: { gstin: true } },
             status: true,
             createdAt: true,
             _count: {
@@ -355,6 +356,7 @@ const getCachedRawCatalog = unstable_cache(
                 city: true,
                 state: true,
                 gstin: true,
+                sellerProfile: { select: { gstin: true } },
                 verificationBadge: true,
                 isFoundingSeller: true,
                 foundingSlotNumber: true,
@@ -419,7 +421,7 @@ const getCachedRawCatalog = unstable_cache(
       }),
     ) as { shops: any[]; products: any[]; categories: any[] };
   },
-  ['marketplace-catalog-raw-v1'],
+  ['marketplace-catalog-raw-v2'],
   {
     revalidate: 120,
     tags: ['marketplace-catalog'],
@@ -437,8 +439,9 @@ export async function fetchPublicStoreCatalog(
     .map((s: any) => ({
       ...s,
       gstin: undefined,
-      hasGst: hasValidGst(s.gstin),
-      deliveryScope: getSellerDeliveryScope(s.gstin),
+      sellerProfile: undefined,
+      hasGst: isShopGstRegistered(s),
+      deliveryScope: getSellerDeliveryScope(s),
     }));
 
   const eligibleProducts = (raw.products || [])
@@ -452,8 +455,9 @@ export async function fetchPublicStoreCatalog(
         ? {
             ...p.shop,
             gstin: undefined,
-            hasGst: hasValidGst(p.shop.gstin),
-            deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+            sellerProfile: undefined,
+            hasGst: isShopGstRegistered(p.shop),
+            deliveryScope: getSellerDeliveryScope(p.shop),
           }
         : null,
     }));

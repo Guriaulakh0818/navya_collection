@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import {
   canSellerDeliverToState,
   getSellerDeliveryScope,
-  hasValidGst,
+  isShopGstRegistered,
 } from '@/shared/utils/gst-eligibility';
 
 import { ProductRepository } from '../repositories/product.repository';
@@ -175,7 +175,14 @@ export class ProductService {
             { shopId: null },
             {
               shop: {
-                AND: [{ gstin: { not: null } }, { gstin: { not: '' } }],
+                OR: [
+                  { AND: [{ gstin: { not: null } }, { gstin: { not: '' } }] },
+                  {
+                    sellerProfile: {
+                      is: { AND: [{ gstin: { not: null } }, { gstin: { not: '' } }] },
+                    },
+                  },
+                ],
               },
             },
             {
@@ -216,8 +223,9 @@ export class ProductService {
               shop: {
                 ...p.shop,
                 gstin: undefined,
-                hasGst: hasValidGst(p.shop.gstin),
-                deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+                sellerProfile: undefined,
+                hasGst: isShopGstRegistered(p.shop),
+                deliveryScope: getSellerDeliveryScope(p.shop),
               },
             }
           : p,

@@ -8,7 +8,7 @@ import { ProductDetailClient } from '@/frontend/features/products/components/Pro
 import { ProductRepository } from '@/frontend/features/products/repositories/product.repository';
 import { ProductService } from '@/frontend/features/products/services/product.service';
 import { prisma } from '@/lib/prisma';
-import { getSellerDeliveryScope, hasValidGst } from '@/shared/utils/gst-eligibility';
+import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
 export const revalidate = 600; // Incremental Static Revalidation (ISR) every 10 minutes
@@ -35,7 +35,7 @@ const getCachedProductBySlug = unstable_cache(
   async (slug: string) => {
     return await ProductService.getProductByIdOrSlug(slug);
   },
-  ['product-detail-raw-v1'],
+  ['product-detail-raw-v2'],
   { revalidate: 600, tags: ['products'] },
 );
 
@@ -187,8 +187,8 @@ const getFormattedProduct = cache(async (slug: string) => {
               name: dbProd.shop.name,
               slug: dbProd.shop.slug,
               state: dbProd.shop.state || null,
-              hasGst: hasValidGst(dbProd.shop.gstin),
-              deliveryScope: getSellerDeliveryScope(dbProd.shop.gstin),
+              hasGst: isShopGstRegistered(dbProd.shop),
+              deliveryScope: getSellerDeliveryScope(dbProd.shop),
               isFoundingSeller: Boolean(dbProd.shop.isFoundingSeller),
               foundingSlotNumber: dbProd.shop.foundingSlotNumber || null,
             }
@@ -224,6 +224,7 @@ const getCachedProductDiscoveryRaw = unstable_cache(
             city: true,
             state: true,
             gstin: true,
+            sellerProfile: { select: { gstin: true } },
           },
         },
         category: {
@@ -266,8 +267,8 @@ const getCachedProductDiscoveryRaw = unstable_cache(
               verificationBadge: p.shop.verificationBadge || 'NONE',
               city: p.shop.city || null,
               state: p.shop.state || null,
-              hasGst: hasValidGst(p.shop.gstin),
-              deliveryScope: getSellerDeliveryScope(p.shop.gstin),
+              hasGst: isShopGstRegistered(p.shop),
+              deliveryScope: getSellerDeliveryScope(p.shop),
             }
           : null,
         category: p.category

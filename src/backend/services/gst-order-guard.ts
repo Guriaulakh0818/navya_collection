@@ -1,6 +1,10 @@
 import { checkShopsCheckoutTurnoverAllowed } from '@/backend/services/turnover-compliance.service';
 import { prisma } from '@/lib/prisma';
-import { canSellerDeliverToState, hasValidGst } from '@/shared/utils/gst-eligibility';
+import {
+  canSellerDeliverToState,
+  isShopGstRegistered,
+  resolveShopEffectiveGstin,
+} from '@/shared/utils/gst-eligibility';
 
 export interface GstCheckItemInput {
   productId?: string | null;
@@ -89,14 +93,26 @@ export async function validateItemsStateDelivery(params: {
         select: {
           id: true,
           shop: {
-            select: { id: true, name: true, state: true, gstin: true },
+            select: {
+              id: true,
+              name: true,
+              state: true,
+              gstin: true,
+              sellerProfile: { select: { gstin: true } },
+            },
           },
         },
       });
       for (const p of dbProducts) {
         if (p.shop) {
-          shopByProductId.set(p.id, p.shop);
-          shopById.set(p.shop.id, p.shop);
+          const resolvedShop = {
+            id: p.shop.id,
+            name: p.shop.name,
+            state: p.shop.state,
+            gstin: resolveShopEffectiveGstin(p.shop),
+          };
+          shopByProductId.set(p.id, resolvedShop);
+          shopById.set(p.shop.id, resolvedShop);
         }
       }
     } catch {
@@ -109,10 +125,21 @@ export async function validateItemsStateDelivery(params: {
     try {
       const dbShops = await prisma.shop.findMany({
         where: { id: { in: missingShopIds } },
-        select: { id: true, name: true, state: true, gstin: true },
+        select: {
+          id: true,
+          name: true,
+          state: true,
+          gstin: true,
+          sellerProfile: { select: { gstin: true } },
+        },
       });
       for (const s of dbShops) {
-        shopById.set(s.id, s);
+        shopById.set(s.id, {
+          id: s.id,
+          name: s.name,
+          state: s.state,
+          gstin: resolveShopEffectiveGstin(s),
+        });
       }
     } catch {
       // Non-fatal DB error fallback
@@ -127,7 +154,7 @@ export async function validateItemsStateDelivery(params: {
       (pId ? shopByProductId.get(pId) : undefined) ||
       (item.shopId ? shopById.get(item.shopId) : undefined);
 
-    if (!shop || hasValidGst(shop.gstin)) {
+    if (!shop || isShopGstRegistered(shop)) {
       continue;
     }
 
