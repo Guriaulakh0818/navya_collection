@@ -16,7 +16,18 @@ export const metadata: Metadata = {
   },
 };
 
-export default function PublicSearchPage() {
+export default async function PublicSearchPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ q?: string; category?: string }>;
+}) {
+  const resolved = (await searchParams) || {};
+  const initialQuery = typeof resolved.q === 'string' ? resolved.q : '';
+  const initialCategory =
+    typeof resolved.category === 'string' && resolved.category.trim()
+      ? resolved.category.trim()
+      : 'all';
+
   return (
     <Suspense
       fallback={
@@ -26,7 +37,7 @@ export default function PublicSearchPage() {
         </div>
       }
     >
-      <MarketplaceSearchResults />
+      <MarketplaceSearchResults initialQuery={initialQuery} initialCategory={initialCategory} />
     </Suspense>
   );
 }

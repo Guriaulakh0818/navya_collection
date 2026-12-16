@@ -1,5 +1,4 @@
 import { prisma } from '@/lib/prisma';
-import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 export interface MarketplaceSearchOptions {
   q?: string;
@@ -14,39 +13,180 @@ export interface MarketplaceSearchOptions {
   limit?: number;
 }
 
+const STOP_WORDS = new Set(['for', 'and', 'the', 'with', 'in', 'of', 'to', 'on', 'by', 'wear']);
+
 const INDIAN_FASHION_SYNONYMS: Record<string, string[]> = {
+  shirt: ['shirt', 'shirts'],
+  tshirt: ['tshirt', 'tshirts', 't-shirt', 't-shirts'],
   kurti: ['kurti', 'kurty', 'kurtis', 'kurta', 'kurtas'],
-  lehenga: ['lehenga', 'lehnga', 'lehanga', 'ghagra', 'chaniya'],
-  saree: ['saree', 'sari', 'saris', 'sarees'],
-  dupatta: ['dupatta', 'dupata', 'chunni', 'chuni', 'stole', 'scarf'],
+  lehenga: ['lehenga', 'lehengas', 'lehnga', 'lehanga', 'ghagra', 'chaniya'],
+  saree: ['saree', 'sarees', 'sari', 'saris'],
+  dupatta: ['dupatta', 'dupattas', 'dupata', 'chunni', 'chuni', 'stole', 'scarf'],
   churidar: ['churidar', 'chudidar', 'churidars'],
-  anarkali: ['anarkali', 'anarkly'],
-  sharara: ['sharara', 'gharara', 'sarara'],
+  anarkali: ['anarkali', 'anarkalis', 'anarkly'],
+  sharara: ['sharara', 'shararas', 'gharara', 'sarara'],
   suit: ['suit', 'suits', 'soot', 'salwar'],
-  cardigan: ['cardigan', 'kardigan', 'sweater', 'knitted'],
+  cardigan: ['cardigan', 'cardigans', 'kardigan', 'sweater', 'sweaters', 'knitted'],
   winter: ['winter', 'wintr', 'woolen', 'warm'],
+  shoe: ['shoe', 'shoes', 'sneaker', 'sneakers', 'footwear'],
+  heel: ['heel', 'heels', 'wedge', 'wedges'],
+  sandal: ['sandal', 'sandals', 'floater', 'floaters'],
+  boot: ['boot', 'boots'],
+  loafer: ['loafer', 'loafers'],
+  jutti: ['jutti', 'juttis', 'mojari', 'mojaris'],
+  bag: ['bag', 'bags', 'handbag', 'handbags', 'tote', 'totes', 'sling'],
+  jean: ['jean', 'jeans', 'denim'],
+  trouser: ['trouser', 'trousers', 'pant', 'pants', 'chino', 'chinos'],
+  jacket: ['jacket', 'jackets', 'blazer', 'blazers'],
+  dress: ['dress', 'dresses', 'gown', 'gowns'],
+  top: ['top', 'tops', 'tunic', 'tunics'],
 };
 
-function getExpandedSearchTerms(query: string): string[] {
+function expandSingleWord(word: string): string[] {
+  const clean = word.trim().toLowerCase();
+  if (!clean) return [];
+
+  const variants = new Set<string>([clean]);
+
+  for (const [key, synList] of Object.entries(INDIAN_FASHION_SYNONYMS)) {
+    if (key === clean || synList.includes(clean)) {
+      synList.forEach((v) => variants.add(v));
+    }
+  }
+
+  // Generic English singular/plural normalization for apparel words
+  if (clean.length >= 4 && clean.endsWith('es') && !clean.endsWith('ses')) {
+    if (clean.endsWith('ches') || clean.endsWith('shes') || clean.endsWith('xes')) {
+      variants.add(clean.slice(0, -2));
+    } else if (!variants.has(clean.slice(0, -1))) {
+      variants.add(clean.slice(0, -1));
+    }
+  } else if (clean.length >= 4 && clean.endsWith('s') && !clean.endsWith('ss')) {
+    variants.add(clean.slice(0, -1));
+  } else if (clean.length >= 3 && !clean.endsWith('s')) {
+    variants.add(`${clean}s`);
+  }
+
+  return Array.from(variants);
+}
+
+export function getExpandedSearchTerms(query: string): string[] {
   const terms = new Set<string>();
   const normalized = query.trim().toLowerCase();
   if (!normalized) return [];
 
   terms.add(normalized);
 
-  const words = normalized.split(/\s+/);
+  const words = normalized.split(/\s+/).filter(Boolean);
   for (const word of words) {
-    if (word.length >= 3) {
-      terms.add(word);
-      for (const [key, variants] of Object.entries(INDIAN_FASHION_SYNONYMS)) {
-        if (variants.includes(word) || key === word) {
-          variants.forEach((v) => terms.add(v));
-        }
-      }
+    if (word.length >= 2 && !STOP_WORDS.has(word)) {
+      expandSingleWord(word).forEach((v) => terms.add(v));
     }
   }
 
-  return Array.from(terms).slice(0, 8);
+  return Array.from(terms).slice(0, 12);
+}
+
+function getWordGroupsForQuery(query: string): string[][] {
+  const words = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+  if (words.length === 0) return [];
+  return words.map((w) => expandSingleWord(w));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildFieldMatchCondition(term: string) {
+  return [
+    { name: { contains: term, mode: 'insensitive' as const } },
+    { brand: { contains: term, mode: 'insensitive' as const } },
+    { fabric: { contains: term, mode: 'insensitive' as const } },
+    { color: { contains: term, mode: 'insensitive' as const } },
+    { occasion: { contains: term, mode: 'insensitive' as const } },
+    { sku: { contains: term, mode: 'insensitive' as const } },
+    { description: { contains: term, mode: 'insensitive' as const } },
+    { shop: { name: { contains: term, mode: 'insensitive' as const } } },
+    { category: { name: { contains: term, mode: 'insensitive' as const } } },
+    { category: { slug: { contains: term, mode: 'insensitive' as const } } },
+  ];
+}
+
+export function scoreSearchProductRelevance(
+  product: {
+    name?: string | null;
+    description?: string | null;
+    brand?: string | null;
+    fabric?: string | null;
+    category?: { name?: string | null; slug?: string | null } | null;
+    shop?: { name?: string | null } | null;
+  },
+  query: string,
+): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+
+  const name = (product.name || '').toLowerCase();
+  const catName = (product.category?.name || '').toLowerCase();
+  const catSlug = (product.category?.slug || '').toLowerCase();
+  const brand = (product.brand || '').toLowerCase();
+  const fabric = (product.fabric || '').toLowerCase();
+  const shopName = (product.shop?.name || '').toLowerCase();
+  const desc = (product.description || '').toLowerCase();
+
+  let score = 0;
+  if (name === q) score += 200;
+  else if (name.includes(q)) score += 90;
+
+  const wordGroups = getWordGroupsForQuery(q);
+  let matchedWordGroupsInTitleOrCat = 0;
+
+  for (const group of wordGroups) {
+    let bestGroupScore = 0;
+    const isShirtQuery = group.includes('shirt') || group.includes('shirts');
+
+    for (const term of group) {
+      const wordRegex = new RegExp(`\\b${escapeRegExp(term)}\\b`, 'i');
+
+      if (wordRegex.test(name)) {
+        // Prevent "t-shirt" or "sweatshirt" from outranking real shirts when searching "shirts"
+        if (isShirtQuery && /\b(t-shirt|tshirt|sweatshirt)\b/i.test(name)) {
+          bestGroupScore = Math.max(bestGroupScore, 22);
+        } else {
+          bestGroupScore = Math.max(bestGroupScore, 85);
+        }
+      } else if (name.includes(term)) {
+        bestGroupScore = Math.max(bestGroupScore, isShirtQuery ? 20 : 45);
+      }
+
+      if (wordRegex.test(catName) || catSlug.includes(term)) {
+        if (isShirtQuery && (catSlug.includes('t-shirt') || catName.includes('t-shirt'))) {
+          bestGroupScore = Math.max(bestGroupScore, 18);
+        } else {
+          bestGroupScore = Math.max(bestGroupScore, 70);
+        }
+      }
+
+      if (brand.includes(term)) bestGroupScore = Math.max(bestGroupScore, 35);
+      if (shopName.includes(term)) bestGroupScore = Math.max(bestGroupScore, 30);
+      if (fabric.includes(term)) bestGroupScore = Math.max(bestGroupScore, 20);
+      if (wordRegex.test(desc)) bestGroupScore = Math.max(bestGroupScore, 12);
+      else if (desc.includes(term)) bestGroupScore = Math.max(bestGroupScore, 5);
+    }
+
+    if (bestGroupScore >= 40) matchedWordGroupsInTitleOrCat += 1;
+    score += bestGroupScore;
+  }
+
+  if (wordGroups.length > 1 && matchedWordGroupsInTitleOrCat === wordGroups.length) {
+    score += 60;
+  }
+
+  return score;
 }
 
 export class MarketplaceSearchService {
@@ -71,8 +211,8 @@ export class MarketplaceSearchService {
   private static async searchWithPostgres(options: MarketplaceSearchOptions) {
     const q = (options.q || '').trim().toLowerCase();
     const type = options.type || 'all';
-    const page = options.page || 1;
-    const limit = options.limit || 12;
+    const page = Math.max(1, options.page || 1);
+    const limit = Math.max(1, options.limit || 24);
     const skip = (page - 1) * limit;
     const minPrice = options.minPrice || 0;
     const maxPrice = options.maxPrice || 1000000;
@@ -113,18 +253,19 @@ export class MarketplaceSearchService {
     }
 
     if (q) {
-      const searchTerms = getExpandedSearchTerms(q);
-      productWhere.OR = searchTerms.flatMap((term) => [
-        { name: { contains: term, mode: 'insensitive' } },
-        { description: { contains: term, mode: 'insensitive' } },
-        { sku: { contains: term, mode: 'insensitive' } },
-        { fabric: { contains: term, mode: 'insensitive' } },
-        { occasion: { contains: term, mode: 'insensitive' } },
-        { shop: { name: { contains: term, mode: 'insensitive' } } },
-      ]);
+      const wordGroups = getWordGroupsForQuery(q);
+      if (wordGroups.length > 1) {
+        productWhere.AND = wordGroups.map((group) => ({
+          OR: group.flatMap((term) => buildFieldMatchCondition(term)),
+        }));
+      } else {
+        const searchTerms = getExpandedSearchTerms(q);
+        productWhere.OR = searchTerms.flatMap((term) => buildFieldMatchCondition(term));
+      }
     }
 
     // Sorting Order
+    const isRelevanceSort = !options.sort || options.sort === 'relevance';
     let orderBy: any = { createdAt: 'desc' };
     if (options.sort === 'price_asc') orderBy = { price: 'asc' };
     if (options.sort === 'price_desc') orderBy = { price: 'desc' };
@@ -137,30 +278,34 @@ export class MarketplaceSearchService {
     };
 
     if (q) {
-      shopWhere.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-        { city: { contains: q, mode: 'insensitive' } },
-      ];
+      const shopTerms = getExpandedSearchTerms(q);
+      shopWhere.OR = shopTerms.flatMap((term) => [
+        { name: { contains: term, mode: 'insensitive' } },
+        { description: { contains: term, mode: 'insensitive' } },
+        { city: { contains: term, mode: 'insensitive' } },
+      ]);
     }
 
     // 3. Build Category Search Where Condition
     const categoryWhere: any = {};
     if (q) {
-      categoryWhere.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { slug: { contains: q, mode: 'insensitive' } },
-      ];
+      const catTerms = getExpandedSearchTerms(q);
+      categoryWhere.OR = catTerms.flatMap((term) => [
+        { name: { contains: term, mode: 'insensitive' } },
+        { slug: { contains: term, mode: 'insensitive' } },
+      ]);
     }
 
+    const fetchProductCount = Boolean(q && isRelevanceSort);
+
     // Execute Queries
-    const [products, productCount, shops, categories] = await Promise.all([
+    const [rawProducts, productCount, shops, categories] = await Promise.all([
       type === 'all' || type === 'products'
         ? prisma.product.findMany({
             where: productWhere,
             orderBy,
-            skip,
-            take: limit,
+            skip: fetchProductCount ? 0 : skip,
+            take: fetchProductCount ? Math.max(120, page * limit) : limit,
             include: {
               images: {
                 select: { imageUrl: true },
@@ -209,8 +354,12 @@ export class MarketplaceSearchService {
         : [],
     ]);
 
-    const finalProducts =
-      !options.sort || options.sort === 'relevance' ? diversifyProductOrder(products) : products;
+    let finalProducts = rawProducts;
+    if (fetchProductCount && rawProducts.length > 0) {
+      finalProducts = [...rawProducts]
+        .sort((a, b) => scoreSearchProductRelevance(b, q) - scoreSearchProductRelevance(a, q))
+        .slice(skip, skip + limit);
+    }
 
     return {
       query: q,
@@ -242,18 +391,23 @@ export class MarketplaceSearchService {
         where: {
           deletedAt: null,
           status: 'active',
-          OR: searchTerms.map((term) => ({ name: { contains: term, mode: 'insensitive' } })),
+          OR: searchTerms.flatMap((term) => [
+            { name: { contains: term, mode: 'insensitive' } },
+            { category: { name: { contains: term, mode: 'insensitive' } } },
+          ]),
           shop: {
             status: 'APPROVED',
             deletedAt: null,
           },
         },
-        take: 5,
+        take: 15,
         select: {
           id: true,
           name: true,
           slug: true,
           price: true,
+          brand: true,
+          category: { select: { name: true, slug: true } },
           images: {
             select: { imageUrl: true },
             take: 1,
@@ -267,7 +421,7 @@ export class MarketplaceSearchService {
         where: {
           deletedAt: null,
           status: 'APPROVED',
-          name: { contains: keyword, mode: 'insensitive' },
+          OR: searchTerms.map((term) => ({ name: { contains: term, mode: 'insensitive' } })),
         },
         take: 3,
         select: {
@@ -281,7 +435,7 @@ export class MarketplaceSearchService {
 
       prisma.category.findMany({
         where: {
-          name: { contains: keyword, mode: 'insensitive' },
+          OR: searchTerms.map((term) => ({ name: { contains: term, mode: 'insensitive' } })),
         },
         take: 3,
         select: {
@@ -292,7 +446,13 @@ export class MarketplaceSearchService {
       }),
     ]);
 
-    return { products, shops, categories };
+    const sortedProducts = [...products]
+      .sort(
+        (a, b) => scoreSearchProductRelevance(b, keyword) - scoreSearchProductRelevance(a, keyword),
+      )
+      .slice(0, 5);
+
+    return { products: sortedProducts, shops, categories };
   }
 
   /**
