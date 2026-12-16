@@ -4655,7 +4655,15 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Sole Material',
                 type: 'select',
                 required: true,
-                options: ['Rubber', 'EVA (Lightweight)', 'TPR', 'PU', 'Phylon / Airmax', 'Leather'],
+                options: [
+                  'Rubber',
+                  'EVA (Lightweight)',
+                  'TPR',
+                  'PU',
+                  'PVC',
+                  'Phylon / Airmax',
+                  'Leather',
+                ],
                 group: 'Fabric & Material',
               },
               {
@@ -4721,7 +4729,7 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Sole Material',
                 type: 'select',
                 required: true,
-                options: ['TPR', 'Rubber', 'EVA', 'PU', 'Leather (Handcrafted)'],
+                options: ['TPR', 'Rubber', 'EVA', 'PU', 'PVC', 'Leather (Handcrafted)'],
                 group: 'Fabric & Material',
               },
               {
@@ -4793,7 +4801,7 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Sole Material',
                 type: 'select',
                 required: true,
-                options: ['EVA (Lightweight)', 'Rubber', 'TPR', 'Phylon', 'PU'],
+                options: ['EVA (Lightweight)', 'Rubber', 'TPR', 'Phylon', 'PU', 'PVC'],
                 group: 'Fabric & Material',
               },
               {
@@ -4837,7 +4845,7 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Sole Material',
                 type: 'select',
                 required: true,
-                options: ['EVA (Anti-Skid)', 'TPR', 'Rubber', 'PVC / Lightweight'],
+                options: ['EVA (Anti-Skid)', 'TPR', 'Rubber', 'PVC', 'PU'],
                 group: 'Fabric & Material',
               },
               {
