@@ -117,7 +117,7 @@ export function AdminSellerReviewClient({
         : 'Missing PAN',
     },
     {
-      label: resolvedGstin ? 'Active GSTIN' : 'GST Enrolment ID (State + PAN Match)',
+      label: resolvedGstin ? 'Active GSTIN' : 'GST Enrolment ID (State Match)',
       ok: Boolean(
         hasTaxRegistration &&
         hasTaxProofDoc &&
@@ -126,7 +126,7 @@ export function AdminSellerReviewClient({
       detail: resolvedGstin
         ? `${resolvedGstin} ${resolvedGstDocUrl ? '(Cert attached)' : '(Cert missing)'}`
         : resolvedEnrollmentId
-          ? `${resolvedEnrollmentId} — ${enrollmentMatch?.isValid ? `State ${enrollmentMatch.stateCode} & PAN Match ✓` : enrollmentMatch?.message || 'Check failed'} ${resolvedEnrollmentCertUrl ? '(Proof attached)' : '(Proof missing)'}`
+          ? `${resolvedEnrollmentId} — ${enrollmentMatch?.isValid ? `State ${enrollmentMatch.stateCode} (${enrollmentMatch.stateName}) Match ✓` : enrollmentMatch?.message || 'Check failed'} ${resolvedEnrollmentCertUrl ? '(Proof attached)' : '(Proof missing)'}`
           : 'Missing Enrolment ID / GSTIN',
     },
     {

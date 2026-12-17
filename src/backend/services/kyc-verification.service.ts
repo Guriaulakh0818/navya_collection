@@ -357,7 +357,7 @@ export class KycVerificationService {
 
   /**
    * 2b. GST Enrolment ID Verification (Non-GST Sellers)
-   * Checks 15-char format, valid GST State Code (first 2 digits), and exact PAN match (chars 3-12).
+   * Checks 15-char format, valid GST State Code (first 2 digits), and shop state match.
    */
   static verifyEnrollmentId(
     rawEnrollmentId: string,

@@ -541,9 +541,13 @@ export function getStateCodeForIndianState(state?: string | null): string | null
 }
 
 /**
- * Verifies a 15-character GST Enrolment ID against:
+ * Verifies a 15-character GST Enrolment ID (generated via reg.gst.gov.in/registration/generateuid)
+ * against:
+ * - Exact 15 uppercase alphanumeric character length (e.g. 062600112041ES0)
  * - First 2 digits = valid Indian GST State Code (01-38), and matching shop state when provided
- * - Characters 3-12 (0-based slice 2..12) = exact match with seller's 10-character PAN when provided
+ *
+ * Note: Unlike regular GSTINs, GST Enrolment IDs contain a portal sequence (e.g. 062600112041ES0)
+ * and do NOT embed the seller's PAN in characters 3-12.
  */
 export function verifyEnrollmentIdMatch(params: {
   enrollmentId?: string | null;
@@ -551,7 +555,6 @@ export function verifyEnrollmentIdMatch(params: {
   state?: string | null;
 }): EnrollmentIdVerificationResult {
   const cleanId = normalizeEnrollmentId(params.enrollmentId) || '';
-  const cleanPan = (params.pan || '').trim().toUpperCase();
   const cleanState = (params.state || '').trim();
 
   if (!ENROLMENT_ID_REGEX.test(cleanId)) {
@@ -561,11 +564,11 @@ export function verifyEnrollmentIdMatch(params: {
       stateCode: '',
       stateName: '',
       panFromEnrollment: '',
-      panMatchesEnteredPan: false,
+      panMatchesEnteredPan: true,
       stateMatchesShopState: false,
       status: 'INVALID_FORMAT',
       message:
-        'GST Enrolment ID must be exactly 15 alphanumeric characters (e.g. 04ABCDE1234F1E5).',
+        'GST Enrolment ID must be exactly 15 alphanumeric characters (e.g. 062600112041ES0).',
     };
   }
 
@@ -577,28 +580,11 @@ export function verifyEnrollmentIdMatch(params: {
       enrollmentId: cleanId,
       stateCode,
       stateName: '',
-      panFromEnrollment: cleanId.slice(2, 12),
-      panMatchesEnteredPan: false,
+      panFromEnrollment: '',
+      panMatchesEnteredPan: true,
       stateMatchesShopState: false,
       status: 'INVALID_STATE_CODE',
       message: `Enrolment ID first 2 digits '${stateCode}' are not a valid Indian GST state code (01–38).`,
-    };
-  }
-
-  const panFromEnrollment = cleanId.slice(2, 12);
-  const panMatchesEnteredPan = !cleanPan || panFromEnrollment === cleanPan;
-
-  if (!panMatchesEnteredPan) {
-    return {
-      isValid: false,
-      enrollmentId: cleanId,
-      stateCode,
-      stateName,
-      panFromEnrollment,
-      panMatchesEnteredPan: false,
-      stateMatchesShopState: true,
-      status: 'PAN_MISMATCH',
-      message: `Enrolment ID characters 3–12 ('${panFromEnrollment}') do not match your PAN '${cleanPan}'.`,
     };
   }
 
@@ -613,7 +599,7 @@ export function verifyEnrollmentIdMatch(params: {
       enrollmentId: cleanId,
       stateCode,
       stateName,
-      panFromEnrollment,
+      panFromEnrollment: '',
       panMatchesEnteredPan: true,
       stateMatchesShopState: false,
       status: 'STATE_MISMATCH',
@@ -626,11 +612,11 @@ export function verifyEnrollmentIdMatch(params: {
     enrollmentId: cleanId,
     stateCode,
     stateName,
-    panFromEnrollment,
+    panFromEnrollment: '',
     panMatchesEnteredPan: true,
     stateMatchesShopState: true,
     status: 'VERIFIED',
-    message: `Enrolment ID verified for ${stateName} (${stateCode}) matching PAN ${panFromEnrollment}.`,
+    message: `Enrolment ID verified for ${stateName} (State Code ${stateCode}).`,
   };
 }
 

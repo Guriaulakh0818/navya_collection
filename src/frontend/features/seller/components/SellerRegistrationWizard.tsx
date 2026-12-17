@@ -508,7 +508,10 @@ export function SellerRegistrationWizard({
         );
       } else {
         setEnrollmentVerifiedData(null);
-        showToast(json.message || 'Enrolment ID does not match PAN or State.', 'error');
+        showToast(
+          json.message || 'Enrolment ID must be 15 characters with a valid matching State Code.',
+          'error',
+        );
       }
     } catch {
       showToast('Failed to verify Enrolment ID.', 'error');
@@ -955,7 +958,7 @@ export function SellerRegistrationWizard({
       (!enrollmentVerifiedData?.isValid || enrollmentVerifiedData.enrollmentId !== enrollmentId)
     ) {
       showToast(
-        'Please click "Verify ID" to confirm your Enrolment ID matches your PAN (chars 3–12) and State Code.',
+        'Please click "Verify ID" to confirm your 15-character Enrolment ID and State Code.',
       );
       return false;
     }
@@ -1968,7 +1971,7 @@ export function SellerRegistrationWizard({
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="15-char Enrolment ID (e.g. 04ABCDE1234F1E5)"
+                        placeholder="15-char Enrolment ID (e.g. 062600112041ES0)"
                         maxLength={15}
                         value={formData.businessType.enrollmentId}
                         onChange={(e) => {
@@ -2022,9 +2025,8 @@ export function SellerRegistrationWizard({
                     )}
 
                     <p className="text-[11px] text-slate-600">
-                      First 2 digits must match your State Code (e.g. 04 Chandigarh) and characters
-                      3–12 must match your PAN. Only <strong>1 Enrolment ID per PAN</strong> is
-                      allowed.
+                      First 2 digits must match your shop&apos;s GST State Code (e.g. 06 Haryana, 04
+                      Chandigarh). Only <strong>1 Enrolment ID per seller / PAN</strong> is allowed.
                     </p>
                   </div>
 

@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Shop not found.' }, { status: 404 });
     }
 
-    // KYC Compliance Gate: PAN + Bank Name match + (GSTIN or Enrolment ID matching PAN & State)
+    // KYC Compliance Gate: PAN + Bank Name match + (GSTIN or Enrolment ID matching State)
     const effectivePan = (targetShop.panNumber || targetShop.sellerProfile?.panNumber || '')
       .trim()
       .toUpperCase();

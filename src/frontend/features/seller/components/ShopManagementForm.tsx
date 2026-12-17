@@ -794,7 +794,7 @@ export function ShopManagementForm() {
                 </div>
                 <input
                   type="text"
-                  placeholder="15-character Enrolment ID"
+                  placeholder="15-char Enrolment ID (e.g. 062600112041ES0)"
                   maxLength={15}
                   value={formData.enrollmentId}
                   onChange={(e) =>
@@ -806,9 +806,9 @@ export function ShopManagementForm() {
                   className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-slate-900 font-mono focus:border-orange focus:outline-none uppercase shadow-xs"
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
-                  Mandatory for Intra-State sellers without GSTIN: first 2 digits = State Code,
-                  characters 3–12 = exact PAN match (1 Enrolment ID per PAN). Need help? Generate in
-                  2 mins via PAN + OTP on{' '}
+                  Mandatory for Intra-State sellers without GSTIN: first 2 digits = State Code (1
+                  unique Enrolment ID per seller/PAN). Need help? Generate in 2 mins via PAN + OTP
+                  on{' '}
                   <a
                     href="https://reg.gst.gov.in/registration/generateuid"
                     target="_blank"

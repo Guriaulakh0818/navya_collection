@@ -1,17 +1,37 @@
 'use client';
 
 import { Building2, Search, ShoppingBag, Tag, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 type HeaderSearchProps = {
   className?: string;
 };
 
+function HeaderSearchUrlSync({
+  pathname,
+  onSyncQuery,
+}: {
+  pathname: string | null;
+  onSyncQuery: (q: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const urlQuery = pathname === '/search' ? (searchParams?.get('q') ?? '') : null;
+
+  useEffect(() => {
+    if (urlQuery !== null) {
+      onSyncQuery(urlQuery);
+    }
+  }, [urlQuery, onSyncQuery]);
+
+  return null;
+}
+
 export function HeaderSearch({ className }: HeaderSearchProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<{
@@ -76,9 +96,24 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (query.trim()) {
-      setIsOpen(false);
-      router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+    const cleaned = query.trim();
+    setIsOpen(false);
+    if (cleaned) {
+      router.push(`/search?q=${encodeURIComponent(cleaned)}`);
+    } else if (pathname === '/search') {
+      router.replace('/search', { scroll: false });
+    }
+  };
+
+  const handleClear = () => {
+    setQuery('');
+    setSuggestions({ products: [], shops: [], categories: [] });
+    setIsOpen(false);
+    if (pathname === '/search') {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('q');
+      const qs = params.toString();
+      router.replace(qs ? `/search?${qs}` : '/search', { scroll: false });
     }
   };
 
@@ -89,6 +124,9 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
 
   return (
     <div ref={searchRef} className={`relative w-full ${className || ''}`}>
+      <Suspense fallback={null}>
+        <HeaderSearchUrlSync pathname={pathname} onSyncQuery={setQuery} />
+      </Suspense>
       <form onSubmit={handleSubmit} className="relative flex items-center w-full">
         <input
           type="text"
@@ -102,16 +140,20 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
           className="w-full h-10 pl-10 pr-9 rounded-full bg-slate-100 border border-slate-200/80 text-xs sm:text-sm text-navy placeholder:text-slate-400 focus:outline-none focus:border-navy focus:bg-white focus:ring-2 focus:ring-navy/10 transition-all shadow-xs"
         />
 
-        <Search className="absolute left-3.5 h-4 w-4 text-slate-400 pointer-events-none" />
+        <button
+          type="submit"
+          aria-label="Search marketplace"
+          className="absolute left-3 p-0.5 text-slate-400 hover:text-navy transition-colors cursor-pointer"
+        >
+          <Search className="h-4 w-4" />
+        </button>
 
         {query && (
           <button
             type="button"
-            onClick={() => {
-              setQuery('');
-              setSuggestions({ products: [], shops: [], categories: [] });
-            }}
-            className="absolute right-3 p-1 text-slate-400 hover:text-slate-600 rounded-full"
+            onClick={handleClear}
+            aria-label="Clear search"
+            className="absolute right-3 p-1 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>

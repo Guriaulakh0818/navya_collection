@@ -273,12 +273,12 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
     });
     expect(missingEnrolmentNonGst.success).toBe(false);
 
-    // Enrolment ID must have valid state code (first 2 digits) + PAN match (chars 3-12)
+    // Enrolment ID must have valid state code (first 2 digits) & match shop state (PAN is NOT embedded in Enrolment ID)
     expect(
       verifyEnrollmentIdMatch({
-        enrollmentId: '04ABCDE1234F1E5',
-        pan: 'ABCDE1234F',
-        state: 'Chandigarh',
+        enrollmentId: '062600112041ES0',
+        pan: 'JPKPK6856N',
+        state: 'Haryana',
       }).isValid,
     ).toBe(true);
     expect(
@@ -286,18 +286,18 @@ describe('GST Intra-State Compliance & Udyam Validation', () => {
         enrollmentId: '04ZZZZZ9999Z1E5',
         pan: 'ABCDE1234F',
         state: 'Chandigarh',
-      }).status,
-    ).toBe('PAN_MISMATCH');
+      }).isValid,
+    ).toBe(true);
     expect(
       verifyEnrollmentIdMatch({
-        enrollmentId: '99ABCDE1234F1E5',
-        pan: 'ABCDE1234F',
+        enrollmentId: '992600112041ES0',
+        pan: 'JPKPK6856N',
       }).status,
     ).toBe('INVALID_STATE_CODE');
     expect(
       verifyEnrollmentIdMatch({
-        enrollmentId: '04ABCDE1234F1E5',
-        pan: 'ABCDE1234F',
+        enrollmentId: '042600112041ES0',
+        pan: 'JPKPK6856N',
         state: 'Haryana',
       }).status,
     ).toBe('STATE_MISMATCH');
