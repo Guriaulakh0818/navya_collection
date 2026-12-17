@@ -220,7 +220,7 @@ export async function GET() {
       id: o.id,
       orderNumber: o.orderNumber,
       customerName: o.user?.name || 'Customer',
-      shopName: o.items?.[0]?.shop?.name || 'Navya Boutique',
+      shopName: o.items?.[0]?.shop?.name || 'JiivaaKart Boutique',
       totalAmount: Number(o.totalAmount || 0),
       status: o.orderStatus,
       paymentStatus: o.paymentStatus,

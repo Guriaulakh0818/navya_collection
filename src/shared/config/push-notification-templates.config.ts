@@ -250,7 +250,7 @@ export const JIIVAA_PUSH_TEMPLATES: PushNotificationTemplate[] = [
     categoryLabel: 'Funny & Relatable Shopping',
     title: 'Tum aur shopping? Old love story ❤️',
     message:
-      '{customer_name}, purani dosti ko naya twist do. Navya Collection boutique ki exclusive designs live hain.',
+      '{customer_name}, purani dosti ko naya twist do. JiivaaKart boutique ki exclusive designs live hain.',
     cta: 'Continue Story',
     url: '/shop',
     trigger: 'Sunday Evening (7 PM)',
@@ -586,12 +586,11 @@ export const JIIVAA_PUSH_TEMPLATES: PushNotificationTemplate[] = [
     category: 'CURIOSITY_SUSPENSE',
     categoryLabel: 'Curiosity, Suspense & Click-Worthy',
     title: 'Wait… tumne ye collections dekhe? 😳',
-    message:
-      'Navya Collection boutique ki limited edition textured shirts live ho chuki hain. Jaldi check karo!',
+    message: 'JiivaaKart par limited edition textured shirts live ho chuki hain. Jaldi check karo!',
     cta: 'Take a Look',
     url: '/shop',
     trigger: 'New Arrival Drop',
-    tags: ['new-arrival', 'navya-collection'],
+    tags: ['new-arrival', 'jiivaakart'],
   },
   {
     id: '043',
@@ -1353,7 +1352,7 @@ export const JIIVAA_PUSH_TEMPLATES: PushNotificationTemplate[] = [
     categoryLabel: 'Men, Women & Kids Fashion Fun',
     title: 'Bestie, ethnic look loading? ✨',
     message:
-      'Handcrafted boutique kurtis, anarkali sets aur designer lehengas Navya Collection par live hain.',
+      'Handcrafted boutique kurtis, anarkali sets aur designer lehengas JiivaaKart par live hain.',
     cta: 'Shop Ethnic',
     url: '/category/women',
     trigger: "Women's Ethnic Alert",
@@ -1389,7 +1388,7 @@ export const JIIVAA_PUSH_TEMPLATES: PushNotificationTemplate[] = [
     categoryLabel: 'Men, Women & Kids Fashion Fun',
     title: 'Glam mode: activated ✨',
     message:
-      'Shaadi attend karni hai ya family celebration? Check out Navya Collection bridal & partywear edit.',
+      'Shaadi attend karni hai ya family celebration? Check out JiivaaKart bridal & partywear edit.',
     cta: 'Explore Dresses',
     url: '/category/women',
     trigger: 'Evening Festive',

@@ -2829,7 +2829,7 @@ export function autoCategorizeProduct(
   assignedCategoryIds.add('spot_new_on_navya');
   spotlightCurations.push({
     id: 'spot_new_on_navya',
-    name: 'New on Navya',
+    name: 'New on JiivaaKart',
     badge: 'Fresh Arrival',
     reason: 'Newly listed collection',
     tier: 'lifecycle',

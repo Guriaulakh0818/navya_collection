@@ -797,7 +797,7 @@ export class OrderRepository {
               entityId: result.orderId,
               action: 'RECORD_GATEWAY_FEE_ESTIMATED',
               amount: result.estimatedTotalGatewayCost,
-              notes: `Payment gateway fee estimated (2% MDR ₹${result.estimatedGatewayFee} + 18% GST ₹${result.estimatedGatewayTax}) absorbed by Navya Collection`,
+              notes: `Payment gateway fee estimated (2% MDR ₹${result.estimatedGatewayFee} + 18% GST ₹${result.estimatedGatewayTax}) absorbed by JiivaaKart`,
               idempotencyKey: `GW_FEE_EST:${result.orderId}`,
             },
           });

@@ -94,8 +94,8 @@ describe('Multi-Seller Shipping & Status Aggregator Engine', () => {
 
   describe('Variant SKU & Code Formatting', () => {
     it('properly structures multi-vendor product variant codes', () => {
-      expect(generateVariantSku('NVC-000001', 'Black', 'XL')).toBe('NVC-000001-BLK-XL');
-      expect(generateVariantSku('NVC-000002', 'Navy Blue', '2XL')).toBe('NVC-000002-NVY-2XL');
+      expect(generateVariantSku('JVK-000001', 'Black', 'XL')).toBe('JVK-000001-BLK-XL');
+      expect(generateVariantSku('JVK-000002', 'Navy Blue', '2XL')).toBe('JVK-000002-NVY-2XL');
     });
   });
 });

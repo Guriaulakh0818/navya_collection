@@ -120,9 +120,9 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
           quantity: 1,
           availableStock: maxStock,
           image: imgUrl,
-          shopId: shopInfo.id || 'navya-boutique',
-          shopName: shopInfo.name || 'Navya Collection Boutique',
-          shopSlug: shopInfo.slug || 'navya-collection',
+          shopId: shopInfo.id || 'jiivaakart-boutique',
+          shopName: shopInfo.name || 'JiivaaKart Boutique',
+          shopSlug: shopInfo.slug || '',
           shopLogo: shopInfo.logo,
           buyNow: false,
         };
@@ -172,9 +172,9 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
       quantity: 1,
       availableStock: maxStock,
       image: imgUrl,
-      shopId: shopInfo.id || 'navya-boutique',
-      shopName: shopInfo.name || 'Navya Collection Boutique',
-      shopSlug: shopInfo.slug || 'navya-collection',
+      shopId: shopInfo.id || 'jiivaakart-boutique',
+      shopName: shopInfo.name || 'JiivaaKart Boutique',
+      shopSlug: shopInfo.slug || '',
       shopLogo: shopInfo.logo,
     });
   };

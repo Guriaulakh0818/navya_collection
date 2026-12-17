@@ -173,7 +173,7 @@ export async function GET(request: NextRequest) {
         name: item.name || item.product?.name || 'Product',
         price: Number(item.price || 0),
         quantity: item.quantity,
-        shopName: item.shop?.name || 'Navya Boutique',
+        shopName: item.shop?.name || 'JiivaaKart Boutique',
         imageUrl: item.product?.images?.[0]?.imageUrl || undefined,
       })),
     }));

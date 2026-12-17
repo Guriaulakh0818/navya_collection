@@ -21,11 +21,11 @@ function renderThermalShippingLabelHtml(data: {
   const customerName = data.customerName || 'Customer';
   const customerAddress = data.customerAddress || 'Delivery Address, India';
   const customerPhone = data.customerPhone || '+91 98765 43210';
-  const sellerName = data.sellerName || 'Navya Boutique Fatehabad';
+  const sellerName = data.sellerName || 'JiivaaKart Partner Store';
   const sellerCity = data.sellerCity || 'Fatehabad, Haryana - 125050';
   const courier = data.courierName || 'Delhivery Surface Express';
   const awb = data.awbCode || 'SR-DELIV-882910';
-  const orderNum = data.orderNumber || 'NC-ORDER';
+  const orderNum = data.orderNumber || 'JVK-ORDER';
   const payment = (data.paymentMethod || 'PREPAID').toUpperCase();
   const amount = Number(data.totalAmount || 0).toLocaleString('en-IN');
   const items = data.itemsCount || 1;

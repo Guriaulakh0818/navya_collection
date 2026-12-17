@@ -66,7 +66,7 @@ export async function ensureUserExists(userId: string, emailOrPhone?: string): P
     const newUserId = userId || `usr_${Date.now()}`;
     const defaultEmail = cleanInput.includes('@') ? cleanInput : undefined;
     const defaultMobile = cleanPhone.length === 10 ? cleanPhone : undefined;
-    const defaultName = defaultEmail ? defaultEmail.split('@')[0] : 'Navya Customer';
+    const defaultName = defaultEmail ? defaultEmail.split('@')[0] : 'JiivaaKart Customer';
 
     const createdUser = await prisma.user.create({
       data: {

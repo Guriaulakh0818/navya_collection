@@ -286,7 +286,7 @@ export async function createRazorpayPayout(params: {
         mode,
         purpose: 'refund',
         reference_id: referenceId,
-        narration: 'Navya Refund',
+        narration: 'JiivaaKart Refund',
         notes,
         ...(upiId
           ? {

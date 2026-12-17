@@ -363,7 +363,7 @@ export class ProductRepository {
           where: { id },
           select: { sku: true, name: true },
         });
-        const parentSku = existingProd?.sku || 'NVC-000000';
+        const parentSku = existingProd?.sku || 'JVK-000000';
 
         updatePayload.variants = {
           deleteMany: {},

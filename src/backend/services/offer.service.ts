@@ -33,7 +33,7 @@ export interface UpdateOfferInput extends Partial<CreateOfferInput> {}
 const DEFAULT_FIRST_ORDER_OFFER: OfferData = {
   id: 'default-first-order-free-delivery',
   title: 'Free Delivery on First Order',
-  description: 'Get free delivery across India on your very first order at Navya Collection!',
+  description: 'Get free delivery across India on your very first order at JiivaaKart!',
   type: 'FREE_DELIVERY',
   value: 0,
   minCartValue: 0,

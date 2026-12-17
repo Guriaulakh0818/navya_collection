@@ -42,7 +42,7 @@ export async function syncUserToDatabase(data: UserSyncData) {
     data: {
       mobile: cleanMobile,
       email: cleanEmail,
-      name: data.name || 'Navya Customer',
+      name: data.name || 'JiivaaKart Customer',
       avatar: data.avatar,
       role: data.role || Role.USER,
       cart: {

@@ -65,9 +65,9 @@ export function CartSyncProvider({ children }: { children: React.ReactNode }) {
                     quantity: pending.quantity || 1,
                     availableStock: pending.availableStock || 99,
                     image: pending.image,
-                    shopId: pending.shopId || 'navya-boutique',
-                    shopName: pending.shopName || 'Navya Collection Boutique',
-                    shopSlug: pending.shopSlug || 'navya-collection',
+                    shopId: pending.shopId || 'jiivaakart-boutique',
+                    shopName: pending.shopName || 'JiivaaKart Boutique',
+                    shopSlug: pending.shopSlug || '',
                     shopLogo: pending.shopLogo,
                   });
 

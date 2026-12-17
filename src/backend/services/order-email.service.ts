@@ -336,7 +336,7 @@ export class OrderEmailNotificationService {
       for (const item of order.items) {
         const targetShop = item.shop || item.product?.shop;
         const shopId = targetShop?.id || item.shopId || 'DEFAULT_SHOP';
-        const shopName = targetShop?.name || 'Navya Boutique';
+        const shopName = targetShop?.name || 'JiivaaKart Boutique';
         const shopEmail = targetShop?.email || targetShop?.owner?.email || '';
         const sellerName = targetShop?.owner?.name || targetShop?.name || 'Boutique Partner';
 
@@ -531,7 +531,7 @@ export class OrderEmailNotificationService {
 
       const adminItemRows = order.items
         .map((item) => {
-          const shopName = item.shop?.name || item.product?.shop?.name || 'Navya Collection';
+          const shopName = item.shop?.name || item.product?.shop?.name || 'JiivaaKart Boutique';
           return `
             <tr style="border-bottom: 1px solid #f1f5f9;">
               <td style="padding: 10px 6px; font-size: 13px; color: #0f172a;">

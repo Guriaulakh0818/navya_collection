@@ -4336,7 +4336,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                                           </td>
                                           <td className="py-2 px-3 font-mono text-[11px] text-slate-500 uppercase">
                                             {v.sku ||
-                                              `NVC-${(v.color || 'CLR').substring(0, 3).toUpperCase()}-${v.size || 'V'}`}
+                                              `JVK-${(v.color || 'CLR').substring(0, 3).toUpperCase()}-${v.size || 'V'}`}
                                           </td>
                                           <td className="py-2 px-3 text-right">
                                             <button
@@ -4488,7 +4488,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                               />
                             </td>
                             <td className="p-3 font-mono text-[11px] text-slate-500 uppercase">
-                              {v.sku || `NVC-SZ-${v.size || 'V'}`}
+                              {v.sku || `JVK-SZ-${v.size || 'V'}`}
                             </td>
                             <td className="p-3 text-right">
                               <button
@@ -4655,7 +4655,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
                               </td>
                               <td className="p-3 font-mono text-[11px] text-slate-500 uppercase">
                                 {v.sku ||
-                                  `NVC-${(v.color || 'CLR').substring(0, 3).toUpperCase()}-V`}
+                                  `JVK-${(v.color || 'CLR').substring(0, 3).toUpperCase()}-V`}
                               </td>
                               <td className="p-3 text-right">
                                 <button

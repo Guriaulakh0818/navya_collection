@@ -5,7 +5,7 @@ import { prisma } from '@/backend/lib/prisma';
 /**
  * Concurrency-safe Parent SKU generator.
  * Uses atomic DB sequence counter (`sku_sequences`) in a transaction.
- * Generates permanent parent SKUs formatted as `NVC-000001`, `NVC-000002`, etc.
+ * Generates permanent parent SKUs formatted as `JVK-000001`, `JVK-000002`, etc.
  */
 export async function generateParentSku(
   txClient?: PrismaClient | Prisma.TransactionClient,
@@ -24,7 +24,7 @@ export async function generateParentSku(
     });
 
     const seqNum = seq.nextVal;
-    const formattedSku = `NVC-${String(seqNum).padStart(6, '0')}`;
+    const formattedSku = `JVK-${String(seqNum).padStart(6, '0')}`;
 
     // Verify database uniqueness as safety layer
     const existing = await client.product.findFirst({
@@ -38,7 +38,7 @@ export async function generateParentSku(
   }
 
   // Fallback random collision-free SKU if 100 consecutive numbers collided with legacy SKUs
-  return `NVC-${Math.floor(100000 + Math.random() * 900000)}`;
+  return `JVK-${Math.floor(100000 + Math.random() * 900000)}`;
 }
 
 /**
@@ -122,7 +122,7 @@ export function normalizeSizeCode(size?: string | null): string {
 
 /**
  * Generates a unique, normalized Variant SKU based on Parent SKU, Color, Size, and Variant Index.
- * Example: Parent `NVC-000125`, Color `Black`, Size `S` => `NVC-000125-BLK-S`
+ * Example: Parent `JVK-000125`, Color `Black`, Size `S` => `JVK-000125-BLK-S`
  */
 export function generateVariantSku(
   parentSku: string,

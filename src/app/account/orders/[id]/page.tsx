@@ -841,8 +841,8 @@ export default function OrderDetailPage() {
                       Connect Directly on WhatsApp (Section 4, 18)
                     </p>
                     <p className="text-slate-500">
-                      Continue discussing your order with the Navya support team. We have pre-filled
-                      your order details:
+                      Continue discussing your order with the JiivaaKart support team. We have
+                      pre-filled your order details:
                     </p>
                     <a
                       href={returnSuccessMsg.whatsappUrl}
@@ -851,7 +851,7 @@ export default function OrderDetailPage() {
                       className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 text-xs transition-colors shadow-sm"
                     >
                       <MessageCircle className="w-4 h-4" />
-                      Open WhatsApp with Navya Support
+                      Open WhatsApp with JiivaaKart Support
                     </a>
                   </div>
 

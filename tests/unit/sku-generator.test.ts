@@ -22,8 +22,8 @@ describe('SKU Generator Utility', () => {
   });
 
   it('generates variant SKUs with parent SKU prefix', () => {
-    expect(generateVariantSku('NVC-000125', 'Black', 'S')).toBe('NVC-000125-BLK-S');
-    expect(generateVariantSku('NVC-000125', 'Royal Blue', 'M')).toBe('NVC-000125-RBL-M');
-    expect(generateVariantSku('NVC-000125', '', '', 0)).toBe('NVC-000125-V1');
+    expect(generateVariantSku('JVK-000125', 'Black', 'S')).toBe('JVK-000125-BLK-S');
+    expect(generateVariantSku('JVK-000125', 'Royal Blue', 'M')).toBe('JVK-000125-RBL-M');
+    expect(generateVariantSku('JVK-000125', '', '', 0)).toBe('JVK-000125-V1');
   });
 });

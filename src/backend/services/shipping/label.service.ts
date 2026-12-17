@@ -309,7 +309,7 @@ export class LabelService {
             customerCity: demoCustomer.city,
             customerAddress: demoCustomer.address,
             customerPhone: demoCustomer.phone,
-            sellerName: 'Navya Boutique Fatehabad',
+            sellerName: 'JiivaaKart Partner Store',
             sellerCity: 'Fatehabad, Haryana - 125050',
             totalAmount: demoAmount,
             paymentMethod: 'PREPAID',

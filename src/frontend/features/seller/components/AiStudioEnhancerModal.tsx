@@ -652,7 +652,7 @@ export function AiStudioEnhancerModal({
         <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>100% Free AI E-Commerce Photography Studio • Navya Collection Engine</span>
+            <span>100% Free AI E-Commerce Photography Studio • JiivaaKart Engine</span>
           </div>
           <button
             type="button"

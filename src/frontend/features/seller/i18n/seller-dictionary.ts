@@ -269,7 +269,7 @@ export const SELLER_DICTIONARY = {
       hi: 'SKU / आइटम कोड / बारकोड (वैकल्पिक)',
     },
     skuPlaceholder: {
-      en: 'e.g. NVC-SHIRT-001',
+      en: 'e.g. JVK-SHIRT-001',
       hinglish: 'jaise: SHOP-SHIRT-01 ya aapka dukan code',
       hi: 'जैसे: SHOP-SHIRT-01 या आपका दुकान कोड',
     },
