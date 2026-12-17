@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/session';
 
 export const maxDuration = 30;
@@ -7,6 +8,8 @@ export const maxDuration = 30;
 interface GenerateDescriptionPayload {
   title: string;
   brand?: string;
+  shopId?: string;
+  shopName?: string;
   category?: string;
   department?: string;
   fabric?: string;
@@ -30,7 +33,10 @@ function generateBoutiqueDescription(payload: GenerateDescriptionPayload): {
   keywords: string[];
 } {
   const title = (payload.title || 'Fashion Product').trim();
-  const brand = (payload.brand || 'JiivaaKart').trim();
+  const shopName = (payload.shopName || '').trim();
+  const brandInput = (payload.brand || '').trim();
+  // Always attribute the listing to the seller's actual shop name (fallback to brand or JiivaaKart)
+  const brand = shopName || brandInput || 'JiivaaKart';
   const category = (payload.category || '').trim();
   const color = (payload.color || payload.attributes?.color || 'Classic Tone').trim();
   const tone = payload.tone || 'royal';
@@ -265,6 +271,7 @@ function generateBoutiqueDescription(payload: GenerateDescriptionPayload): {
       'designer boutique fashion',
       'jiivaakart',
       brand.toLowerCase(),
+      brandInput.toLowerCase(),
     ]),
   ).filter(Boolean);
 
@@ -287,10 +294,12 @@ async function tryLiveLLMGeneration(payload: GenerateDescriptionPayload): Promis
   if (!token) return null;
 
   try {
+    const shopLabel = (payload.shopName || '').trim();
     const prompt = `You are a world-class Indian luxury boutique copywriter for "JiivaaKart".
 Write an enticing, SEO-rich, premium product description for:
 Product Title: ${payload.title}
-Brand: ${payload.brand || 'JiivaaKart'}
+Boutique / Shop Name: ${shopLabel || payload.brand || 'JiivaaKart'}
+Brand: ${payload.brand || shopLabel || 'JiivaaKart'}
 Category: ${payload.category || 'Ethnic Wear'}
 Fabric: ${payload.fabric || 'Pure Silk Blend'}
 Pattern/Work: ${payload.pattern || 'Artisanal Zari Work'}
@@ -362,11 +371,44 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Resolve the actual seller's Shop Name from DB so another shop's name never leaks in
+    const isAdmin = ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'SUPERVISOR'].includes(
+      String(user.role || '').toUpperCase(),
+    );
+    let resolvedShopName = '';
+    try {
+      if (payload.shopId) {
+        const shopById = await prisma.shop.findFirst({
+          where: {
+            id: payload.shopId,
+            deletedAt: null,
+            ...(!isAdmin ? { ownerId: user.id } : {}),
+          },
+          select: { name: true },
+        });
+        resolvedShopName = shopById?.name?.trim() || '';
+      }
+      if (!resolvedShopName) {
+        const userShop = await prisma.shop.findFirst({
+          where: { ownerId: user.id, deletedAt: null },
+          select: { name: true },
+        });
+        resolvedShopName = userShop?.name?.trim() || '';
+      }
+    } catch {
+      // Non-fatal fallback below
+    }
+
+    const enrichedPayload: GenerateDescriptionPayload = {
+      ...payload,
+      shopName: resolvedShopName || (payload.shopName || '').trim() || undefined,
+    };
+
     // Generate high-converting description via Boutique Engine
-    const boutiqueResult = generateBoutiqueDescription(payload);
+    const boutiqueResult = generateBoutiqueDescription(enrichedPayload);
 
     // Attempt optional live LLM if available; if not or if it takes too long, use boutique result
-    const liveLLMText = await tryLiveLLMGeneration(payload);
+    const liveLLMText = await tryLiveLLMGeneration(enrichedPayload);
     const finalDescription = liveLLMText || boutiqueResult.description;
 
     return NextResponse.json({

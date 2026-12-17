@@ -1347,7 +1347,9 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: formData.name,
-          brand: formData.brand || 'Navya Collection',
+          brand: formData.brand.trim(),
+          shopId: initialData?.shopId || undefined,
+          shopName: initialData?.shop?.name || undefined,
           category: activeTemplate?.name || selectedCategoryIds[0] || 'Ethnic Wear',
           department: activeDeptId,
           fabric:
