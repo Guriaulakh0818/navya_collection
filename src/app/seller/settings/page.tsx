@@ -41,7 +41,7 @@ export default function SellerSettingsPage() {
         setBankName(shop.bankName || profile.bankName || '');
         setBankAccountNumber(shop.bankAccountNumber || profile.bankAccountNumber || '');
         setBankIfscCode(shop.bankIfscCode || profile.bankIfscCode || '');
-        setUpiId(profile.upiId || '');
+        setUpiId(shop.upiId || profile.upiId || '');
       }
     } catch (err: any) {
       console.error('Failed to fetch seller settings:', err);
@@ -60,20 +60,23 @@ export default function SellerSettingsPage() {
     try {
       const shopId = data?.shop?.id;
       const res = await fetch('/api/v1/seller/shop', {
-        method: 'PUT',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           shopId,
-          name: data?.shop?.name || 'Boutique',
           bankAccountHolder,
           bankName,
           bankAccountNumber,
           bankIfscCode,
+          upiId,
         }),
       });
       const resData = await res.json();
       if (resData.success) {
-        setToastMessage({ type: 'success', text: 'Settlement bank details updated successfully!' });
+        setToastMessage({
+          type: 'success',
+          text: resData.message || 'Settlement bank details updated successfully!',
+        });
       } else {
         setToastMessage({
           type: 'error',
@@ -186,13 +189,14 @@ export default function SellerSettingsPage() {
 
           <div className="md:col-span-2">
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Payout UPI ID for Instant Vendor Settlements *
+              Payout UPI ID for Instant Vendor Settlements (Optional)
             </label>
             <input
               type="text"
+              placeholder="e.g. shopname@okicici"
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:border-orange focus:outline-none font-mono text-navy font-extrabold shadow-xs"
+              className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 focus:border-orange focus:outline-none font-mono text-navy font-extrabold shadow-xs placeholder:text-slate-400 placeholder:font-normal"
             />
           </div>
         </div>

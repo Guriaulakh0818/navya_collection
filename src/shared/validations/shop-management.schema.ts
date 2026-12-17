@@ -74,6 +74,7 @@ export const shopManagementSchema = z
     bankAccountNumber: z.string().optional().or(z.literal('')),
     bankIfscCode: z.string().optional().or(z.literal('')),
     bankName: z.string().optional().or(z.literal('')),
+    upiId: z.string().optional().or(z.literal('')),
     isClosed: z.boolean().optional().default(false),
     closedReason: z.string().optional().or(z.literal('')),
     closedUntil: z.string().optional().or(z.literal('')),
@@ -97,3 +98,28 @@ export const shopManagementSchema = z
   });
 
 export type ShopManagementInput = z.infer<typeof shopManagementSchema>;
+
+export const sellerSettlementSchema = z.object({
+  shopId: z.string().optional(),
+  bankAccountHolder: z.string().trim().min(2, 'Account Holder Name is required'),
+  bankName: z.string().trim().min(2, 'Bank Name is required'),
+  bankAccountNumber: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6,22}$/, 'Account Number must be 6 to 22 digits'),
+  bankIfscCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC Code (e.g. PUNB0446000)'),
+  upiId: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(''))
+    .refine((val) => !val || /^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z0-9.\-]{2,}$/.test(val), {
+      message: 'Invalid UPI ID format (e.g. shopname@okicici)',
+    }),
+});
+
+export type SellerSettlementInput = z.infer<typeof sellerSettlementSchema>;

@@ -1080,6 +1080,7 @@ model SellerProfile {
   bankAccountNumber String?
   bankIfscCode      String?
   bankName          String?
+  upiId             String?
   status            ShopStatus        @default(PENDING_VERIFICATION)
   verificationBadge VerificationBadge @default(NONE)
   commissionRate    Decimal           @default(10.00) @db.Decimal(5, 2)
@@ -1125,6 +1126,7 @@ model Shop {
   bankAccountNumber    String?
   bankIfscCode         String?
   bankName             String?
+  upiId                String?
   shiprocketPickupName    String?
   bharatshipWarehouseName String?
   bharatshipWarehouseId   String?

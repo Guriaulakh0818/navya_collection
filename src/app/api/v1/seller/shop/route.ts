@@ -19,7 +19,10 @@ import {
   normalizeUdyamNumber,
   verifyEnrollmentIdMatch,
 } from '@/shared/utils/gst-eligibility';
-import { shopManagementSchema } from '@/shared/validations/shop-management.schema';
+import {
+  sellerSettlementSchema,
+  shopManagementSchema,
+} from '@/shared/validations/shop-management.schema';
 
 function getJwtSecretKey(): Uint8Array {
   const secret = process.env.JWT_SECRET || 'navya_collection_jwt_secret_key_2026_min_32chars';
@@ -489,6 +492,160 @@ export async function PUT(req: Request) {
     console.error('❌ PUT Seller Shop API Error:', error);
     return NextResponse.json(
       { success: false, message: error.message || 'Failed to update shop details.' },
+      { status: 500 },
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+    if (!token) {
+      return NextResponse.json(
+        { success: false, message: 'Authentication required.' },
+        { status: 401 },
+      );
+    }
+
+    const { payload } = await jwtVerify(token, getJwtSecretKey());
+    const userId = payload.userId as string;
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, message: 'Invalid session token.' },
+        { status: 401 },
+      );
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true },
+    });
+
+    if (!user) {
+      return NextResponse.json(
+        { success: false, message: 'Invalid session token.' },
+        { status: 401 },
+      );
+    }
+
+    const userRole = String(user.role || payload.role || 'USER').toUpperCase();
+    const isAdmin = ['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(userRole);
+    if (!isAdmin && userRole !== 'SELLER') {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Seller or Admin role required.' },
+        { status: 403 },
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const validationResult = sellerSettlementSchema.safeParse(body);
+
+    if (!validationResult.success) {
+      const fieldErrors = validationResult.error.flatten().fieldErrors;
+      const firstError =
+        Object.values(fieldErrors)
+          .flat()
+          .find((m) => typeof m === 'string' && m.length > 0) || 'Validation failed';
+      return NextResponse.json(
+        {
+          success: false,
+          message: firstError,
+          errors: fieldErrors,
+        },
+        { status: 400 },
+      );
+    }
+
+    const data = validationResult.data;
+    await ensureSellerComplianceSchema();
+
+    let shop = null;
+    if (data.shopId) {
+      shop = await prisma.shop.findFirst({
+        where: {
+          id: data.shopId,
+          deletedAt: null,
+          ...(!isAdmin ? { OR: [{ ownerId: userId }, { sellerProfile: { userId } }] } : {}),
+        },
+        include: { sellerProfile: true },
+      });
+    }
+
+    if (!shop) {
+      shop = await prisma.shop.findFirst({
+        where: {
+          deletedAt: null,
+          OR: [{ ownerId: userId }, { sellerProfile: { userId } }],
+        },
+        include: { sellerProfile: true },
+      });
+    }
+
+    if (!shop && isAdmin) {
+      shop = await prisma.shop.findFirst({
+        where: { deletedAt: null },
+        orderBy: { createdAt: 'asc' },
+        include: { sellerProfile: true },
+      });
+    }
+
+    if (!shop) {
+      return NextResponse.json(
+        { success: false, message: 'Seller shop not found.' },
+        { status: 404 },
+      );
+    }
+
+    const panLegalRef = (shop.sellerProfile?.legalName || '').trim();
+    if (panLegalRef && !doIndianNamesMatch(panLegalRef, data.bankAccountHolder)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Bank Account Holder Name ('${data.bankAccountHolder}') must match PAN / Legal Name ('${panLegalRef}').`,
+        },
+        { status: 400 },
+      );
+    }
+
+    const cleanUpi = data.upiId?.trim() || null;
+
+    const updatedShop = await prisma.shop.update({
+      where: { id: shop.id },
+      data: {
+        bankAccountHolder: data.bankAccountHolder,
+        bankName: data.bankName,
+        bankAccountNumber: data.bankAccountNumber,
+        bankIfscCode: data.bankIfscCode,
+        upiId: cleanUpi,
+      },
+    });
+
+    if (shop.sellerProfileId) {
+      await prisma.sellerProfile
+        .update({
+          where: { id: shop.sellerProfileId },
+          data: {
+            bankAccountHolder: data.bankAccountHolder,
+            bankName: data.bankName,
+            bankAccountNumber: data.bankAccountNumber,
+            bankIfscCode: data.bankIfscCode,
+            upiId: cleanUpi,
+          },
+        })
+        .catch(() => {});
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Settlement bank and UPI details updated successfully!',
+      data: updatedShop,
+    });
+  } catch (error: any) {
+    console.error('❌ PATCH Seller Settlement Settings Error:', error);
+    return NextResponse.json(
+      { success: false, message: error.message || 'Failed to update settlement settings.' },
       { status: 500 },
     );
   }

@@ -16,10 +16,10 @@ export async function ensureSellerComplianceSchema(): Promise<void> {
     try {
       try {
         await prisma.$queryRawUnsafe(
-          `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl" FROM "shops" LIMIT 1`,
+          `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl", "upiId" FROM "shops" LIMIT 1`,
         );
         await prisma.$queryRawUnsafe(
-          `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl" FROM "seller_profiles" LIMIT 1`,
+          `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl", "upiId" FROM "seller_profiles" LIMIT 1`,
         );
         complianceSchemaSynced = true;
         return;
@@ -33,6 +33,7 @@ export async function ensureSellerComplianceSchema(): Promise<void> {
         'enrollmentCertificateUrl',
         'cancelledChequeUrl',
         'digitalSignatureUrl',
+        'upiId',
       ];
 
       for (const col of ddlColumns) {
