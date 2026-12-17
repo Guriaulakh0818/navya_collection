@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Package,
+  Plus,
   Search,
   ShieldCheck,
   Store,
@@ -262,13 +263,23 @@ export default function AdminShopsPage() {
                     </td>
 
                     <td className="px-4 py-3.5 whitespace-nowrap text-right">
-                      <Link
-                        href={`/shop/${s.slug}`}
-                        target="_blank"
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 hover:text-navy transition-colors shadow-2xs"
-                      >
-                        Visit Storefront ↗
-                      </Link>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {s.status === 'APPROVED' && (
+                          <Link
+                            href={`/admin/products/new?shopId=${s.id}`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-orange text-white hover:bg-orange/90 transition-colors shadow-2xs"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> List Product
+                          </Link>
+                        )}
+                        <Link
+                          href={`/shop/${s.slug}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 hover:text-navy transition-colors shadow-2xs"
+                        >
+                          Visit Storefront ↗
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))

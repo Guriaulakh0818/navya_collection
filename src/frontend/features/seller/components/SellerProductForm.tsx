@@ -76,6 +76,18 @@ import { useSellerLanguage } from '../context/SellerLanguageContext';
 type ProductFormProps = {
   productId?: string;
   initialData?: any;
+  adminShopMode?: boolean;
+  initialShopId?: string;
+};
+
+type AdminShopOption = {
+  id: string;
+  name: string;
+  slug: string;
+  city?: string;
+  state?: string;
+  hasGst?: boolean;
+  status?: string;
 };
 
 const COMMON_COLORS = [
@@ -295,9 +307,38 @@ function normalizeColorPhotosMap(raw: unknown): Record<string, string[]> {
   return result;
 }
 
-export function SellerProductForm({ productId, initialData }: ProductFormProps) {
+export function SellerProductForm({
+  productId,
+  initialData,
+  adminShopMode = false,
+  initialShopId,
+}: ProductFormProps) {
   const { t } = useSellerLanguage();
   const router = useRouter();
+  const backHref = adminShopMode ? '/admin/products' : '/seller/products';
+  const [adminShops, setAdminShops] = useState<AdminShopOption[]>([]);
+  const [isLoadingAdminShops, setIsLoadingAdminShops] = useState(
+    Boolean(adminShopMode && !productId),
+  );
+  const [targetShopId, setTargetShopId] = useState<string>(
+    initialData?.shopId || initialData?.shop?.id || initialShopId || '',
+  );
+  const [lockedProductShop, setLockedProductShop] = useState<AdminShopOption | null>(
+    initialData?.shop
+      ? {
+          id: initialData.shop.id,
+          name: initialData.shop.name,
+          slug: initialData.shop.slug || '',
+          city: initialData.shop.city || '',
+          state: initialData.shop.state || '',
+          hasGst: Boolean(initialData.shop.gstin),
+          status: initialData.shop.status,
+        }
+      : null,
+  );
+  const [adminPublishStatus, setAdminPublishStatus] = useState<'active' | 'draft'>(
+    initialData?.status === 'draft' ? 'draft' : 'active',
+  );
   const [isLoadingProduct, setIsLoadingProduct] = useState(Boolean(productId && !initialData));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadingQueue, setUploadingQueue] = useState<
@@ -313,10 +354,16 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     text: string;
   } | null>(null);
 
-  // Auto-Save Draft Storage State
+  const resolvedTargetShop =
+    lockedProductShop || adminShops.find((s) => s.id === targetShopId) || null;
+  const resolvedTargetShopId = resolvedTargetShop?.id || targetShopId;
+
+  // Auto-Save Draft Storage State (isolated per shopId in Admin mode so drafts never leak across shops)
   const DRAFT_STORAGE_KEY = productId
     ? `navya_product_draft_${productId}`
-    : 'navya_seller_product_draft';
+    : adminShopMode
+      ? `jiivaakart_admin_product_draft_${resolvedTargetShopId || 'unselected'}`
+      : 'navya_seller_product_draft';
   const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
@@ -732,6 +779,32 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     setIsLoadingProduct(false);
   }, [initialData]);
 
+  // Load Approved Shops when operating in Admin Shop-Locked Mode (Create new product for seller)
+  useEffect(() => {
+    if (!adminShopMode) return;
+    let active = true;
+    const fetchApprovedShops = async () => {
+      setIsLoadingAdminShops(true);
+      try {
+        const res = await fetch('/api/v1/admin/shops?status=APPROVED&limit=100', {
+          cache: 'no-store',
+        });
+        const json = await res.json().catch(() => null);
+        if (active && res.ok && json?.success && Array.isArray(json.data?.shops)) {
+          setAdminShops(json.data.shops);
+        }
+      } catch (err) {
+        console.error('Failed to fetch approved shops for Admin listing:', err);
+      } finally {
+        if (active) setIsLoadingAdminShops(false);
+      }
+    };
+    fetchApprovedShops();
+    return () => {
+      active = false;
+    };
+  }, [adminShopMode]);
+
   // Fetch product data if editing an existing product and initialData was not provided
   useEffect(() => {
     if (!productId || initialData) return;
@@ -742,6 +815,21 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         const data = await res.json();
         if (data.success && data.data) {
           const prod = data.data;
+          if (prod.shop) {
+            setLockedProductShop({
+              id: prod.shop.id,
+              name: prod.shop.name,
+              slug: prod.shop.slug || '',
+              city: prod.shop.city || '',
+              state: prod.shop.state || '',
+              hasGst: Boolean(prod.shop.gstin),
+              status: prod.shop.status,
+            });
+            setTargetShopId(prod.shop.id);
+          } else if (prod.shopId) {
+            setTargetShopId(prod.shopId);
+          }
+          setAdminPublishStatus(prod.status === 'draft' ? 'draft' : 'active');
           const loadedVariants = (prod.variants || []).map((v: any) => {
             const imgs = normalizeVariantImages(v);
             return {
@@ -887,9 +975,13 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     setTimeout(() => setToastMessage(null), 5000);
   };
 
-  // 1. Restore unsaved draft on initial mount
+  // 1. Restore unsaved draft on initial mount (only when target shop is known in Admin mode)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (adminShopMode && !productId && !resolvedTargetShopId) {
+      setIsDraftLoaded(true);
+      return;
+    }
     try {
       const rawDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (rawDraft) {
@@ -941,11 +1033,12 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     } finally {
       setIsDraftLoaded(true);
     }
-  }, [DRAFT_STORAGE_KEY, productId]);
+  }, [DRAFT_STORAGE_KEY, productId, adminShopMode, resolvedTargetShopId]);
 
   // 2. Auto-save draft changes to localStorage (debounced 1000ms)
   useEffect(() => {
     if (!isDraftLoaded || typeof window === 'undefined' || productId) return;
+    if (adminShopMode && !resolvedTargetShopId) return;
 
     const hasContent = Boolean(
       formData.name.trim() ||
@@ -1014,6 +1107,8 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     isDraftLoaded,
     DRAFT_STORAGE_KEY,
     productId,
+    adminShopMode,
+    resolvedTargetShopId,
     formData,
     selectedCategoryIds,
     variantMode,
@@ -1027,6 +1122,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
   // 3. Instant emergency save before window/tab close
   useEffect(() => {
     if (typeof window === 'undefined' || productId) return;
+    if (adminShopMode && !resolvedTargetShopId) return;
 
     const handleBeforeUnload = () => {
       try {
@@ -1082,6 +1178,8 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
   }, [
     DRAFT_STORAGE_KEY,
     productId,
+    adminShopMode,
+    resolvedTargetShopId,
     formData,
     selectedCategoryIds,
     variantMode,
@@ -1348,8 +1446,8 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         body: JSON.stringify({
           title: formData.name,
           brand: formData.brand.trim(),
-          shopId: initialData?.shopId || undefined,
-          shopName: initialData?.shop?.name || undefined,
+          shopId: resolvedTargetShopId || initialData?.shopId || undefined,
+          shopName: resolvedTargetShop?.name || initialData?.shop?.name || undefined,
           category: activeTemplate?.name || selectedCategoryIds[0] || 'Ethnic Wear',
           department: activeDeptId,
           fabric:
@@ -2002,6 +2100,13 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
     explicitStatus?: 'draft' | 'pending_approval' | 'active',
   ) => {
     e.preventDefault();
+    if (adminShopMode && !resolvedTargetShopId) {
+      showToast(
+        'Please select a Target Seller Shop first so this product goes to the right store.',
+        'error',
+      );
+      return;
+    }
     const effectiveCategoryId = selectedCategoryIds[0] || formData.categoryId;
     if (!formData.name || !effectiveCategoryId) {
       showToast('Please fill in mandatory fields: Product Name & Category.', 'error');
@@ -2175,6 +2280,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
       const payload = {
         ...formData,
+        ...(adminShopMode && resolvedTargetShopId ? { shopId: resolvedTargetShopId } : {}),
         images: sanitizedImages,
         status: explicitStatus || formData.status,
         categoryId: effectiveCategoryId,
@@ -2228,9 +2334,14 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
         try {
           localStorage.removeItem(DRAFT_STORAGE_KEY);
         } catch (e) {}
-        showToast(data.message || 'Product saved successfully!', 'success');
+        showToast(
+          adminShopMode && resolvedTargetShop?.name
+            ? `Product saved for ${resolvedTargetShop.name}!`
+            : data.message || 'Product saved successfully!',
+          'success',
+        );
         setTimeout(() => {
-          router.push('/seller/products');
+          router.push(backHref);
         }, 1200);
       } else {
         const errorDetail =
@@ -2280,14 +2391,14 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
 
   return (
     <form
-      onSubmit={(e) => handleSubmit(e, 'pending_approval')}
+      onSubmit={(e) => handleSubmit(e, adminShopMode ? adminPublishStatus : 'pending_approval')}
       className="space-y-4 sm:space-y-5 max-w-6xl mx-auto pb-16"
     >
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 shadow-xs sticky top-2 sm:top-4 z-20 backdrop-blur-md">
         <div className="flex items-center gap-2.5 sm:gap-3">
           <Link
-            href="/seller/products"
+            href={backHref}
             className="p-1.5 sm:p-2 text-slate-500 hover:text-navy hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
             title="Back to Products Catalog"
           >
@@ -2297,10 +2408,12 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             <h1 className="text-lg sm:text-xl font-extrabold text-navy tracking-tight">
               {productId
                 ? t('form.pageTitleEdit', 'Edit Product')
-                : t('form.pageTitleNew', 'Add New Product')}
+                : adminShopMode
+                  ? 'Add Product for Seller Shop'
+                  : t('form.pageTitleNew', 'Add New Product')}
             </h1>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-orange/10 text-orange border border-orange/20">
-              {productId ? 'Editing' : 'Draft'}
+              {productId ? 'Editing' : adminShopMode ? 'Admin Mode' : 'Draft'}
             </span>
           </div>
         </div>
@@ -2332,6 +2445,103 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
           )}
         </div>
       </div>
+
+      {/* Admin Target Shop Lock Banner */}
+      {adminShopMode && (
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border-2 shadow-xs space-y-3 ${
+            resolvedTargetShop ? 'bg-navy/[0.03] border-navy/25' : 'bg-amber-50 border-amber-300'
+          }`}
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-orange">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {productId
+                  ? 'Shop-Locked Edit Mode (Cross-Shop Move Blocked)'
+                  : 'Admin On-Behalf Listing • Strict Shop Isolation'}
+              </span>
+              {resolvedTargetShop ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-black text-navy">
+                    Target Shop: {resolvedTargetShop.name}
+                  </h2>
+                  {(resolvedTargetShop.city || resolvedTargetShop.state) && (
+                    <span className="text-xs font-semibold text-slate-600">
+                      (
+                      {[resolvedTargetShop.city, resolvedTargetShop.state]
+                        .filter(Boolean)
+                        .join(', ')}
+                      )
+                    </span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                      resolvedTargetShop.hasGst
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {resolvedTargetShop.hasGst ? 'Pan-India (GST)' : 'Same-State (Non-GST)'}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs sm:text-sm font-bold text-amber-900">
+                  Select a verified Target Seller Shop below before filling or publishing this
+                  product.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+              {!productId && (
+                <select
+                  value={targetShopId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setTargetShopId(nextId);
+                    setFormData(getDefaultFormData());
+                    setSelectedCategoryIds([]);
+                    setSelectedColors([]);
+                    setSelectedSizes([]);
+                    setColorPhotos({});
+                    setHasRestoredDraft(false);
+                    setLastSavedTime(null);
+                    setDraftStatus('idle');
+                    setAiGeneratedSuccess(false);
+                  }}
+                  disabled={isLoadingAdminShops}
+                  className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-navy focus:border-orange focus:outline-none min-w-[220px]"
+                >
+                  <option value="">
+                    {isLoadingAdminShops
+                      ? 'Loading approved shops...'
+                      : '-- Choose Target Shop * --'}
+                  </option>
+                  {adminShops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                      {s.city ? ` (${s.city})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={adminPublishStatus}
+                onChange={(e) =>
+                  setAdminPublishStatus(e.target.value === 'draft' ? 'draft' : 'active')
+                }
+                className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-navy focus:border-orange focus:outline-none"
+                title="Listing status when saved"
+              >
+                <option value="active">Status: Publish Live (Active)</option>
+                <option value="draft">Status: Save as Draft</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Restored Draft Notification Banner */}
       {hasRestoredDraft && (
@@ -4743,7 +4953,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
       <div className="sticky bottom-4 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3.5">
         <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
           <Link
-            href="/seller/products"
+            href={backHref}
             className="text-xs font-bold text-slate-500 hover:text-navy flex items-center gap-1.5 transition-colors p-1"
           >
             <ArrowLeft className="w-4 h-4" /> {t('form.cancel', 'Cancel & Back to Products')}
@@ -4761,7 +4971,7 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
           )}
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || (adminShopMode && !resolvedTargetShopId)}
             className="w-full sm:w-auto px-8 py-3 bg-orange hover:bg-orange/90 text-white font-extrabold text-sm rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-md shadow-orange/20 cursor-pointer active:scale-95 disabled:opacity-50"
           >
             {isSubmitting ? (
@@ -4769,9 +4979,17 @@ export function SellerProductForm({ productId, initialData }: ProductFormProps) 
             ) : (
               <>
                 <Send className="w-4 h-4 text-white" />{' '}
-                {productId
-                  ? t('form.pageTitleEdit', 'Update Listing')
-                  : t('form.saveActive', 'Publish Product')}
+                {adminShopMode
+                  ? resolvedTargetShop
+                    ? productId
+                      ? `Update ${resolvedTargetShop.name} Listing`
+                      : adminPublishStatus === 'draft'
+                        ? `Save Draft for ${resolvedTargetShop.name}`
+                        : `Publish to ${resolvedTargetShop.name}`
+                    : 'Select Target Shop First'
+                  : productId
+                    ? t('form.pageTitleEdit', 'Update Listing')
+                    : t('form.saveActive', 'Publish Product')}
               </>
             )}
           </button>

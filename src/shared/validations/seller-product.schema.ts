@@ -48,6 +48,7 @@ export const imageSchema = z.object({
 
 export const sellerProductSchema = z
   .object({
+    shopId: z.string().trim().optional().nullable(),
     name: z.string().min(3, 'Product name must be at least 3 characters'),
     sku: z.string().optional().nullable(),
     barcode: z.string().optional().nullable(),

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Eye,
   FolderTree,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -415,11 +417,17 @@ export default function AdminProductsPage() {
               <Sparkles className="h-3.5 w-3.5 text-orange" />
               {isAutoCategorizing ? 'Categorizing...' : '⚡ Auto-Categorize All'}
             </Button>
+            <Link
+              href="/admin/products/new"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-orange hover:bg-orange/90 text-white text-xs font-extrabold shadow-md transition-colors"
+            >
+              <Plus className="h-4 w-4 text-white" /> List Product for Seller
+            </Link>
             <Button
               className="rounded-full bg-navy hover:bg-navy-hover text-white text-xs font-extrabold gap-2 cursor-pointer shadow-md"
               onClick={() => setIsAdding(true)}
             >
-              <Plus className="h-4 w-4 text-white" /> Add New Product
+              <Plus className="h-4 w-4 text-white" /> Quick Add
             </Button>
           </div>
         )}
@@ -631,6 +639,16 @@ export default function AdminProductsPage() {
                           >
                             <Eye className="h-3.5 w-3.5 text-slate-600 mr-1" /> Details
                           </Button>
+
+                          {!isSupervisor && (
+                            <Link
+                              href={`/admin/products/${product.id}/edit`}
+                              className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] font-bold border border-orange/40 bg-orange/5 text-orange hover:bg-orange/15 transition-colors"
+                              title="Edit Full Listing (Variants, Photos, AI)"
+                            >
+                              <Pencil className="h-3 w-3" /> Edit
+                            </Link>
+                          )}
 
                           {!isSupervisor && (
                             <Button

@@ -19,11 +19,19 @@ function getJwtSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-async function getAuthenticatedUser() {
+async function getAuthenticatedUser(request?: NextRequest) {
   const cookieStore = await cookies();
-  const token =
-    cookieStore.get(SESSION_COOKIE_NAME)?.value ||
-    cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
+  const host = (
+    request?.headers.get('x-forwarded-host') ||
+    request?.headers.get('host') ||
+    ''
+  ).toLowerCase();
+  const referer = (request?.headers.get('referer') || '').toLowerCase();
+  const isAdminContext = host.startsWith('admin.') || referer.includes('/admin');
+
+  const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const adminToken = cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
+  const token = isAdminContext ? adminToken || sessionToken : sessionToken || adminToken;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, getJwtSecretKey());
@@ -37,7 +45,7 @@ async function getAuthenticatedUser() {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const userId = await getAuthenticatedUser();
+    const userId = await getAuthenticatedUser(request);
     if (!userId) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
@@ -69,6 +77,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         images: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] },
         variants: { orderBy: { createdAt: 'asc' } },
         category: true,
+        shop: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            city: true,
+            state: true,
+            status: true,
+            gstin: true,
+          },
+        },
       },
     });
 
@@ -122,7 +141,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const userId = await getAuthenticatedUser();
+    const userId = await getAuthenticatedUser(request);
     if (!userId) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
@@ -197,6 +216,17 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const data = validation.data;
 
+    // Cross-shop isolation guard: never allow moving a product to a different shop via update
+    if (data.shopId && data.shopId.trim() !== existingProduct.shopId) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Cross-shop mismatch: this product belongs to "${shop.name}" and cannot be saved under a different shop.`,
+        },
+        { status: 400 },
+      );
+    }
+
     // Check SKU conflict with other products
     // Permanent parent SKU must NOT change on product update
     const parentSku = existingProduct.sku;
@@ -239,7 +269,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           stock: totalStock,
           lowStockThreshold: data.lowStockThreshold || 5,
           categoryId: validCategoryId,
-          status: data.status === 'draft' ? 'draft' : 'pending_approval',
+          status: isPlatformAdminOrOwner
+            ? data.status
+            : data.status === 'draft'
+              ? 'draft'
+              : 'pending_approval',
           isFeatured: data.isFeatured,
           gender: data.gender || null,
           fabric: data.fabric || (data.attributes?.fabric as string) || null,
@@ -358,16 +392,40 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       await tx.auditLog.create({
         data: {
           adminId: userId,
-          action: 'PRODUCT_UPDATED',
+          action:
+            isPlatformAdminOrOwner && shop.ownerId !== userId
+              ? 'ADMIN_PRODUCT_UPDATED_FOR_SHOP'
+              : 'PRODUCT_UPDATED',
           entity: 'Product',
           entityId: id,
-          metadata: { name: data.name, sku: data.sku, price: data.price, stock: data.stock },
+          metadata: {
+            name: data.name,
+            sku: data.sku,
+            shopId: shop.id,
+            shopName: shop.name,
+            price: data.price,
+            stock: data.stock,
+            status: updatedProduct.status,
+          },
           ipAddress: clientIp,
         },
       });
 
       return updatedProduct;
     });
+
+    try {
+      const { revalidatePath, revalidateTag } = await import('next/cache');
+      revalidateTag('marketplace-catalog');
+      revalidateTag('marketplace-home');
+      revalidateTag('products');
+      revalidatePath('/');
+      revalidatePath('/shop');
+      if (shop.slug) revalidatePath(`/shop/${shop.slug}`);
+      if (result.slug) revalidatePath(`/product/${result.slug}`);
+    } catch {
+      // Non-fatal cache revalidation fallback
+    }
 
     // Dispatch Admin Notification & Email asynchronously (non-blocking)
     if (result.status === 'pending_approval') {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
+import { hasValidGst } from '@/shared/utils/gst-eligibility';
 
 export const dynamic = 'force-dynamic';
 
@@ -122,6 +123,9 @@ export async function GET(request: NextRequest) {
           id: s.id,
           name: s.name,
           slug: s.slug,
+          city: s.city || '',
+          state: s.state || '',
+          hasGst: hasValidGst(s.gstin),
           status: s.status,
           commissionRate: Number(s.commissionRate || 10.0),
           verificationBadge: s.verificationBadge || 'NONE',

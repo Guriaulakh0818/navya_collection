@@ -21,11 +21,19 @@ function getJwtSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-async function getAuthenticatedUser() {
+async function getAuthenticatedUser(request?: NextRequest) {
   const cookieStore = await cookies();
-  const token =
-    cookieStore.get(SESSION_COOKIE_NAME)?.value ||
-    cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
+  const host = (
+    request?.headers.get('x-forwarded-host') ||
+    request?.headers.get('host') ||
+    ''
+  ).toLowerCase();
+  const referer = (request?.headers.get('referer') || '').toLowerCase();
+  const isAdminContext = host.startsWith('admin.') || referer.includes('/admin');
+
+  const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const adminToken = cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
+  const token = isAdminContext ? adminToken || sessionToken : sessionToken || adminToken;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, getJwtSecretKey());
@@ -38,7 +46,7 @@ async function getAuthenticatedUser() {
 // GET /api/v1/seller/products - List products for authenticated seller
 export async function GET(request: NextRequest) {
   try {
-    const userId = await getAuthenticatedUser();
+    const userId = await getAuthenticatedUser(request);
     if (!userId) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
@@ -210,7 +218,7 @@ export async function GET(request: NextRequest) {
 // POST /api/v1/seller/products - Create new product for seller shop
 export async function POST(request: NextRequest) {
   try {
-    const userId = await getAuthenticatedUser();
+    const userId = await getAuthenticatedUser(request);
     if (!userId) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
@@ -223,48 +231,6 @@ export async function POST(request: NextRequest) {
     const isPlatformAdminOrOwner = Boolean(
       user && ['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(String(user.role).toUpperCase()),
     );
-
-    let shop = await prisma.shop.findFirst({
-      where: {
-        deletedAt: null,
-        OR: [{ ownerId: userId }, ...(user?.email ? [{ email: user.email }] : [])],
-      },
-      include: {
-        owner: { select: { name: true, email: true, mobile: true } },
-        sellerProfile: {
-          select: {
-            legalName: true,
-            panNumber: true,
-            bankAccountHolder: true,
-            bankAccountNumber: true,
-          },
-        },
-      },
-    });
-
-    if (!shop && isPlatformAdminOrOwner) {
-      shop = await prisma.shop.findFirst({
-        where: { slug: 'navya-collection', deletedAt: null },
-        include: {
-          owner: { select: { name: true, email: true, mobile: true } },
-          sellerProfile: {
-            select: {
-              legalName: true,
-              panNumber: true,
-              bankAccountHolder: true,
-              bankAccountNumber: true,
-            },
-          },
-        },
-      });
-    }
-
-    if (!shop) {
-      return NextResponse.json(
-        { success: false, message: 'Seller shop not found' },
-        { status: 404 },
-      );
-    }
 
     const body = await request.json();
     const validation = sellerProductSchema.safeParse(body);
@@ -281,6 +247,67 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validation.data;
+    const requestedShopId = isPlatformAdminOrOwner ? data.shopId?.trim() || null : null;
+
+    const shopInclude = {
+      owner: { select: { name: true, email: true, mobile: true } },
+      sellerProfile: {
+        select: {
+          legalName: true,
+          panNumber: true,
+          bankAccountHolder: true,
+          bankAccountNumber: true,
+        },
+      },
+    };
+
+    let shop = null;
+    if (requestedShopId) {
+      // Strict shop lock: when Admin/Owner targets a specific shop, NEVER fall back to another shop
+      shop = await prisma.shop.findFirst({
+        where: { id: requestedShopId, deletedAt: null },
+        include: shopInclude,
+      });
+
+      if (!shop) {
+        return NextResponse.json(
+          { success: false, message: 'Target seller shop not found.' },
+          { status: 404 },
+        );
+      }
+
+      if (shop.status !== 'APPROVED' && data.status !== 'draft') {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Shop "${shop.name}" is currently ${shop.status}. Only APPROVED shops can publish live listings.`,
+          },
+          { status: 400 },
+        );
+      }
+    } else {
+      shop = await prisma.shop.findFirst({
+        where: {
+          deletedAt: null,
+          OR: [{ ownerId: userId }, ...(user?.email ? [{ email: user.email }] : [])],
+        },
+        include: shopInclude,
+      });
+
+      if (!shop && isPlatformAdminOrOwner) {
+        shop = await prisma.shop.findFirst({
+          where: { slug: 'navya-collection', deletedAt: null },
+          include: shopInclude,
+        });
+      }
+    }
+
+    if (!shop) {
+      return NextResponse.json(
+        { success: false, message: 'Seller shop not found' },
+        { status: 404 },
+      );
+    }
 
     // Enforce KYC & PAN-Bank Name Match Gate before activating non-draft product listings
     if (!isPlatformAdminOrOwner && data.status !== 'draft') {
@@ -495,15 +522,21 @@ export async function POST(request: NextRequest) {
       await tx.auditLog.create({
         data: {
           adminId: userId,
-          action: 'PRODUCT_CREATED',
+          action:
+            isPlatformAdminOrOwner && shop.ownerId !== userId
+              ? 'ADMIN_PRODUCT_CREATED_FOR_SHOP'
+              : 'PRODUCT_CREATED',
           entity: 'Product',
           entityId: product.id,
           metadata: {
             name: product.name,
             sku: product.sku,
+            shopId: shop.id,
+            shopName: shop.name,
             price: data.price,
             stock: data.stock,
             status: data.status,
+            listedByAdmin: isPlatformAdminOrOwner && shop.ownerId !== userId,
           },
           ipAddress: clientIp,
         },
@@ -511,6 +544,21 @@ export async function POST(request: NextRequest) {
 
       return product;
     });
+
+    // Purge public marketplace cache immediately when active
+    if (result.status === 'active') {
+      try {
+        const { revalidatePath, revalidateTag } = await import('next/cache');
+        revalidateTag('marketplace-catalog');
+        revalidateTag('marketplace-home');
+        revalidateTag('products');
+        revalidatePath('/');
+        revalidatePath('/shop');
+        if (shop.slug) revalidatePath(`/shop/${shop.slug}`);
+      } catch {
+        // Non-fatal cache revalidation fallback
+      }
+    }
 
     // Dispatch Admin Notification & Email if product is pending approval
     if (result.status === 'pending_approval') {
