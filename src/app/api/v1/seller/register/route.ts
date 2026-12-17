@@ -226,6 +226,7 @@ export async function POST(req: Request) {
             bankName: bankDetails.bankName,
             commissionRate: 10.0,
             subscriptionTier: SubscriptionTier.STARTER,
+            deletedAt: null,
           },
           create: {
             userId: user.id,
@@ -248,6 +249,7 @@ export async function POST(req: Request) {
             bankName: bankDetails.bankName,
             commissionRate: 10.0,
             subscriptionTier: SubscriptionTier.STARTER,
+            deletedAt: null,
           },
         });
 
@@ -281,6 +283,7 @@ export async function POST(req: Request) {
               bankIfscCode: bankDetails.ifscCode,
               bankName: bankDetails.bankName,
               status: ShopStatus.PENDING_VERIFICATION,
+              deletedAt: null,
             },
           });
         } else {

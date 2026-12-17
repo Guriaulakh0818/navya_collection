@@ -36,7 +36,9 @@ export async function POST(request: NextRequest) {
 
     // Atomic rejection transaction
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Update Shop: set REJECTED, soft-delete, and vacate Founding 50 slot
+      // 1. Update Shop: set REJECTED and vacate Founding 50 slot
+      // Keep deletedAt null so the rejected shop remains inspectable in /admin/sellers Rejected tab
+      // (public storefronts already require status === 'APPROVED').
       const updatedShop = await tx.shop.update({
         where: { id: shopId },
         data: {
@@ -44,7 +46,6 @@ export async function POST(request: NextRequest) {
           isFoundingSeller: false,
           foundingSlotNumber: null,
           foundingStatus: 'INELIGIBLE',
-          deletedAt: new Date(),
         },
       });
 

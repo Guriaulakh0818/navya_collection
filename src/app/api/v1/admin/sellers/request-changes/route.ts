@@ -44,6 +44,7 @@ export async function POST(request: NextRequest) {
         where: { id: shopId },
         data: {
           status: ShopStatus.UNDER_REVIEW,
+          deletedAt: null,
         },
       });
 
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
           where: { id: targetShop.sellerProfileId },
           data: {
             status: ShopStatus.UNDER_REVIEW,
+            deletedAt: null,
           },
         });
       }

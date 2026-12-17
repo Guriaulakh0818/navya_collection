@@ -27,7 +27,9 @@ export async function GET(request: NextRequest) {
     const statusFilter = searchParams.get('status') || 'ALL';
     const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '50', 10), 1), 100);
 
-    const where: any = {};
+    const where: any = {
+      deletedAt: null,
+    };
     if (statusFilter !== 'ALL') {
       where.status = statusFilter;
     }

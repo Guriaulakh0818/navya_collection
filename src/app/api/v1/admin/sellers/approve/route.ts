@@ -120,10 +120,27 @@ export async function POST(request: NextRequest) {
         where: { id: shopId },
         data: {
           status: ShopStatus.APPROVED,
+          deletedAt: null,
           verificationBadge: verificationBadge as VerificationBadge,
           commissionRate: effectiveCommissionRate,
         },
       });
+
+      // 1b. Restore products that were auto-archived when this shop was previously rejected/deleted
+      if (targetShop.deletedAt) {
+        const windowStart = new Date(targetShop.deletedAt.getTime() - 5 * 60 * 1000);
+        await tx.product.updateMany({
+          where: {
+            shopId,
+            status: 'archived',
+            deletedAt: { gte: windowStart },
+          },
+          data: {
+            status: 'active',
+            deletedAt: null,
+          },
+        });
+      }
 
       // 2. Update User owner
       await tx.user.update({
@@ -140,6 +157,7 @@ export async function POST(request: NextRequest) {
           where: { id: targetShop.sellerProfileId },
           data: {
             status: ShopStatus.APPROVED,
+            deletedAt: null,
             verificationBadge: verificationBadge as VerificationBadge,
             commissionRate: parseFloat(String(commissionRate)),
           },
