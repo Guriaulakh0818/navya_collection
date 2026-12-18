@@ -16,13 +16,7 @@ export const emailOtpSchema = z.object({
 export const basicInfoSchema = z.object({
   fullName: z.string().min(2, 'Full Name must be at least 2 characters'),
   email: z.string().email('Please enter a valid email address'),
-  password: z
-    .string()
-    .optional()
-    .or(z.literal(''))
-    .refine((val) => !val || val.trim().length >= 6, {
-      message: 'Password must be at least 6 characters',
-    }),
+  password: z.string().trim().min(6, 'Account password must be at least 6 characters'),
   mobile: z
     .string()
     .min(10, 'Mobile number required')

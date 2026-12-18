@@ -34,21 +34,37 @@ export default function MultiVendorCartPage() {
   const validateCart = useCartStore((s) => s.validateCart);
   const appliedCoupon = useCartStore((s) => s.appliedCoupon);
   const setAppliedCoupon = useCartStore((s) => s.setAppliedCoupon);
+  const useCoins = useCartStore((s) => s.useCoins);
+  const setUseCoins = useCartStore((s) => s.setUseCoins);
 
-  const [useCoins, setUseCoins] = useState(false);
   const walletCoins = useRewardsStore((s) => s.coins);
   const [activeRefCode, setActiveRefCode] = useState<string | null>(null);
+  const [refCouponError, setRefCouponError] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const match = document.cookie.match(/jiivaa_referral_code=([^;]+)/);
       if (match && match[1]) {
-        setActiveRefCode(decodeURIComponent(match[1]).trim().toUpperCase());
+        const clean = decodeURIComponent(match[1])
+          .trim()
+          .toUpperCase()
+          .replace(/^JIIVAA-/, '');
+        if (/^[A-Z0-9]{5,}$/.test(clean)) {
+          fetch(`/api/v1/referral/resolve?code=${encodeURIComponent(clean)}`)
+            .then((r) => r.json())
+            .then((res) => {
+              if (res.success && res.data?.valid && res.data?.referrerUserId) {
+                setActiveRefCode(res.data.code || clean);
+              }
+            })
+            .catch(() => {});
+        }
       }
     }
   }, []);
 
   const handleApplyReferralCoupon = async (refCode: string) => {
+    setRefCouponError(null);
     try {
       const res = await fetch('/api/v1/coupons/apply', {
         method: 'POST',
@@ -56,11 +72,13 @@ export default function MultiVendorCartPage() {
         body: JSON.stringify({ code: refCode, cartAmount: grandSubtotal }),
       });
       const json = await res.json();
-      if (json.success && json.data) {
+      if (res.ok && json.success && json.data) {
         setAppliedCoupon(json.data);
+      } else if (json?.message) {
+        setRefCouponError(json.message);
       }
     } catch {
-      // Graceful fallback
+      setRefCouponError('Could not apply referral code. Please try again.');
     }
   };
 
@@ -91,7 +109,12 @@ export default function MultiVendorCartPage() {
     maxDiscountInr,
     spendableCoins,
     discountInr: coinDiscountInr,
-  } = calculateMaxSpendableCoins(grandSubtotal, walletCoins, settings.coinToInrRatio);
+  } = calculateMaxSpendableCoins(
+    Math.max(0, grandSubtotal - discountAmount),
+    walletCoins,
+    settings.coinToInrRatio,
+    settings.maxOrderCoinRedemptionPct,
+  );
   const actualCoinDiscount = useCoins ? coinDiscountInr : 0;
 
   const grandTotal = Math.max(
@@ -403,6 +426,11 @@ export default function MultiVendorCartPage() {
                           ' more'}
                     </button>
                   </div>
+                  {refCouponError && (
+                    <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                      {refCouponError}
+                    </p>
+                  )}
                 </div>
               )}
 

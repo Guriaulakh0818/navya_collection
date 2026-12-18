@@ -4,11 +4,14 @@ import { Check, Gift, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
+import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
+
 export function RefereePromoRibbon() {
+  const { settings } = useRewardsSettings();
   const [code, setCode] = useState<string | null>(null);
   const [referrerName, setReferrerName] = useState('Friend');
-  const [discountInr, setDiscountInr] = useState(150);
-  const [minOrderInr, setMinOrderInr] = useState(999);
+  const [discountInr, setDiscountInr] = useState(settings.referralRefereeDiscountInr || 50);
+  const [minOrderInr, setMinOrderInr] = useState(settings.referralRefereeMinOrderInr || 499);
   const [isDismissed, setIsDismissed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -30,15 +33,17 @@ export function RefereePromoRibbon() {
       cookieRef = decodeURIComponent(match[1]);
     }
 
-    const activeCode = (urlRef || cookieRef || '').trim().toUpperCase();
+    const activeCode = (urlRef || cookieRef || '')
+      .trim()
+      .toUpperCase()
+      .replace(/^JIIVAA-/, '');
 
-    if (activeCode && activeCode.startsWith('JIIVAA-')) {
-      setCode(activeCode);
-
+    if (activeCode && /^[A-Z0-9]{5,}$/.test(activeCode)) {
       fetch(`/api/v1/referral/resolve?code=${encodeURIComponent(activeCode)}`)
         .then((r) => r.json())
         .then((res) => {
-          if (res.success && res.data) {
+          if (res.success && res.data?.valid && res.data?.referrerUserId) {
+            setCode(res.data.code || activeCode);
             setReferrerName(res.data.referrerName || 'Friend');
             if (res.data.discountInr) setDiscountInr(Number(res.data.discountInr));
             if (res.data.minOrderInr) setMinOrderInr(Number(res.data.minOrderInr));

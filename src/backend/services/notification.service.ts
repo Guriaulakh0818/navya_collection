@@ -336,7 +336,21 @@ export class NotificationService {
     shopName: string,
     status: 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | string,
     reasonOrNotes?: string,
+    credentials?: {
+      loginUrl?: string;
+      email?: string | null;
+      mobile?: string | null;
+      password?: string | null;
+    },
   ) {
+    const escapeHtml = (val: string) =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     let title = '';
     let message = '';
     let emailSubject = '';
@@ -370,6 +384,9 @@ export class NotificationService {
         break;
     }
 
+    const portalDashboardUrl = credentials?.loginUrl || 'https://seller.jiivaakart.com/dashboard';
+    const loginEmailDisplay = credentials?.email || email;
+
     // 1. Create In-App Notification Record in Database
     try {
       await this.sendNotification({
@@ -389,30 +406,75 @@ export class NotificationService {
     if (apiKey && email) {
       try {
         const emailConfig = NOTIFICATION_CONSTANTS.EMAIL_PROVIDER || NOTIFICATION_CONSTANTS.BREVO;
+        const credentialsHtml =
+          status === 'APPROVED' && loginEmailDisplay
+            ? `
+              <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px 18px; margin: 22px 0;">
+                <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 800; color: #065f46; text-transform: uppercase; letter-spacing: 0.04em;">
+                  🔐 Your Merchant Login Credentials
+                </p>
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #1e293b;">
+                  <tr>
+                    <td style="padding: 4px 0; font-weight: 700; width: 130px; color: #475569;">Merchant Portal:</td>
+                    <td style="padding: 4px 0;"><a href="${escapeHtml(portalDashboardUrl)}" style="color: #059669; font-weight: 700;">https://seller.jiivaakart.com</a></td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 4px 0; font-weight: 700; color: #475569;">Login Email:</td>
+                    <td style="padding: 4px 0; font-family: monospace; font-weight: 700;">${escapeHtml(loginEmailDisplay)}</td>
+                  </tr>
+                  ${
+                    credentials?.mobile
+                      ? `<tr>
+                    <td style="padding: 4px 0; font-weight: 700; color: #475569;">Mobile Number:</td>
+                    <td style="padding: 4px 0; font-family: monospace; font-weight: 700;">+91 ${escapeHtml(credentials.mobile)}</td>
+                  </tr>`
+                      : ''
+                  }
+                  ${
+                    credentials?.password
+                      ? `<tr>
+                    <td style="padding: 4px 0; font-weight: 700; color: #475569;">Password:</td>
+                    <td style="padding: 4px 0; font-family: monospace; font-weight: 800; color: #0f172a;">${escapeHtml(credentials.password)}</td>
+                  </tr>`
+                      : `<tr>
+                    <td style="padding: 4px 0; font-weight: 700; color: #475569;">Password:</td>
+                    <td style="padding: 4px 0; color: #475569;">Use the password set during onboarding (or reset via OTP on Merchant Login).</td>
+                  </tr>`
+                  }
+                </table>
+                <p style="margin: 10px 0 0 0; font-size: 11px; color: #047857;">
+                  For your account safety, please keep these credentials confidential. You can also reset your password anytime using Email OTP on the Merchant Login page.
+                </p>
+              </div>
+            `
+            : '';
+
         const htmlContent = `
           <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
             <div style="text-align: center; margin-bottom: 24px; background-color: ${statusBgColor}; padding: 20px; border-radius: 12px;">
               <img src="https://jiivaakart.com/logos/jiivaakart-primary.png" alt="JiivaaKart" style="height: 40px; width: auto; object-fit: contain; margin: 0 auto 8px auto; display: block;" />
               <h2 style="color: #ffffff; font-size: 20px; font-weight: 800; margin: 0;">JIIVAAKART MARKETPLACE</h2>
-              <p style="color: #f8fafc; font-size: 12px; margin-top: 4px; font-weight: 600;">Status Update: ${status}</p>
+              <p style="color: #f8fafc; font-size: 12px; margin-top: 4px; font-weight: 600;">Status Update: ${escapeHtml(status)}</p>
             </div>
             
             <p style="font-size: 15px; color: #1e293b; font-weight: 600;">Hello Merchant Partner,</p>
-            <p style="font-size: 14px; color: #475569; line-height: 1.6;">${message}</p>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">${escapeHtml(message)}</p>
+
+            ${credentialsHtml}
 
             ${
               reasonOrNotes
                 ? `
               <div style="background-color: #f8fafc; border-left: 4px solid ${statusBgColor}; padding: 14px; border-radius: 8px; margin: 20px 0; font-size: 13px; color: #334155;">
-                <strong>Compliance Note / Reason:</strong><br />${reasonOrNotes}
+                <strong>Compliance Note / Reason:</strong><br />${escapeHtml(reasonOrNotes)}
               </div>
             `
                 : ''
             }
 
             <div style="text-align: center; margin: 28px 0;">
-              <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://jiivaakart.com'}${status === 'APPROVED' ? '/seller/dashboard' : '/become-seller'}" style="background-color: #183A73; color: #ffffff; text-decoration: none; padding: 14px 28px; font-size: 14px; font-weight: 700; border-radius: 50px; display: inline-block;">
-                ${status === 'APPROVED' ? 'Access Seller Dashboard →' : 'View Application Status →'}
+              <a href="${status === 'APPROVED' ? portalDashboardUrl : `${process.env.NEXT_PUBLIC_APP_URL || 'https://jiivaakart.com'}/become-seller`}" style="background-color: #183A73; color: #ffffff; text-decoration: none; padding: 14px 28px; font-size: 14px; font-weight: 700; border-radius: 50px; display: inline-block;">
+                ${status === 'APPROVED' ? 'Login to Seller Dashboard →' : 'View Application Status →'}
               </a>
             </div>
 

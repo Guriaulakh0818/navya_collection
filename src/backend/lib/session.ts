@@ -74,6 +74,19 @@ export async function clearAuthCookie(): Promise<void> {
 }
 
 /**
+ * Returns `.jiivaakart.com` when the hostname belongs to production JiivaaKart domains
+ * so session cookies are shared seamlessly between `jiivaakart.com` and `seller.jiivaakart.com`.
+ */
+export function resolveSessionCookieDomain(hostHeader?: string | null): string | undefined {
+  if (!hostHeader) return undefined;
+  const host = hostHeader.split(',')[0].split(':')[0].trim().toLowerCase();
+  if (host === 'jiivaakart.com' || host.endsWith('.jiivaakart.com')) {
+    return '.jiivaakart.com';
+  }
+  return undefined;
+}
+
+/**
  * Generates a signed JWT, creates a UserSession record in Prisma (with tokenHash),
  * and sets a secure HTTP-Only cookie.
  */
@@ -85,7 +98,7 @@ export async function createUserSession(
     name?: string | null;
     role?: string;
   },
-  metadata?: SessionMetadata,
+  metadata?: SessionMetadata & { cookieDomain?: string },
   targetCookieName: string = SESSION_COOKIE_NAME,
 ) {
   const secret = getJwtSecret();
@@ -131,21 +144,17 @@ export async function createUserSession(
   // 4. Set secure HTTP-Only cookie
   try {
     const cookieStore = await cookies();
-    cookieStore.set(targetCookieName, token, {
+    const cookieOpts = {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      sameSite: 'lax' as const,
       path: '/',
       maxAge: SESSION_EXPIRY_SECONDS,
-    });
+      ...(metadata?.cookieDomain ? { domain: metadata.cookieDomain } : {}),
+    };
+    cookieStore.set(targetCookieName, token, cookieOpts);
     if (targetCookieName === ADMIN_SESSION_COOKIE_NAME) {
-      cookieStore.set(SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: SESSION_EXPIRY_SECONDS,
-      });
+      cookieStore.set(SESSION_COOKIE_NAME, token, cookieOpts);
     }
   } catch (err) {
     console.error('[COOKIE_SET_ERROR]', err);

@@ -5,6 +5,7 @@ export const orderPreviewQuerySchema = z.object({
   couponCode: z.string().trim().optional().nullable(),
   shippingMethodCode: z.string().optional().default('STANDARD'),
   paymentMethod: z.string().optional().default('PREPAID'),
+  useCoins: z.boolean().optional().default(false),
   items: z
     .array(
       z.object({

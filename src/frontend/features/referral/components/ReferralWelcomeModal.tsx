@@ -56,7 +56,6 @@ export function ReferralWelcomeModal({
 }: ReferralWelcomeModalProps) {
   const { settings } = useRewardsSettings();
   const user = useAuthStore((s) => s.user);
-  const referralCode = useRewardsStore((s) => s.referralCode);
   const isStoreModalOpen = useRewardsStore((s) => s.isWelcomeModalOpen);
   const closeStoreModal = useRewardsStore((s) => s.closeWelcomeModal);
 
@@ -65,7 +64,7 @@ export function ReferralWelcomeModal({
   const [isPillDismissed, setIsPillDismissed] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedInstagram, setCopiedInstagram] = useState(false);
-  const [originUrl, setOriginUrl] = useState('http://localhost:3000');
+  const [originUrl, setOriginUrl] = useState('https://jiivaakart.com');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -76,8 +75,6 @@ export function ReferralWelcomeModal({
       }
       const p = new window.Image();
       p.src = '/brand/jiivaa/crops/journey/11-share.png';
-    }
-    if (typeof window !== 'undefined') {
       setOriginUrl(window.location.origin);
 
       // Check URL query param ?ref_popup=1 or ?referral_modal=1
@@ -89,16 +86,18 @@ export function ReferralWelcomeModal({
         return;
       }
 
-      // Check session storage to show once per session on arrival
-      const hasSeen = sessionStorage.getItem('jiivaa_referral_popup_seen');
-      if (!hasSeen) {
-        const timer = setTimeout(() => {
-          setIsOpen(true);
-        }, autoShowDelayMs);
-        return () => clearTimeout(timer);
+      // Only auto-show once per session when authenticated (avoid nagging logged-out guests with dummy codes)
+      if (user?.id) {
+        const hasSeen = sessionStorage.getItem('jiivaa_referral_popup_seen');
+        if (!hasSeen) {
+          const timer = setTimeout(() => {
+            setIsOpen(true);
+          }, autoShowDelayMs);
+          return () => clearTimeout(timer);
+        }
       }
     }
-  }, [autoShowDelayMs]);
+  }, [autoShowDelayMs, user?.id]);
 
   // Sync with prop or store state if controlled externally
   useEffect(() => {
@@ -129,20 +128,19 @@ export function ReferralWelcomeModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, handleClose]);
 
-  const shareCode = (
-    user
-      ? generateUniqueReferralCode(user.id, user.name || user.mobile)
-      : referralCode || 'FRIEND50'
-  ).replace(/^JIIVAA-/, '');
-  const shareUrl = `${originUrl}/r/${shareCode}`;
-  const whatsAppText = REWARDS_CONFIG.getWhatsAppShareText(
-    shareCode,
-    shareUrl,
-    settings.referralRefereeDiscountInr,
-  );
-  const whatsAppLink = `https://api.whatsapp.com/send?text=${whatsAppText}`;
+  const shareCode = user
+    ? generateUniqueReferralCode(user.id, user.name || user.mobile).replace(/^JIIVAA-/, '')
+    : '';
+  const shareUrl = shareCode ? `${originUrl}/r/${shareCode}` : `${originUrl}/referral`;
+  const whatsAppText = shareCode
+    ? REWARDS_CONFIG.getWhatsAppShareText(shareCode, shareUrl, settings.referralRefereeDiscountInr)
+    : '';
+  const whatsAppLink = shareCode
+    ? `https://api.whatsapp.com/send?text=${whatsAppText}`
+    : '/login?redirect=/referral';
 
   const handleCopyLink = () => {
+    if (!shareCode) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
@@ -151,6 +149,7 @@ export function ReferralWelcomeModal({
   };
 
   const handleInstagramShare = () => {
+    if (!shareCode) return;
     const instaMessage = `👗✨ Style that speaks! Shop verified local Indian boutiques on JiivaaKart.\nUse my code ${shareCode} for FLAT ₹${settings.referralRefereeDiscountInr} OFF on your first order: ${shareUrl}`;
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(instaMessage);
@@ -160,11 +159,12 @@ export function ReferralWelcomeModal({
   };
 
   const handleNativeShare = async () => {
+    if (!shareCode) return;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: 'JiivaaKart - Refer & Earn ₹150',
-          text: `Use my invite code ${shareCode} to get ₹150 OFF on JiivaaKart boutique fashion!`,
+          title: `JiivaaKart - Refer & Earn ₹${settings.referralRefereeDiscountInr}`,
+          text: `Use my invite code ${shareCode} to get ₹${settings.referralRefereeDiscountInr} OFF on JiivaaKart boutique fashion!`,
           url: shareUrl,
         });
       } catch {
@@ -291,92 +291,102 @@ export function ReferralWelcomeModal({
               </div>
             </div>
 
-            {/* PRIMARY CTA: Sleek WhatsApp Button */}
-            <div className="space-y-2">
-              <a
-                href={whatsAppLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleClose}
-                className="w-full py-3 sm:py-3.5 px-4 rounded-xl sm:rounded-2xl bg-[#0A2342] hover:bg-[#112d54] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-md shadow-navy/20 transition-all hover:scale-[1.01] active:scale-[0.98] cursor-pointer"
-              >
-                <div className="w-5 h-5 rounded-full bg-[#25D366] flex items-center justify-center shrink-0">
-                  <MessageCircle className="w-3.5 h-3.5 text-white fill-white" />
-                </div>
-                <span>Share on WhatsApp &rarr;</span>
-              </a>
-
-              {/* SECONDARY SHARING ICONS ROW */}
-              <div className="flex items-center justify-around pt-1 px-1">
-                {/* 1. Copy Link */}
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="flex flex-col items-center gap-1 group cursor-pointer"
-                  title="Copy Invite Link"
-                >
-                  <div className="w-10 h-10 rounded-full border border-slate-200 bg-white group-hover:bg-slate-50 flex items-center justify-center text-slate-700 shadow-xs transition-transform group-hover:scale-105">
-                    {copiedLink ? (
-                      <Check className="w-4 h-4 text-emerald-600 font-bold" />
-                    ) : (
-                      <LinkIcon className="w-4 h-4 text-slate-600" />
-                    )}
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-600 group-hover:text-navy">
-                    {copiedLink ? 'Copied!' : 'Copy Link'}
-                  </span>
-                </button>
-
-                {/* 2. Direct WhatsApp */}
+            {/* PRIMARY CTA: Share Buttons when authenticated, Login button for guests */}
+            {shareCode ? (
+              <div className="space-y-2">
                 <a
                   href={whatsAppLink}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={handleClose}
-                  className="flex flex-col items-center gap-1 group cursor-pointer"
-                  title="Share via WhatsApp"
+                  className="w-full py-3 sm:py-3.5 px-4 rounded-xl sm:rounded-2xl bg-[#0A2342] hover:bg-[#112d54] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-md shadow-navy/20 transition-all hover:scale-[1.01] active:scale-[0.98] cursor-pointer"
                 >
-                  <div className="w-10 h-10 rounded-full bg-[#25D366]/10 border border-[#25D366]/30 group-hover:bg-[#25D366]/20 flex items-center justify-center text-[#25D366] shadow-xs transition-transform group-hover:scale-105">
-                    <MessageCircle className="w-4 h-4 fill-[#25D366]" />
+                  <div className="w-5 h-5 rounded-full bg-[#25D366] flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-3.5 h-3.5 text-white fill-white" />
                   </div>
-                  <span className="text-[10px] font-bold text-slate-600 group-hover:text-emerald-700">
-                    WhatsApp
-                  </span>
+                  <span>Share on WhatsApp &rarr;</span>
                 </a>
 
-                {/* 3. Instagram Share */}
-                <button
-                  type="button"
-                  onClick={handleInstagramShare}
-                  className="flex flex-col items-center gap-1 group cursor-pointer"
-                  title="Copy caption for Instagram"
-                >
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#FFDC80] via-[#FD1D1D] to-[#833AB4] p-[1.5px] shadow-xs transition-transform group-hover:scale-105">
-                    <div className="w-full h-full bg-white rounded-full flex items-center justify-center">
-                      <InstagramIcon className="w-4 h-4 text-[#FD1D1D]" />
+                {/* SECONDARY SHARING ICONS ROW */}
+                <div className="flex items-center justify-around pt-1 px-1">
+                  {/* 1. Copy Link */}
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="flex flex-col items-center gap-1 group cursor-pointer"
+                    title="Copy Invite Link"
+                  >
+                    <div className="w-10 h-10 rounded-full border border-slate-200 bg-white group-hover:bg-slate-50 flex items-center justify-center text-slate-700 shadow-xs transition-transform group-hover:scale-105">
+                      {copiedLink ? (
+                        <Check className="w-4 h-4 text-emerald-600 font-bold" />
+                      ) : (
+                        <LinkIcon className="w-4 h-4 text-slate-600" />
+                      )}
                     </div>
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-600 group-hover:text-pink-600">
-                    {copiedInstagram ? 'Copied!' : 'Instagram'}
-                  </span>
-                </button>
+                    <span className="text-[10px] font-bold text-slate-600 group-hover:text-navy">
+                      {copiedLink ? 'Copied!' : 'Copy Link'}
+                    </span>
+                  </button>
 
-                {/* 4. More Options / Native Share */}
-                <button
-                  type="button"
-                  onClick={handleNativeShare}
-                  className="flex flex-col items-center gap-1 group cursor-pointer"
-                  title="More sharing channels"
-                >
-                  <div className="w-10 h-10 rounded-full border border-slate-200 bg-white group-hover:bg-slate-50 flex items-center justify-center text-slate-700 shadow-xs transition-transform group-hover:scale-105">
-                    <Share2 className="w-4 h-4 text-slate-600" />
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-600 group-hover:text-navy">
-                    More
-                  </span>
-                </button>
+                  {/* 2. Direct WhatsApp */}
+                  <a
+                    href={whatsAppLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleClose}
+                    className="flex flex-col items-center gap-1 group cursor-pointer"
+                    title="Share via WhatsApp"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-[#25D366]/10 border border-[#25D366]/30 group-hover:bg-[#25D366]/20 flex items-center justify-center text-[#25D366] shadow-xs transition-transform group-hover:scale-105">
+                      <MessageCircle className="w-4 h-4 fill-[#25D366]" />
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-600 group-hover:text-emerald-700">
+                      WhatsApp
+                    </span>
+                  </a>
+
+                  {/* 3. Instagram Share */}
+                  <button
+                    type="button"
+                    onClick={handleInstagramShare}
+                    className="flex flex-col items-center gap-1 group cursor-pointer"
+                    title="Copy caption for Instagram"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#FFDC80] via-[#FD1D1D] to-[#833AB4] p-[1.5px] shadow-xs transition-transform group-hover:scale-105">
+                      <div className="w-full h-full bg-white rounded-full flex items-center justify-center">
+                        <InstagramIcon className="w-4 h-4 text-[#FD1D1D]" />
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-600 group-hover:text-pink-600">
+                      {copiedInstagram ? 'Copied!' : 'Instagram'}
+                    </span>
+                  </button>
+
+                  {/* 4. More Options / Native Share */}
+                  <button
+                    type="button"
+                    onClick={handleNativeShare}
+                    className="flex flex-col items-center gap-1 group cursor-pointer"
+                    title="More sharing channels"
+                  >
+                    <div className="w-10 h-10 rounded-full border border-slate-200 bg-white group-hover:bg-slate-50 flex items-center justify-center text-slate-700 shadow-xs transition-transform group-hover:scale-105">
+                      <Share2 className="w-4 h-4 text-slate-600" />
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-600 group-hover:text-navy">
+                      More
+                    </span>
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <Link
+                href="/login?redirect=/referral"
+                onClick={handleClose}
+                className="w-full py-3 sm:py-3.5 px-4 rounded-xl sm:rounded-2xl bg-orange hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-orange/25 transition-all cursor-pointer"
+              >
+                <span>Login / Sign Up to Get Your Referral Code &rarr;</span>
+              </Link>
+            )}
 
             {/* BOTTOM 3 TRUST HIGHLIGHTS */}
             <div className="grid grid-cols-3 gap-1 pt-3 border-t border-slate-200/80 text-center">
@@ -438,10 +448,12 @@ export function ReferralWelcomeModal({
             </div>
 
             {/* Gift Box Props Accent at bottom */}
-            <div className="relative z-20 -mt-3 flex items-center gap-1.5 bg-white/90 backdrop-blur-xs border border-slate-200/90 rounded-full px-3 py-1 shadow-xs text-[11px] font-bold text-navy">
-              <span className="text-orange">🎁</span> Code:{' '}
-              <span className="font-mono text-orange font-extrabold">{shareCode}</span>
-            </div>
+            {shareCode && (
+              <div className="relative z-20 -mt-3 flex items-center gap-1.5 bg-white/90 backdrop-blur-xs border border-slate-200/90 rounded-full px-3 py-1 shadow-xs text-[11px] font-bold text-navy">
+                <span className="text-orange">🎁</span> Code:{' '}
+                <span className="font-mono text-orange font-extrabold">{shareCode}</span>
+              </div>
+            )}
           </div>
 
           {/* MOBILE HEADER ACCENT (Shows on screens < md so mobile gets the mascot too!) */}
@@ -461,9 +473,15 @@ export function ReferralWelcomeModal({
                 <span className="text-[11px] font-black text-orange block">
                   ✨ Zyada Dost, Zyada Rewards!
                 </span>
-                <span className="text-[10px] text-slate-600 block">
-                  Invite code: <strong className="font-mono text-navy">{shareCode}</strong>
-                </span>
+                {shareCode ? (
+                  <span className="text-[10px] text-slate-600 block">
+                    Invite code: <strong className="font-mono text-navy">{shareCode}</strong>
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-slate-600 block">
+                    Login to unlock your invite code
+                  </span>
+                )}
               </div>
             </div>
           </div>

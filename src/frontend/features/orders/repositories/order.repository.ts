@@ -13,6 +13,8 @@ export interface CreateOrderInput {
   addressId: string;
   totalAmount: number;
   discountAmount: number;
+  coinsRedeemed?: number;
+  coinDiscountInr?: number;
   shippingAmount?: number;
   taxAmount?: number;
   codFee?: number;
@@ -330,9 +332,46 @@ export class OrderRepository {
       }
     }
 
-    const authoritativeDiscount = couponAllocation
+    let authoritativeDiscount = couponAllocation
       ? couponAllocation.totalDiscount
       : Number(input.discountAmount || 0);
+
+    // Server-side guard for non-DB dynamic referral coupons (first-order only, no self-referral)
+    if (!resolvedCoupon && input.couponCode && authoritativeDiscount > 0) {
+      try {
+        const { ReferralService } = await import('@/backend/services/referral.service');
+        const resolvedRef = await ReferralService.resolveReferrerAsync(input.couponCode);
+        if (resolvedRef.valid && resolvedRef.referrerUserId) {
+          const priorOrders = await prisma.order
+            .count({
+              where: {
+                userId: input.userId,
+                orderStatus: { notIn: ['CANCELLED', 'RTO'] },
+              },
+            })
+            .catch(() => 0);
+
+          if (resolvedRef.referrerUserId === input.userId || priorOrders > 0) {
+            authoritativeDiscount = 0;
+          } else {
+            authoritativeDiscount = Math.min(authoritativeDiscount, resolvedRef.discountInr);
+          }
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+
+    const authoritativeCoinsRedeemed = Math.max(0, Math.floor(Number(input.coinsRedeemed || 0)));
+    const authoritativeCoinDiscount =
+      authoritativeCoinsRedeemed > 0
+        ? CommissionService.roundMoney(Math.max(0, Number(input.coinDiscountInr || 0)))
+        : 0;
+
+    if (authoritativeCoinsRedeemed > 0) {
+      const { AdminRewardsService } = await import('@/backend/services/admin-rewards.service');
+      await AdminRewardsService.ensureTables().catch(() => {});
+    }
 
     const couponFundingType: 'NAVYA' | 'SELLER' = resolvedCoupon
       ? resolvedCoupon.fundingType
@@ -455,7 +494,8 @@ export class OrderRepository {
             0,
             CommissionService.roundMoney(
               Number(input.totalAmount) -
-                authoritativeDiscount +
+                authoritativeDiscount -
+                authoritativeCoinDiscount +
                 authoritativeShipping +
                 authoritativeTax +
                 authoritativeCodFee +
@@ -463,9 +503,32 @@ export class OrderRepository {
             ),
           );
 
+    const coinNote =
+      authoritativeCoinsRedeemed > 0
+        ? `Redeemed ${authoritativeCoinsRedeemed} Jiivaa Coins (-₹${authoritativeCoinDiscount})`
+        : null;
+    const finalOrderNotes = [input.notes, coinNote].filter(Boolean).join(' | ') || undefined;
+
     // 3. Ultra-Fast Atomic Database Transaction (< 200ms)
     const result = await prisma.$transaction(
       async (tx) => {
+        // Verify and debit redeemed coins inside the same atomic transaction
+        if (authoritativeCoinsRedeemed > 0 && input.userId && !input.userId.startsWith('guest')) {
+          const balRows: any = await tx
+            .$queryRawUnsafe(
+              `SELECT COALESCE(SUM(amount), 0) as balance FROM user_coins_ledger WHERE user_id = $1`,
+              input.userId,
+            )
+            .catch(() => []);
+          const currentBalance =
+            Array.isArray(balRows) && balRows.length > 0 ? Number(balRows[0].balance || 0) : 0;
+          if (currentBalance < authoritativeCoinsRedeemed) {
+            throw new Error(
+              `INSUFFICIENT_COINS: Available Jiivaa Coins balance (${currentBalance}) is insufficient to redeem ${authoritativeCoinsRedeemed} coins.`,
+            );
+          }
+        }
+
         // a. Create Master Order Record
         const order = await tx.order.create({
           data: {
@@ -495,9 +558,23 @@ export class OrderRepository {
             razorpayOrderId: input.razorpayOrderId,
             razorpayPaymentId: input.razorpayPaymentId,
             razorpaySignature: input.razorpaySignature,
-            notes: input.notes,
+            notes: finalOrderNotes,
           },
         });
+
+        // Debit redeemed coins atomically against created order ID (idempotent PK)
+        if (authoritativeCoinsRedeemed > 0 && input.userId && !input.userId.startsWith('guest')) {
+          await tx.$executeRawUnsafe(
+            `INSERT INTO user_coins_ledger (id, user_id, amount, type, reference, description, created_at)
+             VALUES ($1, $2, $3, 'REDEEMED', $4, $5, CURRENT_TIMESTAMP)
+             ON CONFLICT (id) DO NOTHING`,
+            `coins_redeem_${order.id}`,
+            input.userId,
+            -authoritativeCoinsRedeemed,
+            `order_${order.id}`,
+            `Redeemed ${authoritativeCoinsRedeemed} Coins (₹${authoritativeCoinDiscount} off) on order #${order.orderNumber}`,
+          );
+        }
 
         // b. Group Items by Seller / Shop for Vendor Orders & Item Linking
         const itemsByShop = new Map<string, typeof preparedItems>();

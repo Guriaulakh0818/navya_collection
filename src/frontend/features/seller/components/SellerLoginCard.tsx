@@ -3,23 +3,20 @@
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
-  Lock,
   Mail,
-  Phone,
   RotateCw,
-  ShieldCheck,
-  Sparkles,
   Store,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 import { useToast } from '@/providers';
+import { isSellerHostname } from '@/shared/utils/domain-urls';
 import { maskEmail } from '@/shared/utils/validators';
 import { useAuthStore } from '@/stores';
 
@@ -28,10 +25,9 @@ interface SellerLoginCardProps {
 }
 
 export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
-  const router = useRouter();
   const { toast } = useToast();
 
-  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
+  const [authMethod, setAuthMethod] = useState<'password' | 'otp' | 'reset'>('password');
 
   // Password Login State
   const [identifier, setIdentifier] = useState('');
@@ -39,6 +35,7 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccessBanner, setPasswordSuccessBanner] = useState<string | null>(null);
 
   // OTP Login State
   const [otpEmail, setOtpEmail] = useState('');
@@ -48,18 +45,35 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
   const [otpCooldown, setOtpCooldown] = useState(60);
   const [otpError, setOtpError] = useState<string | null>(null);
 
-  // Cooldown countdown for OTP resend
+  // Forgot / Reset Password State
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetStep, setResetStep] = useState<'email' | 'verify'>('email');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [isSubmittingReset, setIsSubmittingReset] = useState(false);
+  const [resetCooldown, setResetCooldown] = useState(0);
+  const [resetError, setResetError] = useState<string | null>(null);
+
+  // Cooldown countdowns for OTP resend
   useEffect(() => {
     let timer: NodeJS.Timeout;
-    if (otpStep === 'code' && otpCooldown > 0) {
+    if ((otpStep === 'code' && otpCooldown > 0) || (resetStep === 'verify' && resetCooldown > 0)) {
       timer = setInterval(() => {
         setOtpCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+        setResetCooldown((prev) => (prev > 0 ? prev - 1 : 0));
       }, 1000);
     }
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [otpStep, otpCooldown]);
+  }, [otpStep, otpCooldown, resetStep, resetCooldown]);
+
+  const getDefaultDashboardPath = () =>
+    typeof window !== 'undefined' && isSellerHostname(window.location.hostname)
+      ? '/dashboard'
+      : '/seller/dashboard';
 
   // Handle Password Login Submit
   const handlePasswordLogin = async (e: React.FormEvent) => {
@@ -167,7 +181,7 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
         if (data.user) {
           useAuthStore.getState().setUser(data.user);
         }
-        window.location.href = '/seller/dashboard';
+        window.location.href = getDefaultDashboardPath();
       } else {
         setOtpError(data.message || 'Invalid or expired verification code.');
       }
@@ -175,6 +189,98 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
       setOtpError('Network error while verifying code. Please try again.');
     } finally {
       setIsSubmittingOtp(false);
+    }
+  };
+
+  // Handle Send OTP for Seller Password Reset
+  const handleSendResetOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setResetError(null);
+
+    const cleanEmail = resetEmail.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setResetError('Please enter your registered merchant email address.');
+      return;
+    }
+
+    setIsSubmittingReset(true);
+    try {
+      const res = await fetch('/api/v1/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setResetStep('verify');
+        setResetCooldown(60);
+        toast(`Verification code sent to ${maskEmail(cleanEmail)}`, 'success');
+      } else if (res.status === 429 || data.status === 'COOLDOWN') {
+        setResetStep('verify');
+        toast(data.message || 'Verification code already sent.', 'info');
+      } else {
+        setResetError(data.message || 'Failed to send verification code.');
+      }
+    } catch {
+      setResetError('Network error while sending verification code.');
+    } finally {
+      setIsSubmittingReset(false);
+    }
+  };
+
+  // Handle Confirm Password Reset via OTP
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+
+    const cleanEmail = resetEmail.trim().toLowerCase();
+    const cleanOtp = resetOtp.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6) {
+      setResetError('Please enter the 6-digit verification code from your email.');
+      return;
+    }
+    if (resetNewPassword.trim().length < 6) {
+      setResetError('New password must be at least 6 characters.');
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setResetError('New password and Confirm password do not match.');
+      return;
+    }
+
+    setIsSubmittingReset(true);
+    try {
+      const res = await fetch('/api/v1/seller/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleanEmail,
+          otp: cleanOtp,
+          newPassword: resetNewPassword.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data.success) {
+        toast('Password updated! Please sign in with your new password.', 'success');
+        setIdentifier(cleanEmail);
+        setPassword('');
+        setResetOtp('');
+        setResetNewPassword('');
+        setResetConfirmPassword('');
+        setResetStep('email');
+        setPasswordSuccessBanner(
+          'Password updated successfully! Sign in below with your new password.',
+        );
+        setPasswordError(null);
+        setAuthMethod('password');
+      } else {
+        setResetError(data.message || 'Failed to reset password.');
+      }
+    } catch {
+      setResetError('Network error while resetting password.');
+    } finally {
+      setIsSubmittingReset(false);
     }
   };
 
@@ -216,6 +322,7 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
           onClick={() => {
             setAuthMethod('otp');
             setOtpError(null);
+            setPasswordSuccessBanner(null);
           }}
           className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
             authMethod === 'otp'
@@ -231,6 +338,12 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
       {/* METHOD 1: PASSWORD LOGIN FORM */}
       {authMethod === 'password' && (
         <form onSubmit={handlePasswordLogin} className="space-y-5" autoComplete="on">
+          {passwordSuccessBanner && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2 animate-in fade-in">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{passwordSuccessBanner}</span>
+            </div>
+          )}
           {passwordError && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2 animate-in fade-in">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -263,18 +376,16 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setAuthMethod('otp');
+                  setResetError(null);
+                  setResetStep('email');
                   if (identifier.includes('@')) {
-                    setOtpEmail(identifier);
+                    setResetEmail(identifier.trim());
                   }
-                  toast(
-                    'Switched to OTP Login. You can sign in using an email verification code.',
-                    'info',
-                  );
+                  setAuthMethod('reset');
                 }}
                 className="text-xs text-orange font-bold hover:underline cursor-pointer"
               >
-                Forgot Password?
+                Forgot / Reset Password?
               </button>
             </div>
             <div className="relative">
@@ -469,6 +580,163 @@ export function SellerLoginCard({ onSwitchToRegister }: SellerLoginCardProps) {
             </svg>
             <span>Sign in with Google (Merchant Account)</span>
           </Link>
+        </div>
+      )}
+
+      {/* METHOD 3: FORGOT / RESET PASSWORD VIA EMAIL OTP */}
+      {authMethod === 'reset' && (
+        <div className="space-y-5 animate-in fade-in">
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+            Apne registered merchant email par 6-digit OTP verify karke apna naya password set
+            karein.
+          </div>
+
+          {resetError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{resetError}</span>
+            </div>
+          )}
+
+          {resetStep === 'email' ? (
+            <form onSubmit={handleSendResetOtp} className="space-y-4">
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                  Registered Merchant Email *
+                </label>
+                <input
+                  type="email"
+                  placeholder="seller@example.com"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  required
+                  className="w-full bg-slate-50/60 border border-slate-200 rounded-xl px-4 py-3.5 text-navy font-semibold text-sm focus:border-orange focus:bg-white focus:outline-none transition-all placeholder:text-slate-400"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmittingReset}
+                className="w-full py-3.5 bg-navy hover:bg-navy/90 text-white font-extrabold text-sm rounded-xl shadow-md transition-all disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {isSubmittingReset ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-orange" />
+                    <span>Sending OTP...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Send Password Reset OTP</span>
+                    <ArrowRight className="w-4 h-4 text-orange" />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleConfirmResetPassword} className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                    6-Digit Email OTP *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setResetStep('email')}
+                    className="text-xs text-orange font-bold hover:underline cursor-pointer"
+                  >
+                    Change Email
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={6}
+                  inputMode="numeric"
+                  placeholder="123456"
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  required
+                  className="w-full text-center tracking-[0.4em] font-mono text-lg font-extrabold bg-slate-50/60 border border-slate-200 rounded-xl px-4 py-2.5 text-navy focus:border-orange focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">
+                  New Password (Min 6 chars) *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    placeholder="Enter new password"
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    className="w-full bg-slate-50/60 border border-slate-200 rounded-xl px-4 py-3 pr-11 text-navy font-semibold text-sm focus:border-orange focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword((p) => !p)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showResetPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Confirm New Password *
+                </label>
+                <input
+                  type={showResetPassword ? 'text' : 'password'}
+                  placeholder="Re-enter new password"
+                  value={resetConfirmPassword}
+                  onChange={(e) => setResetConfirmPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  className="w-full bg-slate-50/60 border border-slate-200 rounded-xl px-4 py-3 text-navy font-semibold text-sm focus:border-orange focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmittingReset}
+                className="w-full py-3.5 bg-orange hover:bg-orange-600 text-white font-extrabold text-sm rounded-xl shadow-md transition-all disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {isSubmittingReset ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Updating Password...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Save New Password</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+
+              <div className="text-center pt-1">
+                {resetCooldown > 0 ? (
+                  <span className="text-xs text-slate-400 font-medium">
+                    Resend OTP in <strong className="text-slate-600">{resetCooldown}s</strong>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSendResetOtp()}
+                    className="text-xs text-orange font-extrabold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCw className="w-3 h-3" /> Resend OTP
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
         </div>
       )}
 

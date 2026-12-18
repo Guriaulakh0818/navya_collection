@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { createUserSession } from '@/backend/lib/session';
+import { ReferralService } from '@/backend/services/referral.service';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -216,6 +217,31 @@ export async function GET(request: NextRequest) {
     });
 
     console.log(`✅ [GOOGLE_OAUTH] Synchronized record in accounts table for user ${user.id}`);
+
+    // Ensure new Google user gets their own referral code persisted & attributes any incoming referral code
+    if (isNewGoogleUser) {
+      const ownCode = ReferralService.generateCode(user.id, user.name || user.email || undefined);
+      await ReferralService.registerUserCode(
+        user.id,
+        ownCode,
+        user.name || user.email || 'Jiivaa Shopper',
+      ).catch(() => {});
+
+      const incomingRef = request.cookies.get('jiivaa_referral_code')?.value;
+      const cleanIncomingRef = incomingRef
+        ? String(incomingRef)
+            .trim()
+            .toUpperCase()
+            .replace(/^JIIVAA-/, '')
+        : null;
+      if (cleanIncomingRef && ReferralService.isValidReferralCode(cleanIncomingRef)) {
+        await ReferralService.recordFriendJoined({
+          code: cleanIncomingRef,
+          friendName: user.name || user.email || 'Friend',
+          friendUserId: user.id,
+        }).catch((err) => console.warn('[GOOGLE_OAUTH_REFERRAL_CLAIM_WARN]', err));
+      }
+    }
 
     // 5. Establish user session (UserSession in DB + secure HTTP-only cookie)
     const userAgent = request.headers.get('user-agent') || 'Google OAuth Browser';

@@ -53,6 +53,7 @@ interface CartStore extends CartCalculatedTotals {
   isGuest: boolean;
   isLoading: boolean;
   error: string | null;
+  useCoins: boolean;
 
   // Cart Actions
   fetchCart: () => Promise<void>;
@@ -92,6 +93,7 @@ interface CartStore extends CartCalculatedTotals {
   syncWithServer: (data: CartCalculatedTotals) => void;
   setGuestMode: (isGuest: boolean) => void;
   setAppliedCoupon: (coupon: AppliedCoupon | null) => void;
+  setUseCoins: (useCoins: boolean) => void;
 }
 
 function resolveMaxStock(limit?: number | null): number {
@@ -197,9 +199,11 @@ export const useCartStore = create<CartStore>()(
       isGuest: true,
       isLoading: false,
       error: null,
+      useCoins: false,
 
       setGuestMode: (isGuest) => set({ isGuest }),
       setAppliedCoupon: (appliedCoupon) => set({ appliedCoupon }),
+      setUseCoins: (useCoins) => set({ useCoins }),
 
       syncWithServer: (serverCart) => {
         if (!serverCart) return;
@@ -575,7 +579,7 @@ export const useCartStore = create<CartStore>()(
         });
 
         // 1. Optimistic Local Clear
-        set({ ...DEFAULT_TOTALS, isLoading: false, error: null });
+        set({ ...DEFAULT_TOTALS, isLoading: false, error: null, useCoins: false });
 
         const state = get();
         if (state.isGuest) return;
@@ -598,6 +602,7 @@ export const useCartStore = create<CartStore>()(
           isLoading: false,
           error: null,
           appliedCoupon: null,
+          useCoins: false,
         });
         if (typeof window !== 'undefined') {
           try {
@@ -666,6 +671,7 @@ export const useCartStore = create<CartStore>()(
         items: state.items,
         isGuest: state.isGuest,
         appliedCoupon: state.appliedCoupon,
+        useCoins: state.useCoins,
       }),
     },
   ),

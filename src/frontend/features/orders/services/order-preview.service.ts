@@ -1,5 +1,7 @@
+import { AdminRewardsService } from '@/backend/services/admin-rewards.service';
 import { CommissionService } from '@/backend/services/commission.service';
 import { validateItemsStateDelivery } from '@/backend/services/gst-order-guard';
+import { LoyaltyService } from '@/backend/services/loyalty.service';
 import { CustomerShippingService } from '@/backend/services/shipping/customer-shipping.service';
 import { AddressRepository } from '@/features/addresses/repositories/address.repository';
 import { CartRepository } from '@/features/cart/repositories/cart.repository';
@@ -11,6 +13,7 @@ import { TaxService } from '@/features/tax/services/tax.service';
 import { ensureUserExists } from '@/lib/ensure-user';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
+import { calculateMaxSpendableCoins, REWARDS_CONFIG } from '@/shared/config/rewards.config';
 import { hasValidGst } from '@/shared/utils/gst-eligibility';
 import {
   evaluateCartPaymentModes,
@@ -485,7 +488,35 @@ export class OrderPreviewService {
         }
       }
 
-      const netSubtotal = Math.max(0, subtotal - discount);
+      // 4B. Authoritative Coin Redemption Calculation (Max % Cap Rule from Admin Settings)
+      let coinsRedeemed = 0;
+      let coinDiscountInr = 0;
+      const subtotalAfterCoupon = Math.max(0, subtotal - discount);
+
+      if (input.useCoins && userId && !userId.startsWith('guest') && subtotalAfterCoupon > 0) {
+        const [rewardsSettings, loyaltyAccount] = await Promise.all([
+          AdminRewardsService.getSettings().catch(() => null),
+          LoyaltyService.getAccount(userId).catch(() => null),
+        ]);
+        const walletBalance = loyaltyAccount?.balance || 0;
+        if (walletBalance > 0) {
+          const ratio = rewardsSettings?.coinToInrRatio ?? REWARDS_CONFIG.coinToInrRatio;
+          const maxPct =
+            rewardsSettings?.maxOrderCoinRedemptionPct ?? REWARDS_CONFIG.maxOrderCoinRedemptionPct;
+          const coinCalc = calculateMaxSpendableCoins(
+            subtotalAfterCoupon,
+            walletBalance,
+            ratio,
+            maxPct,
+          );
+          coinsRedeemed = coinCalc.spendableCoins;
+          coinDiscountInr = CommissionService.roundMoney(coinCalc.discountInr);
+        }
+      }
+
+      const netSubtotal = CommissionService.roundMoney(
+        Math.max(0, subtotalAfterCoupon - coinDiscountInr),
+      );
 
       // 5. Re-calculate Shipping
       let shipping = 0;
@@ -585,7 +616,7 @@ export class OrderPreviewService {
       }
 
       let grandTotal = CommissionService.roundMoney(netSubtotal + shipping + tax);
-      const totalSavings = discount;
+      const totalSavings = CommissionService.roundMoney(discount + coinDiscountInr);
 
       // 7. BM-07 Cash on Delivery (COD) Rules & Multi-Seller Fee Breakdown
       // Selling price limit: ₹5,000 max applied ONLY to product selling price subtotal
@@ -638,6 +669,7 @@ export class OrderPreviewService {
 
       const shopEntries = Array.from(shopItemsMap.entries());
       let cumulativeAllocatedCoupon = 0;
+      let cumulativeAllocatedCoinDiscount = 0;
       let cumulativeCodFee = 0;
       let cumulativeCodFeeTax = 0;
 
@@ -671,6 +703,22 @@ export class OrderPreviewService {
           }
         }
 
+        let sellerAllocatedCoinDiscount = 0;
+        if (coinDiscountInr > 0 && subtotal > 0) {
+          if (isLastSeller) {
+            sellerAllocatedCoinDiscount = Math.max(
+              0,
+              CommissionService.roundMoney(coinDiscountInr - cumulativeAllocatedCoinDiscount),
+            );
+          } else {
+            const ratio = sellerSellingSubtotal / subtotal;
+            sellerAllocatedCoinDiscount = CommissionService.roundMoney(coinDiscountInr * ratio);
+            cumulativeAllocatedCoinDiscount = CommissionService.roundMoney(
+              cumulativeAllocatedCoinDiscount + sellerAllocatedCoinDiscount,
+            );
+          }
+        }
+
         const sellerShipmentData = shipRes.sellerBreakdown?.find(
           (b: any) => b.sellerId === sId || b.shopId === sId,
         );
@@ -679,11 +727,15 @@ export class OrderPreviewService {
         const sellerTaxData = taxRes.data?.sellers?.find((s: any) => s.shopId === sId);
         const sellerTax = Number(sellerTaxData?.taxAmount ?? 0);
 
-        // COD Fee Base = Product Selling Price - Allocated Coupon + Shipping + Tax
+        // COD Fee Base = Product Selling Price - Allocated Coupon - Allocated Coin Discount + Shipping + Tax
         const sellerCodFeeBase = Math.max(
           0,
           CommissionService.roundMoney(
-            sellerSellingSubtotal - sellerAllocatedCoupon + sellerShippingCharge + sellerTax,
+            sellerSellingSubtotal -
+              sellerAllocatedCoupon -
+              sellerAllocatedCoinDiscount +
+              sellerShippingCharge +
+              sellerTax,
           ),
         );
 
@@ -797,6 +849,9 @@ export class OrderPreviewService {
           itemCount: availableItems.reduce((sum: number, i: any) => sum + i.quantity, 0),
           subtotal,
           discount,
+          coinsRedeemed,
+          coinDiscountInr,
+          useCoins: Boolean(input.useCoins && coinsRedeemed > 0),
           netSubtotal,
           shipping,
           tax,

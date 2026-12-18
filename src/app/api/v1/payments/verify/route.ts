@@ -19,7 +19,14 @@ export async function POST(request: Request) {
     const validUserId = await ensureUserExists(userId);
 
     const body = await request.json().catch(() => ({}));
-    const { razorpayOrderId, razorpayPaymentId, razorpaySignature, addressId, couponCode } = body;
+    const {
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+      addressId,
+      couponCode,
+      useCoins,
+    } = body;
 
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
       return NextResponse.json(
@@ -36,6 +43,7 @@ export async function POST(request: Request) {
       razorpaySignature,
       addressId,
       couponCode,
+      useCoins: Boolean(useCoins),
     });
 
     if (result.success && result.data?.id) {

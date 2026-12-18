@@ -37,8 +37,18 @@ export async function POST(request: Request) {
     const result = await OtpService.verifyOtp(email, otp, otpTicket);
 
     if (result.status === 'SUCCESS' && result.user) {
-      // Auto-claim referral welcome bonus if friend arrived with a referral code (via request body or cookie)
+      // Register new user's own referral code & auto-claim any incoming referral attribution
       if (result.isNewUser) {
+        const ownCode = ReferralService.generateCode(
+          result.user.id,
+          result.user.name || result.user.email,
+        );
+        await ReferralService.registerUserCode(
+          result.user.id,
+          ownCode,
+          result.user.name || result.user.email || 'Jiivaa Shopper',
+        ).catch(() => {});
+
         const rawCode =
           body?.referralCode || body?.ref || cookieStore.get('jiivaa_referral_code')?.value;
         const referralCode = rawCode

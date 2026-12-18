@@ -89,7 +89,7 @@ const PUBLIC_API_EXCEPTIONS = [
   '/api/auth/send-otp',
   '/api/auth/verify-otp',
   '/api/v1/webhooks/',
-  '/api/v1/seller/auth/login-password',
+  '/api/v1/seller/auth/',
   '/api/v1/seller/register',
   '/api/v1/seller/status',
   '/api/v1/seller/verify',

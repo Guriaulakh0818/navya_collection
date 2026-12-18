@@ -67,6 +67,9 @@ export interface OrderPreviewData {
   itemCount?: number;
   subtotal: number;
   discount: number;
+  coinsRedeemed?: number;
+  coinDiscountInr?: number;
+  useCoins?: boolean;
   netSubtotal: number;
   shipping: number;
   tax: number;
@@ -119,6 +122,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
   const router = useRouter();
   const { address, deliveryMethod, paymentMethod, appliedCoupon, prevStep, setPaymentMethod } =
     useCheckout();
+  const useCoins = useCartStore((s) => s.useCoins);
 
   const [previewData, setPreviewData] = useState<OrderPreviewData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -160,6 +164,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
           couponCode: appliedCoupon?.code,
           shippingMethodCode: deliveryMethod?.id ? deliveryMethod.id.toUpperCase() : 'STANDARD',
           paymentMethod: selectedPaymentMethod === 'COD' ? 'COD' : 'PREPAID',
+          useCoins: Boolean(useCoins),
           items: clientItems.map((i) => ({
             productId: i.productId,
             variantId: i.variantId || undefined,
@@ -218,6 +223,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
     deliveryMethod?.id,
     appliedCoupon?.code,
     selectedPaymentMethod,
+    useCoins,
     setPaymentMethod,
   ]);
 
@@ -351,6 +357,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
             addressId: address.id,
             couponCode: appliedCoupon?.code,
             shippingMethodCode: deliveryMethod?.id ? deliveryMethod.id.toUpperCase() : 'STANDARD',
+            useCoins: Boolean(useCoins),
             items: clientItemsPayload,
           }),
         });
@@ -409,6 +416,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
                   razorpaySignature: response.razorpay_signature,
                   addressId: address.id,
                   couponCode: appliedCoupon?.code,
+                  useCoins: Boolean(useCoins),
                 }),
               });
 
@@ -471,6 +479,7 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
           addressId: address.id,
           couponCode: appliedCoupon?.code,
           shippingMethodCode: deliveryMethod?.id ? deliveryMethod.id.toUpperCase() : 'STANDARD',
+          useCoins: Boolean(useCoins),
           items: clientItemsPayload,
         }),
       });
@@ -844,6 +853,20 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
           })}
         </div>
       </div>
+
+      {/* Active Coins Redemption Summary Banner */}
+      {Boolean(previewData.coinsRedeemed && previewData.coinDiscountInr) && (
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>
+            🪙 Applying{' '}
+            <strong>{previewData.coinsRedeemed?.toLocaleString('en-IN')} Jiivaa Coins</strong> from
+            your wallet
+          </span>
+          <span className="font-mono font-black text-emerald-700">
+            - ₹{Number(previewData.coinDiscountInr).toLocaleString('en-IN')}
+          </span>
+        </div>
+      )}
 
       {/* Section 3: Payment Method Selection */}
       <div className="space-y-3 pt-2 border-t border-slate-100">

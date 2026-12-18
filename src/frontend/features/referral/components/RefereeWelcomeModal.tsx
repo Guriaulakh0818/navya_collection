@@ -1,12 +1,12 @@
 'use client';
 
-import { Check, Coins, Copy, Gift, Sparkles, Tag, X } from 'lucide-react';
+import { Check, Gift, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
-import { REWARDS_CONFIG } from '@/shared/config/rewards.config';
-import { useAuthStore, useRewardsStore } from '@/stores';
+import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
+import { useAuthStore } from '@/stores';
 
 interface RefereeWelcomeModalProps {
   /** Optional override for referral code */
@@ -14,19 +14,25 @@ interface RefereeWelcomeModalProps {
 }
 
 export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeModalProps) {
+  const { settings } = useRewardsSettings();
   const user = useAuthStore((s) => s.user);
-  const addCoins = useRewardsStore((s) => s.addCoins);
 
   const [isOpen, setIsOpen] = useState(false);
   const [inputCode, setInputCode] = useState('');
   const [referrerName, setReferrerName] = useState('A Boutique Friend');
-  const [discountInr, setDiscountInr] = useState(50);
-  const [minOrderInr, setMinOrderInr] = useState(499);
+  const [discountInr, setDiscountInr] = useState(settings.referralRefereeDiscountInr || 50);
+  const [minOrderInr, setMinOrderInr] = useState(settings.referralRefereeMinOrderInr || 499);
+  const [isGuestClaim, setIsGuestClaim] = useState(false);
   const [copied, setCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccessClaim, setIsSuccessClaim] = useState(false);
+
+  useEffect(() => {
+    setDiscountInr(settings.referralRefereeDiscountInr || 50);
+    setMinOrderInr(settings.referralRefereeMinOrderInr || 499);
+  }, [settings.referralRefereeDiscountInr, settings.referralRefereeMinOrderInr]);
 
   useEffect(() => {
     setMounted(true);
@@ -70,25 +76,31 @@ export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeMo
     );
 
     if (isSignupPrompt || (rawCode && (!alreadyGreeted || urlRef))) {
-      // Fetch live info if code already present
+      let timer: ReturnType<typeof setTimeout> | null = null;
       if (rawCode) {
         fetch(`/api/v1/referral/resolve?code=${encodeURIComponent(rawCode)}`)
           .then((r) => r.json())
           .then((res) => {
-            if (res.success && res.data) {
+            if (res.success && res.data?.valid && res.data?.referrerUserId) {
               setReferrerName(res.data.referrerName || 'A Boutique Friend');
               if (res.data.discountInr) setDiscountInr(Number(res.data.discountInr));
               if (res.data.minOrderInr) setMinOrderInr(Number(res.data.minOrderInr));
+              timer = setTimeout(() => setIsOpen(true), 700);
+            } else if (isSignupPrompt) {
+              setInputCode('');
+              timer = setTimeout(() => setIsOpen(true), 700);
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            if (isSignupPrompt) timer = setTimeout(() => setIsOpen(true), 700);
+          });
+      } else {
+        timer = setTimeout(() => setIsOpen(true), 700);
       }
 
-      const timer = setTimeout(() => {
-        setIsOpen(true);
-      }, 700);
-
-      return () => clearTimeout(timer);
+      return () => {
+        if (timer) clearTimeout(timer);
+      };
     }
   }, [propCode]);
 
@@ -123,62 +135,31 @@ export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeMo
         body: JSON.stringify({
           code: clean,
           friendName: user?.name || user?.email || 'New Friend',
-          userId: user?.id,
         }),
       });
 
       const json = await res.json().catch(() => ({}));
 
       if (res.ok && json.success) {
-        // If guest user applied code, celebrate code applied and prompt login
+        // If guest user applied code, save code and prompt login/signup to redeem ₹ OFF
         if (json.isGuest || !user?.id) {
+          setIsGuestClaim(true);
           setIsSuccessClaim(true);
           if (json.data?.referrerName) setReferrerName(json.data.referrerName);
-          if (json.data?.discountInr) setDiscountInr(json.data.discountInr);
+          if (json.data?.discountInr) setDiscountInr(Number(json.data.discountInr));
+          if (json.data?.minOrderInr) setMinOrderInr(Number(json.data.minOrderInr));
           return;
         }
 
-        // Authenticated user: synchronize authoritative loyalty balance from server
-        // NEVER blindly add +500 locally to prevent 500 + 500 = 1,000 double counting
-        try {
-          const loyaltyRes = await fetch('/api/v1/rewards/loyalty');
-          const loyaltyJson = await loyaltyRes.json();
-          if (loyaltyJson?.success && loyaltyJson?.data) {
-            useRewardsStore.getState().setLoyaltyData({
-              coins: loyaltyJson.data.balance,
-              lifetimeCoins: loyaltyJson.data.lifetimeEarned,
-              activities: Array.isArray(loyaltyJson.data.transactions)
-                ? loyaltyJson.data.transactions.map((tx: any) => ({
-                    id: String(tx.id),
-                    amount: Number(tx.amount) || 0,
-                    type: tx.type,
-                    description: tx.description || 'Jiivaa Coin Activity',
-                    date: tx.createdAt
-                      ? new Date(tx.createdAt).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : 'Recently',
-                  }))
-                : [],
-            });
-          } else {
-            useRewardsStore.getState().setLoyaltyData({
-              coins: json.data?.coinsCredited || 500,
-            });
-          }
-        } catch {
-          useRewardsStore.getState().setLoyaltyData({
-            coins: json.data?.coinsCredited || 500,
-          });
-        }
-
+        setIsGuestClaim(false);
         if (json.data?.referrerName) {
           setReferrerName(json.data.referrerName);
         }
         if (json.data?.discountInr) {
-          setDiscountInr(json.data.discountInr);
+          setDiscountInr(Number(json.data.discountInr));
+        }
+        if (json.data?.minOrderInr) {
+          setMinOrderInr(Number(json.data.minOrderInr));
         }
 
         setIsSuccessClaim(true);
@@ -265,44 +246,65 @@ export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeMo
             <div className="space-y-3.5 animate-in fade-in zoom-in-95 duration-200">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-black uppercase tracking-wider">
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Bonus Claimed Successfully!</span>
+                <span>{isGuestClaim ? 'Invite Code Saved!' : 'Referral Linked Successfully!'}</span>
               </div>
 
               <h2 className="font-heading text-xl sm:text-2xl font-black text-navy tracking-tight leading-tight">
-                🎉 +500 Jiivaa Coins Credited!
+                🎉 Flat ₹{discountInr} OFF Unlocked!
               </h2>
 
               <p className="text-xs text-slate-600 max-w-xs mx-auto leading-relaxed">
-                Aapke wallet me <strong>500 Jiivaa Coins (₹{discountInr} discount value)</strong>{' '}
-                add ho gaye hain! Aap ise kisi bhi <strong>₹{minOrderInr}+</strong> ki shopping par
-                use kar sakte hain.
+                {isGuestClaim ? (
+                  <>
+                    Code <strong className="font-mono text-navy">{inputCode}</strong> saved! Log in
+                    ya Sign up karein aur apne 1st order (<strong>₹{minOrderInr}+</strong>) par{' '}
+                    <strong>₹{discountInr} OFF</strong> paayein.
+                  </>
+                ) : (
+                  <>
+                    Invited by <strong>{referrerName}</strong>! Bag / Checkout me code{' '}
+                    <strong className="font-mono text-navy">{inputCode}</strong> apply karke apne
+                    1st order (<strong>₹{minOrderInr}+</strong>) par{' '}
+                    <strong>₹{discountInr} OFF</strong> paayein.
+                  </>
+                )}
               </p>
 
               {/* Highlight Card */}
               <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 flex items-center justify-between text-left">
                 <div className="flex items-center gap-2.5">
                   <div className="w-10 h-10 rounded-xl bg-orange/10 text-orange flex items-center justify-center font-bold">
-                    🪙
+                    🎁
                   </div>
                   <div>
-                    <div className="font-black text-navy text-sm">500 Jiivaa Coins</div>
+                    <div className="font-black text-navy text-sm">Flat ₹{discountInr} OFF</div>
                     <div className="text-[11px] text-slate-500">
-                      ₹{discountInr} Shopping Credit Ready
+                      1st Order Min Cart ₹{minOrderInr}+
                     </div>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">
-                  Available in Wallet
+                <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black font-mono">
+                  {inputCode}
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={handleClose}
-                className="w-full py-3.5 px-4 rounded-xl sm:rounded-2xl bg-orange hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-orange/25 transition-all hover:scale-[1.01] active:scale-[0.98] cursor-pointer"
-              >
-                <span>Shop Now & Use Coins &rarr;</span>
-              </button>
+              {isGuestClaim ? (
+                <Link
+                  href="/login"
+                  onClick={handleClose}
+                  className="w-full py-3.5 px-4 rounded-xl sm:rounded-2xl bg-orange hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-orange/25 transition-all cursor-pointer"
+                >
+                  <span>Login / Sign Up to Use ₹{discountInr} &rarr;</span>
+                </Link>
+              ) : (
+                <Link
+                  href="/shop"
+                  onClick={handleClose}
+                  className="w-full py-3.5 px-4 rounded-xl sm:rounded-2xl bg-orange hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-orange/25 transition-all cursor-pointer"
+                >
+                  <span>Shop Now &amp; Save ₹{discountInr} &rarr;</span>
+                </Link>
+              )}
             </div>
           ) : (
             /* Input / Prompt View */
@@ -318,8 +320,8 @@ export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeMo
 
               <p className="text-xs text-slate-600 max-w-xs mx-auto leading-relaxed">
                 Apne friend ka referral code enter karein aur paayein{' '}
-                <strong className="text-orange font-black">500 Jiivaa Coins</strong> (Flat ₹
-                {discountInr} OFF on ₹{minOrderInr}+ order)!
+                <strong className="text-orange font-black">Flat ₹{discountInr} OFF</strong> apne 1st
+                order par (Cart ₹{minOrderInr}+)!
               </p>
 
               {/* Input Form */}
@@ -375,8 +377,8 @@ export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeMo
                     </>
                   ) : (
                     <>
-                      <Coins className="w-4 h-4" />
-                      <span>Apply & Claim 500 Coins 🪙</span>
+                      <Gift className="w-4 h-4" />
+                      <span>Apply &amp; Unlock ₹{discountInr} OFF</span>
                     </>
                   )}
                 </button>
@@ -396,16 +398,16 @@ export function RefereeWelcomeModal({ referralCode: propCode }: RefereeWelcomeMo
               {/* 3 Value Badges */}
               <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] text-slate-600 pt-2 border-t border-slate-100">
                 <div className="p-1 rounded-xl bg-slate-50 border border-slate-100">
-                  <div className="font-extrabold text-navy">🪙 500 Coins</div>
-                  <div className="text-[9px] text-slate-500">₹50 Wallet Value</div>
+                  <div className="font-extrabold text-navy">🎁 ₹{discountInr} OFF</div>
+                  <div className="text-[9px] text-slate-500">1st Order Gift</div>
                 </div>
                 <div className="p-1 rounded-xl bg-slate-50 border border-slate-100">
-                  <div className="font-extrabold text-navy">🛍️ ₹499+ Order</div>
-                  <div className="text-[9px] text-slate-500">Applicable Cart</div>
+                  <div className="font-extrabold text-navy">🛍️ ₹{minOrderInr}+</div>
+                  <div className="text-[9px] text-slate-500">Min Cart Value</div>
                 </div>
                 <div className="p-1 rounded-xl bg-slate-50 border border-slate-100">
-                  <div className="font-extrabold text-navy">✨ Instant</div>
-                  <div className="text-[9px] text-slate-500">Auto in Wallet</div>
+                  <div className="font-extrabold text-navy">✨ Auto-Ready</div>
+                  <div className="text-[9px] text-slate-500">Apply in Bag</div>
                 </div>
               </div>
             </div>

@@ -6,10 +6,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, getClientIp } from '@/backend/lib/rate-limit';
 import {
   createUserSession,
+  resolveSessionCookieDomain,
   SESSION_COOKIE_NAME,
   SESSION_EXPIRY_SECONDS,
 } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
+import { isSellerHostname } from '@/shared/utils/domain-urls';
 
 export const dynamic = 'force-dynamic';
 
@@ -149,7 +151,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           message:
-            'No password was configured for this seller account. Please use "Login with OTP" to access your dashboard.',
+            'No password was set for this seller account. Click "Forgot / Reset Password" below to set a password via Email OTP, or use OTP login.',
         },
         { status: 400 },
       );
@@ -179,20 +181,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Determine target redirect
+    // Determine clean target redirect for seller.jiivaakart.com vs main storefront
+    const requestHost =
+      request.headers.get('x-forwarded-host') || request.headers.get('host') || '';
+    const cleanHost = requestHost.split(',')[0].split(':')[0].trim().toLowerCase();
     const isApproved =
       user.approvalStatus === 'APPROVED' || user.ownedShops[0]?.status === 'APPROVED';
-    const redirectUrl = isApproved ? '/seller/dashboard' : '/become-seller';
+    const redirectUrl = isApproved
+      ? isSellerHostname(cleanHost)
+        ? '/dashboard'
+        : '/seller/dashboard'
+      : '/become-seller';
+
+    const cookieDomain = resolveSessionCookieDomain(requestHost);
 
     // Create session token and cookie
     const shop = user.ownedShops[0];
-    const sessionResult = await createUserSession({
-      id: user.id,
-      phone: user.mobile || '',
-      email: user.email || '',
-      role: Role.SELLER,
-      name: user.name || '',
-    });
+    const sessionResult = await createUserSession(
+      {
+        id: user.id,
+        phone: user.mobile || '',
+        email: user.email || '',
+        role: Role.SELLER,
+        name: user.name || '',
+      },
+      { cookieDomain },
+    );
 
     const response = NextResponse.json(
       {
@@ -219,6 +233,7 @@ export async function POST(request: NextRequest) {
         sameSite: 'lax',
         path: '/',
         maxAge: SESSION_EXPIRY_SECONDS,
+        ...(cookieDomain ? { domain: cookieDomain } : {}),
       });
     }
 

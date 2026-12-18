@@ -44,13 +44,12 @@ interface ReferralProfileState {
 export default function ReferralPage() {
   const { settings } = useRewardsSettings();
   const user = useAuthStore((s) => s.user);
-  const referralCode = useRewardsStore((s) => s.referralCode);
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [originUrl, setOriginUrl] = useState('http://localhost:3000');
+  const [originUrl, setOriginUrl] = useState('https://jiivaakart.com');
   const [mounted, setMounted] = useState(false);
-  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [profileData, setProfileData] = useState<ReferralProfileState>({
     stats: {
       totalClicks: 0,
@@ -69,22 +68,44 @@ export default function ReferralPage() {
     }
   }, []);
 
-  // Guarantee deterministic, non-empty referral code even for guests
-  const fallbackGuestCode = generateUniqueReferralCode('guest-shopper', 'JIIVAA');
-  const shareCode = (
-    user
-      ? generateUniqueReferralCode(user.id, user.name || user.mobile)
-      : referralCode || fallbackGuestCode
-  ).replace(/^JIIVAA-/, '');
-  const shareUrl = `${originUrl}/r/${shareCode}`;
-  const whatsAppText = REWARDS_CONFIG.getWhatsAppShareText(
-    shareCode,
-    shareUrl,
-    settings.referralRefereeDiscountInr,
-  );
-  const whatsAppLink = `https://api.whatsapp.com/send?text=${whatsAppText}`;
+  // Live dynamic values from database settings (eliminates hardcoded contradictions)
+  const refereeDiscountInr = settings.referralRefereeDiscountInr || 50;
+  const refereeMinOrderInr = settings.referralRefereeMinOrderInr || 499;
+  const referrerCoins = settings.referralReferrerBonusCoins || 500;
+  const coinToInrRatio = settings.coinToInrRatio > 0 ? settings.coinToInrRatio : 0.1;
+  const referrerBonusInr = Math.round(referrerCoins * coinToInrRatio);
+  const repeatOrderCoins = REWARDS_CONFIG.referralReferrerRepeatOrderCoins;
+
+  // NEVER expose a dummy code (like JIIVA82E) to logged-out guests
+  const isLoggedIn = Boolean(mounted && user?.id);
+  const shareCode =
+    isLoggedIn && user
+      ? generateUniqueReferralCode(user.id, user.name || user.mobile).replace(/^JIIVAA-/, '')
+      : '';
+  const shareUrl = shareCode ? `${originUrl}/r/${shareCode}` : '';
+  const whatsAppText = shareCode
+    ? REWARDS_CONFIG.getWhatsAppShareText(shareCode, shareUrl, refereeDiscountInr)
+    : '';
+  const whatsAppLink = shareCode
+    ? `https://api.whatsapp.com/send?text=${whatsAppText}`
+    : '/login?redirect=/referral';
 
   useEffect(() => {
+    if (!user?.id) {
+      setIsLoadingProfile(false);
+      setProfileData({
+        stats: {
+          totalClicks: 0,
+          friendsJoined: 0,
+          successfulOrders: 0,
+          totalCoinsEarned: 0,
+          totalEarnedInr: 0,
+        },
+        friends: [],
+      });
+      return;
+    }
+
     let isCancelled = false;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -92,25 +113,18 @@ export default function ReferralPage() {
     async function loadLiveReferralProfile() {
       setIsLoadingProfile(true);
       try {
-        const uId = user?.id || 'guest';
-        const uName = encodeURIComponent(user?.name || '');
-        const uContact = encodeURIComponent(user?.mobile || user?.email || '');
-        const res = await fetch(
-          `/api/v1/referral?userId=${uId}&name=${uName}&contact=${uContact}&code=${encodeURIComponent(shareCode)}&_t=${Date.now()}`,
-          {
-            cache: 'no-store',
-            credentials: 'include',
-            headers: {
-              'Cache-Control': 'no-cache, no-store',
-            },
-            signal: controller.signal,
+        const res = await fetch(`/api/v1/referral?_t=${Date.now()}`, {
+          cache: 'no-store',
+          credentials: 'include',
+          headers: {
+            'Cache-Control': 'no-cache, no-store',
           },
-        );
+          signal: controller.signal,
+        });
         const json = await res.json().catch(() => null);
         let liveProfile = json?.success && json?.data ? json.data : null;
 
-        // Guaranteed Client-Side Dual Reconciliation with Loyalty Ledger:
-        // Always fetch /api/v1/rewards/loyalty to ensure friends in coins passbook appear here immediately
+        // Reconcile with Loyalty Ledger using friendUserId/tx.id (never merge distinct friends by name)
         try {
           const loyaltyRes = await fetch(`/api/v1/rewards/loyalty?_t=${Date.now()}`, {
             cache: 'no-store',
@@ -127,11 +141,11 @@ export default function ReferralPage() {
               const ref = String(tx.reference || '');
               const isRef =
                 type === 'REFERRAL_BONUS' ||
-                ref.startsWith('ref_') ||
-                desc.toLowerCase().includes('joined via your code') ||
-                desc.toLowerCase().includes('referral');
+                ref.startsWith('ref_join_') ||
+                ref.startsWith('ref_delivered_') ||
+                desc.toLowerCase().includes('joined via your code');
 
-              if (!isRef) continue;
+              if (!isRef || ref.startsWith('ref_welcome_')) continue;
 
               let friendName = 'Jiivaa Friend';
               const joinMatch = desc.match(/Friend\s+(.+?)\s+joined/i);
@@ -152,7 +166,7 @@ export default function ReferralPage() {
                   : undefined,
                 status: isDelivered ? 'DELIVERED_REWARDED' : 'JOINED',
                 ordersCount: isDelivered ? 1 : 0,
-                coinsAwarded: Number(tx.amount || 100),
+                coinsAwarded: Number(tx.amount || 0),
                 date: tx.createdAt
                   ? new Date(tx.createdAt).toLocaleDateString('en-IN', {
                       day: 'numeric',
@@ -180,7 +194,7 @@ export default function ReferralPage() {
               for (const fl of friendsFromLoyalty) {
                 const exists = liveProfile.friends.some(
                   (f: any) =>
-                    f.friendName.toLowerCase() === fl.friendName.toLowerCase() ||
+                    f.id === fl.id ||
                     (f.friendUserId && fl.friendUserId && f.friendUserId === fl.friendUserId),
                 );
                 if (!exists) {
@@ -198,7 +212,7 @@ export default function ReferralPage() {
                 0,
               );
               liveProfile.stats.totalEarnedInr = Math.round(
-                liveProfile.stats.totalCoinsEarned * 0.1,
+                liveProfile.stats.totalCoinsEarned * coinToInrRatio,
               );
             }
           }
@@ -228,7 +242,7 @@ export default function ReferralPage() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [user?.id, user?.name, user?.mobile, user?.email, shareCode]);
+  }, [user?.id, coinToInrRatio]);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(shareUrl);
@@ -270,10 +284,9 @@ export default function ReferralPage() {
 
               <p className="text-xs sm:text-sm text-slate-600 max-w-lg font-medium leading-relaxed">
                 Apne dosto ko local boutique fashion gift karein. Friend ko pehle order par{' '}
-                <strong>Flat ₹{settings.referralRefereeDiscountInr} OFF</strong> milega, aur aapko
-                milenge{' '}
+                <strong>Flat ₹{refereeDiscountInr} OFF</strong> milega, aur aapko milenge{' '}
                 <strong>
-                  {settings.referralReferrerBonusCoins} Coins (₹{settings.referralReferrerBonusInr})
+                  {referrerCoins} Coins (₹{referrerBonusInr})
                 </strong>
                 !
               </p>
@@ -286,10 +299,10 @@ export default function ReferralPage() {
                   </div>
                   <div className="text-left min-w-0">
                     <div className="text-xs font-black text-navy truncate">
-                      Friend Gets: ₹{settings.referralRefereeDiscountInr} OFF
+                      Friend Gets: ₹{refereeDiscountInr} OFF
                     </div>
                     <div className="text-[10px] text-slate-500 font-medium truncate">
-                      On first order &ge; ₹{settings.referralRefereeMinOrderInr}
+                      On first order &ge; ₹{refereeMinOrderInr}
                     </div>
                   </div>
                 </div>
@@ -300,84 +313,106 @@ export default function ReferralPage() {
                   </div>
                   <div className="text-left min-w-0">
                     <div className="text-xs font-black text-navy truncate">
-                      You Get: 500 Coins + 10/Order
+                      You Get: {referrerCoins} Coins + {repeatOrderCoins}/Order
                     </div>
                     <div className="text-[10px] text-slate-500 font-medium truncate">
-                      ₹50 on 1st order + 100 on signup
+                      Worth ₹{referrerBonusInr} on friend&apos;s 1st delivery
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Highlighted VIP Referral Ticket with Jiivaa on one side & Big Code on the other */}
+            {/* Right Column: Highlighted VIP Referral Ticket (Authenticated Users) or Login Gate (Guests) */}
             <div className="w-full lg:w-auto lg:min-w-[420px] xl:min-w-[460px] rounded-2xl bg-gradient-to-br from-amber-500/10 via-orange/10 to-amber-50 border-2 border-dashed border-orange/40 p-4 sm:p-5 shadow-xs overflow-hidden relative">
               {/* Backlight Ambient Glow */}
               <div className="absolute -top-10 -right-10 w-40 h-40 bg-orange/20 rounded-full blur-2xl pointer-events-none" />
 
               <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {/* Code & Actions (Side 1) */}
-                <div className="flex-1 space-y-2.5 text-center sm:text-left min-w-0 w-full sm:w-auto">
-                  <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-orange">
-                    <Sparkles className="w-3.5 h-3.5 text-orange animate-pulse" />
-                    <span>Your Referral Code</span>
-                  </div>
+                {isLoggedIn ? (
+                  <div className="flex-1 space-y-2.5 text-center sm:text-left min-w-0 w-full sm:w-auto">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-orange">
+                      <Sparkles className="w-3.5 h-3.5 text-orange animate-pulse" />
+                      <span>Your Referral Code</span>
+                    </div>
 
-                  {/* Big Highlighted Monospace Code Box */}
-                  <div className="flex items-center justify-between gap-2 bg-white/95 backdrop-blur-xs px-3 py-2 sm:py-2.5 rounded-xl border border-orange/30 shadow-xs">
-                    <span className="font-mono text-xl sm:text-2xl font-black text-navy tracking-widest select-all truncate">
-                      {shareCode}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyCode}
-                      className="px-3 py-1.5 rounded-lg bg-orange hover:bg-orange-600 text-white font-extrabold text-xs shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
-                    >
-                      {copiedCode ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Copied!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                    {/* Big Highlighted Monospace Code Box */}
+                    <div className="flex items-center justify-between gap-2 bg-white/95 backdrop-blur-xs px-3 py-2 sm:py-2.5 rounded-xl border border-orange/30 shadow-xs">
+                      <span className="font-mono text-xl sm:text-2xl font-black text-navy tracking-widest select-all truncate">
+                        {shareCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyCode}
+                        className="px-3 py-1.5 rounded-lg bg-orange hover:bg-orange-600 text-white font-extrabold text-xs shadow-xs transition-all flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        {copiedCode ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
 
-                  {/* Share Action Buttons */}
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <a
-                      href={whatsAppLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-extrabold text-xs shadow-xs transition-transform hover:scale-[1.02] cursor-pointer whitespace-nowrap"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 fill-current" />
-                      <span>WhatsApp &rarr;</span>
-                    </a>
+                    {/* Share Action Buttons */}
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <a
+                        href={whatsAppLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-extrabold text-xs shadow-xs transition-transform hover:scale-[1.02] cursor-pointer whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                        <span>WhatsApp &rarr;</span>
+                      </a>
 
-                    <button
-                      type="button"
-                      onClick={handleCopyLink}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-navy font-bold text-xs border border-slate-200 shadow-2xs transition-all cursor-pointer whitespace-nowrap"
-                    >
-                      {copiedLink ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-emerald-700">Copied!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Copy Link</span>
-                        </>
-                      )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyLink}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-navy font-bold text-xs border border-slate-200 shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                      >
+                        {copiedLink ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="text-emerald-700">Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Copy Link</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex-1 space-y-2.5 text-center sm:text-left min-w-0 w-full sm:w-auto">
+                    <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-orange">
+                      <Sparkles className="w-3.5 h-3.5 text-orange" />
+                      <span>Personal Referral Code</span>
+                    </div>
+                    <h3 className="text-base sm:text-lg font-extrabold text-navy leading-snug">
+                      Login karein apna unique code unlock karne ke liye
+                    </h3>
+                    <p className="text-[11px] text-slate-600 font-medium leading-normal">
+                      Bina login kiye aapka personal referral link aur coin tracking active nahi
+                      hota.
+                    </p>
+                    <Link
+                      href="/login?redirect=/referral"
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-2.5 rounded-xl bg-orange hover:bg-orange-600 text-white font-extrabold text-xs shadow-sm transition-all cursor-pointer"
+                    >
+                      <span>Login / Sign Up to Get Code &rarr;</span>
+                    </Link>
+                  </div>
+                )}
 
                 {/* Jiivaa Mascot (Side 2: pointing directly at the code) */}
                 <div className="shrink-0 flex items-center justify-center">
@@ -424,8 +459,8 @@ export default function ReferralPage() {
               <div className="min-w-0 flex-1 space-y-0.5">
                 <h4 className="font-extrabold text-xs sm:text-sm text-navy">Invite Friends</h4>
                 <p className="text-[11px] text-slate-500 leading-snug">
-                  Code share karein. Friend ko <strong>500 Coins (₹50)</strong> aur aapko{' '}
-                  <strong>100 Coins</strong> turant milenge.
+                  Apna unique code ya WhatsApp link share karein. Friend ko pehle order par{' '}
+                  <strong>Flat ₹{refereeDiscountInr} OFF</strong> milega.
                 </p>
               </div>
             </div>
@@ -436,10 +471,13 @@ export default function ReferralPage() {
                 2
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <h4 className="font-extrabold text-xs sm:text-sm text-navy">Friend Shops ₹499+</h4>
+                <h4 className="font-extrabold text-xs sm:text-sm text-navy">
+                  Friend Shops ₹{refereeMinOrderInr}+
+                </h4>
                 <p className="text-[11px] text-slate-500 leading-snug">
-                  Friend kisi bhi verified boutique order par apna <strong>₹50 discount</strong>{' '}
-                  apply kar sakta hai (Cart &ge; ₹499).
+                  Friend kisi bhi verified boutique 1st order par apna{' '}
+                  <strong>₹{refereeDiscountInr} discount</strong> apply kar sakta hai (Cart &ge; ₹
+                  {refereeMinOrderInr}).
                 </p>
               </div>
             </div>
@@ -450,10 +488,15 @@ export default function ReferralPage() {
                 3
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <h4 className="font-extrabold text-xs sm:text-sm text-navy">Get ₹50 + 10 Coins</h4>
+                <h4 className="font-extrabold text-xs sm:text-sm text-navy">
+                  Get {referrerCoins} + {repeatOrderCoins} Coins
+                </h4>
                 <p className="text-[11px] text-slate-500 leading-snug">
-                  1st order deliver hote hi aapko <strong>₹50 (500 Coins)</strong>, plus har repeat
-                  order par <strong>+10 Coins</strong>!
+                  1st order deliver hote hi aapko{' '}
+                  <strong>
+                    {referrerCoins} Coins (₹{referrerBonusInr})
+                  </strong>
+                  , plus har repeat delivery par <strong>+{repeatOrderCoins} Coins</strong>!
                 </p>
               </div>
             </div>
@@ -541,15 +584,24 @@ export default function ReferralPage() {
                     hi rewards live update honge!
                   </p>
                 </div>
-                <a
-                  href={whatsAppLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white font-extrabold text-xs shadow-2xs transition-all cursor-pointer"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 fill-current" />
-                  <span>Invite on WhatsApp &rarr;</span>
-                </a>
+                {isLoggedIn ? (
+                  <a
+                    href={whatsAppLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white font-extrabold text-xs shadow-2xs transition-all cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                    <span>Invite on WhatsApp &rarr;</span>
+                  </a>
+                ) : (
+                  <Link
+                    href="/login?redirect=/referral"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-orange hover:bg-orange-600 text-white font-extrabold text-xs shadow-2xs transition-all cursor-pointer"
+                  >
+                    <span>Login to Start Inviting &rarr;</span>
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto pr-1">
@@ -607,31 +659,32 @@ export default function ReferralPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-600 font-medium leading-normal">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 space-y-0.5">
               <div className="font-extrabold text-navy text-xs">
-                Kya friend ka ₹{settings.referralRefereeDiscountInr} discount sabhi products par
-                valid hai?
+                Kya friend ka ₹{refereeDiscountInr} discount sabhi products par valid hai?
               </div>
               <p className="text-[11px] text-slate-500">
-                Ji haan! Minimum ₹{settings.referralRefereeMinOrderInr} order value hone par flat ₹
-                {settings.referralRefereeDiscountInr} OFF auto-apply ho jata hai.
+                Ji haan! Friend ke pehle order par minimum ₹{refereeMinOrderInr} cart value hone par
+                flat ₹{refereeDiscountInr} OFF apply hota hai.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 space-y-0.5">
               <div className="font-extrabold text-navy text-xs">
-                Mujhe {settings.referralReferrerBonusCoins} Coins kab milenge?
+                Mujhe {referrerCoins} Coins kab milenge?
               </div>
               <p className="text-[11px] text-slate-500">
-                Jaise hi friend ka 1st parcel successfully deliver hoga, 500 Coins aapke wallet me
-                add ho jayenge.
+                Jaise hi aapke friend ka 1st parcel successfully deliver hoga, {referrerCoins} Coins
+                (worth ₹{referrerBonusInr}) aapke wallet me automatically add ho jayenge.
               </p>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 space-y-0.5">
               <div className="font-extrabold text-navy text-xs">
-                Kya coins ki koi expiry date hai?
+                Wallet coins checkout par kaise use kar sakte hain?
               </div>
               <p className="text-[11px] text-slate-500">
-                Jiivaa Coins earn hone ke 12 months tak completely safe aur active rehte hain.
+                Checkout &amp; Bag me &ldquo;Pay with Jiivaa Coins&rdquo; toggle se aap apne order
+                total ka max {settings.maxOrderCoinRedemptionPct || 25}% tak coins se pay kar sakte
+                hain (VIP tier cycle {settings.tierValidityYears || 3} years ka hota hai).
               </p>
             </div>
 
@@ -640,8 +693,8 @@ export default function ReferralPage() {
                 Main kitne friends ko refer kar sakta hoon?
               </div>
               <p className="text-[11px] text-slate-500">
-                Koi limit nahi hai! Aap unlimited dosto ko share karke har dost par ₹
-                {settings.referralReferrerBonusInr} earn kar sakte hain.
+                Koi limit nahi hai! Aap unlimited dosto ko invite karke har friend ki 1st delivery
+                par ₹{referrerBonusInr} ({referrerCoins} Coins) earn kar sakte hain.
               </p>
             </div>
           </div>

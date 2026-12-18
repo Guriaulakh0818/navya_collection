@@ -1,6 +1,7 @@
 import { ShopStatus } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { clearEncryptedOnboardingPassword } from '@/backend/lib/seller-credentials-crypto';
 import { getCurrentUser } from '@/backend/lib/session';
 import { NotificationService } from '@/backend/services/notification.service';
 import { prisma } from '@/lib/prisma';
@@ -79,6 +80,7 @@ export async function POST(request: NextRequest) {
           where: { id: targetShop.sellerProfileId },
           data: {
             status: ShopStatus.REJECTED,
+            deletedAt: null,
           },
         });
       }
@@ -131,6 +133,8 @@ export async function POST(request: NextRequest) {
 
       return updatedShop;
     });
+
+    await clearEncryptedOnboardingPassword(targetShop.sellerProfileId);
 
     // Purge public marketplace cache immediately on status change
     try {

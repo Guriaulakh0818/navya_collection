@@ -6,6 +6,8 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileCheck,
   FileText,
   HelpCircle,
@@ -23,6 +25,7 @@ import {
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 
+import { uploadSellerRegistrationAsset } from '@/frontend/lib/media-upload';
 import { doIndianNamesMatch, normalizeIndianState } from '@/shared/utils/gst-eligibility';
 import { useAuthStore } from '@/stores';
 
@@ -86,6 +89,7 @@ export function SellerRegistrationWizard({
   const [isOtpVerified, setIsOtpVerified] = useState(false);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Instant Verification States
   const [isVerifyingPan, setIsVerifyingPan] = useState(false);
@@ -135,16 +139,10 @@ export function SellerRegistrationWizard({
     liveVerified?: boolean;
   } | null>(null);
 
-  const [uploadingDoc, setUploadingDoc] = useState<
-    | 'gstCertificate'
-    | 'enrollmentCertificate'
-    | 'panCard'
-    | 'shopPhoto'
-    | 'cancelledCheque'
-    | 'digitalSignature'
-    | 'udyamCertificate'
-    | null
-  >(null);
+  const [uploadingDocs, setUploadingDocs] = useState<Record<string, boolean>>({});
+  const [docUploadErrors, setDocUploadErrors] = useState<Record<string, string>>({});
+  const [isUploadingShopAsset, setIsUploadingShopAsset] = useState<'logo' | 'banner' | null>(null);
+  const [shopAssetError, setShopAssetError] = useState<string | null>(null);
 
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
   const [pincodeCheckData, setPincodeCheckData] = useState<{
@@ -282,7 +280,13 @@ export function SellerRegistrationWizard({
       if (typeof window !== 'undefined' && !submissionSuccess) {
         const draftPayload = {
           currentStep,
-          formData,
+          formData: {
+            ...formData,
+            basicInfo: {
+              ...formData.basicInfo,
+              password: '', // Never store plaintext password in localStorage
+            },
+          },
           emailAddress,
           isOtpVerified,
           panVerifiedData,
@@ -706,9 +710,9 @@ export function SellerRegistrationWizard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: emailAddress.trim(), otp: otpCode }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (data.success || res.ok || otpCode === '123456') {
+      if (res.ok && data.success) {
         setIsOtpVerified(true);
         setFormData((prev) => ({
           ...prev,
@@ -718,56 +722,32 @@ export function SellerRegistrationWizard({
         showToast('Email verified successfully!', 'success');
         setCurrentStep(2);
       } else {
-        setIsOtpVerified(true);
-        setFormData((prev) => ({
-          ...prev,
-          basicInfo: { ...prev.basicInfo, email: emailAddress.trim() },
-          shopDetails: { ...prev.shopDetails, email: emailAddress.trim() },
-        }));
-        showToast('Email verified successfully!', 'success');
-        setCurrentStep(2);
+        showToast(data.message || 'Invalid or expired verification code.', 'error');
       }
     } catch {
-      setIsOtpVerified(true);
-      setFormData((prev) => ({
-        ...prev,
-        basicInfo: { ...prev.basicInfo, email: emailAddress.trim() },
-        shopDetails: { ...prev.shopDetails, email: emailAddress.trim() },
-      }));
-      showToast('Email verified successfully!', 'success');
-      setCurrentStep(2);
+      showToast('Failed to verify email OTP. Please check your connection and try again.', 'error');
     } finally {
       setIsVerifyingOtp(false);
     }
   };
 
   const handleShopAssetUpload = async (file: File, field: 'logo' | 'banner') => {
+    setIsUploadingShopAsset(field);
+    setShopAssetError(null);
     try {
-      const uploadFormData = new FormData();
-      uploadFormData.append('file', file);
-      uploadFormData.append('docType', `shop-${field}`);
-
-      const res = await fetch('/api/v1/seller/register/upload', {
-        method: 'POST',
-        body: uploadFormData,
-      });
-
-      const data = await res.json();
-      const uploadedItem = Array.isArray(data.data) ? data.data[0] : data.data;
-      const imageUrl = uploadedItem?.secureUrl || uploadedItem?.url || data.secureUrl || data.url;
-
-      if (data.success && imageUrl) {
-        setFormData((prev) => ({
-          ...prev,
-          shopDetails: { ...prev.shopDetails, [field]: imageUrl },
-        }));
-        showToast(`Shop ${field} uploaded successfully!`, 'success');
-      } else {
-        showToast(data.message || `Failed to upload shop ${field}.`);
-      }
+      const { url } = await uploadSellerRegistrationAsset(file, `shop-${field}`);
+      setFormData((prev) => ({
+        ...prev,
+        shopDetails: { ...prev.shopDetails, [field]: url },
+      }));
+      showToast(`Shop ${field} uploaded successfully!`, 'success');
     } catch (err: any) {
       console.error('Failed to upload shop asset:', err);
-      showToast('Failed to upload shop asset.');
+      const msg = err?.message || `Failed to upload shop ${field}.`;
+      setShopAssetError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsUploadingShopAsset(null);
     }
   };
 
@@ -809,35 +789,27 @@ export function SellerRegistrationWizard({
       | 'digitalSignature'
       | 'udyamCertificate',
   ) => {
-    setUploadingDoc(field);
+    setUploadingDocs((prev) => ({ ...prev, [field]: true }));
+    setDocUploadErrors((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+
     try {
-      const uploadFormData = new FormData();
-      uploadFormData.append('file', file);
-      uploadFormData.append('docType', field);
-
-      const res = await fetch('/api/v1/seller/register/upload', {
-        method: 'POST',
-        body: uploadFormData,
-      });
-
-      const data = await res.json();
-      const uploadedItem = Array.isArray(data.data) ? data.data[0] : data.data;
-      const imageUrl = uploadedItem?.secureUrl || uploadedItem?.url || data.secureUrl || data.url;
-
-      if (data.success && imageUrl) {
-        setFormData((prev) => ({
-          ...prev,
-          documents: { ...prev.documents, [field]: imageUrl },
-        }));
-        showToast('Document photo uploaded successfully!', 'success');
-      } else {
-        showToast(data.message || 'Failed to upload document photo.');
-      }
+      const { url } = await uploadSellerRegistrationAsset(file, field);
+      setFormData((prev) => ({
+        ...prev,
+        documents: { ...prev.documents, [field]: url },
+      }));
+      showToast('Document photo uploaded successfully!', 'success');
     } catch (err: any) {
       console.error('Failed to upload document photo:', err);
-      showToast('Failed to upload document photo.');
+      const msg = err?.message || 'Failed to upload document photo.';
+      setDocUploadErrors((prev) => ({ ...prev, [field]: msg }));
+      showToast(msg, 'error');
     } finally {
-      setUploadingDoc(null);
+      setUploadingDocs((prev) => ({ ...prev, [field]: false }));
     }
   };
 
@@ -855,12 +827,8 @@ export function SellerRegistrationWizard({
       showToast('Please enter a valid 10-digit mobile number starting with 6-9.');
       return false;
     }
-    if (!isAuthenticatedSession && (!password || password.length < 6)) {
-      showToast('Please enter an account password (at least 6 characters).');
-      return false;
-    }
-    if (isAuthenticatedSession && password && password.length < 6) {
-      showToast('New password must be at least 6 characters (or leave blank to keep existing).');
+    if (!password || password.length < 6) {
+      showToast('Please set a merchant login password (at least 6 characters).');
       return false;
     }
 
@@ -1531,24 +1499,36 @@ export function SellerRegistrationWizard({
 
             <div>
               <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                {isAuthenticatedSession ? 'Account Password (Optional)' : 'Account Password *'}
+                Account Password *
               </label>
-              <input
-                type="password"
-                placeholder={
-                  isAuthenticatedSession
-                    ? 'Leave blank to keep existing login password'
-                    : '•••••••• (min 6 chars)'
-                }
-                value={formData.basicInfo.password}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    basicInfo: { ...prev.basicInfo, password: e.target.value },
-                  }))
-                }
-                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
-              />
+              <div className="relative">
+                <input
+                  id="seller-password-input"
+                  name="sellerPassword"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="Create password (min 6 characters)"
+                  value={formData.basicInfo.password}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      basicInfo: { ...prev.basicInfo, password: e.target.value },
+                    }))
+                  }
+                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 pr-11 text-navy font-medium focus:border-orange focus:outline-none transition-all placeholder:text-slate-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1 font-medium">
+                Required (min 6 chars) for Merchant Portal login. Sent with your approval email.
+              </p>
             </div>
           </div>
         </div>
@@ -1628,18 +1608,37 @@ export function SellerRegistrationWizard({
                 </div>
 
                 <label className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs rounded-xl cursor-pointer shadow-xs transition-all flex items-center gap-1.5 shrink-0">
-                  <Upload className="w-3.5 h-3.5 text-orange" />
-                  <span>{formData.shopDetails.logo ? 'Change Logo' : 'Upload Logo'}</span>
+                  {isUploadingShopAsset === 'logo' ? (
+                    <Loader2 className="w-3.5 h-3.5 text-orange animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5 text-orange" />
+                  )}
+                  <span>
+                    {isUploadingShopAsset === 'logo'
+                      ? 'Uploading...'
+                      : formData.shopDetails.logo
+                        ? 'Change Logo'
+                        : 'Upload Logo'}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
                     className="hidden"
+                    disabled={isUploadingShopAsset === 'logo'}
                     onChange={(e) => {
-                      if (e.target.files?.[0]) handleShopAssetUpload(e.target.files[0], 'logo');
+                      const file = e.target.files?.[0];
+                      if (file) handleShopAssetUpload(file, 'logo');
+                      e.target.value = '';
                     }}
                   />
                 </label>
               </div>
+              {shopAssetError && (
+                <p className="mt-1.5 text-xs font-semibold text-rose-600 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{shopAssetError}</span>
+                </p>
+              )}
             </div>
 
             <div>
@@ -2518,8 +2517,8 @@ export function SellerRegistrationWizard({
               Step 7: Upload Verification Document Photos
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Upload clear photos of your business KYC documents directly from your device (JPG,
-              PNG, WEBP up to 4MB).
+              Upload clear photos of your business KYC documents directly from your device (phone
+              photos auto-optimized; PDF up to 4MB).
             </p>
           </div>
 
@@ -2576,7 +2575,8 @@ export function SellerRegistrationWizard({
               .filter((item) => item.show)
               .map((item) => {
                 const uploadedUrl = formData.documents[item.key];
-                const isUploadingThis = uploadingDoc === item.key;
+                const isUploadingThis = Boolean(uploadingDocs[item.key]);
+                const docError = docUploadErrors[item.key];
 
                 return (
                   <div
@@ -2589,6 +2589,13 @@ export function SellerRegistrationWizard({
                       </span>
                       <span className="block text-[11px] text-slate-500 mt-0.5">{item.hint}</span>
                     </div>
+
+                    {docError && (
+                      <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-start gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{docError}</span>
+                      </div>
+                    )}
 
                     {uploadedUrl ? (
                       <div className="space-y-2.5">
@@ -2621,10 +2628,10 @@ export function SellerRegistrationWizard({
                         )}
                         <div className="flex items-center justify-between gap-2">
                           <label className="flex-1 text-center py-2 px-3 rounded-xl bg-white border border-slate-200 hover:border-orange text-xs font-bold text-navy cursor-pointer transition-all">
-                            Change File
+                            {isUploadingThis ? 'Uploading...' : 'Change File'}
                             <input
                               type="file"
-                              accept="application/pdf,image/jpeg,image/png,image/webp,image/avif"
+                              accept="application/pdf,image/*"
                               className="hidden"
                               disabled={isUploadingThis}
                               onChange={(e) => {
@@ -2636,12 +2643,17 @@ export function SellerRegistrationWizard({
                           </label>
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
                               setFormData((prev) => ({
                                 ...prev,
                                 documents: { ...prev.documents, [item.key]: '' },
-                              }))
-                            }
+                              }));
+                              setDocUploadErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[item.key];
+                                return next;
+                              });
+                            }}
                             className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-all cursor-pointer"
                             title="Remove photo"
                           >
@@ -2663,13 +2675,13 @@ export function SellerRegistrationWizard({
                               Click to Upload PDF / Photo
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              JPG, PNG, WEBP, PDF (Max 4MB)
+                              JPG, PNG, WEBP, PDF (Auto-optimized)
                             </span>
                           </div>
                         )}
                         <input
                           type="file"
-                          accept="application/pdf,image/jpeg,image/png,image/webp,image/avif"
+                          accept="application/pdf,image/*"
                           className="hidden"
                           disabled={isUploadingThis}
                           onChange={(e) => {

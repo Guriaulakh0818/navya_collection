@@ -18,6 +18,7 @@ export interface CreatePaymentOrderInput {
   addressId: string;
   couponCode?: string;
   shippingMethodCode?: string;
+  useCoins?: boolean;
   items?: any[];
 }
 
@@ -28,6 +29,7 @@ export interface VerifyPaymentInput {
   addressId: string;
   couponCode?: string;
   shippingMethodCode?: string;
+  useCoins?: boolean;
   items?: any[];
 }
 
@@ -49,12 +51,13 @@ export class PaymentService {
         };
       }
 
-      // 1. Generate Authoritative Order Preview & Server Pricing (BM-05 / BM-06 Dynamic GST)
+      // 1. Generate Authoritative Order Preview & Server Pricing (BM-05 / BM-06 Dynamic GST + Coins)
       const previewRes = await OrderPreviewService.generatePreview(userId, {
         addressId: input.addressId,
         couponCode: input.couponCode,
         shippingMethodCode: input.shippingMethodCode || 'STANDARD',
         paymentMethod: 'PREPAID',
+        useCoins: Boolean(input.useCoins),
         items: input.items,
       });
 
@@ -125,6 +128,8 @@ export class PaymentService {
             userId,
             addressId: input.addressId,
             couponCode: input.couponCode || '',
+            useCoins: String(Boolean(preview.useCoins)),
+            coinsRedeemed: String(preview.coinsRedeemed || 0),
             itemCount: String(preview.itemCount || preview.items.length),
           },
         });
@@ -162,6 +167,11 @@ export class PaymentService {
         cartSnapshot: preview.items,
         shippingSnapshot: preview.shippingData || null,
         taxSnapshot: preview.taxBreakdown || null,
+        metadata: {
+          useCoins: Boolean(preview.useCoins),
+          coinsRedeemed: Number(preview.coinsRedeemed || 0),
+          coinDiscountInr: Number(preview.coinDiscountInr || 0),
+        },
       });
 
       return {
@@ -241,13 +251,30 @@ export class PaymentService {
         };
       }
 
-      // 3. Recalculate Server-side Order Totals (BM-05 / BM-06 Dynamic GST)
+      // 3. Look up PaymentIntent snapshot so coupon, items, and coin redemption always match Razorpay order
+      const intentSnapshot = await PaymentIntentRepository.findByRazorpayOrderId(
+        razorpayOrderId,
+      ).catch(() => null);
+      const intentMeta = (intentSnapshot?.metadata as any) || {};
+      const resolvedUseCoins =
+        input.useCoins !== undefined ? Boolean(input.useCoins) : Boolean(intentMeta.useCoins);
+      const resolvedItems =
+        Array.isArray(input.items) && input.items.length > 0
+          ? input.items
+          : Array.isArray(intentSnapshot?.cartSnapshot)
+            ? (intentSnapshot.cartSnapshot as any[])
+            : undefined;
+      const resolvedCouponCode = couponCode || intentSnapshot?.couponCode || undefined;
+
+      // Recalculate Server-side Order Totals (BM-05 / BM-06 Dynamic GST + Coins)
       const previewRes = await OrderPreviewService.generatePreview(userId, {
-        addressId,
-        couponCode,
-        shippingMethodCode: input.shippingMethodCode || 'STANDARD',
+        addressId: addressId || intentSnapshot?.addressId,
+        couponCode: resolvedCouponCode,
+        shippingMethodCode:
+          input.shippingMethodCode || intentSnapshot?.shippingMethodCode || 'STANDARD',
         paymentMethod: 'PREPAID',
-        items: input.items,
+        useCoins: resolvedUseCoins,
+        items: resolvedItems,
       });
 
       if (!previewRes.success || !previewRes.data) {
@@ -263,10 +290,12 @@ export class PaymentService {
       // 4. Create Database Order Atomically
       const order = await OrderRepository.createOrderWithItems({
         userId,
-        addressId,
+        addressId: addressId || intentSnapshot?.addressId || '',
         totalAmount: preview.subtotal,
         discountAmount: preview.discount,
-        couponCode: preview.appliedCoupon?.code || couponCode || null,
+        coinsRedeemed: Number(preview.coinsRedeemed || 0),
+        coinDiscountInr: Number(preview.coinDiscountInr || 0),
+        couponCode: preview.appliedCoupon?.code || resolvedCouponCode || null,
         couponId: preview.appliedCoupon?.couponId || null,
         couponType: preview.appliedCoupon?.couponType || null,
         couponFundingType: preview.appliedCoupon?.fundingType || null,
@@ -360,6 +389,7 @@ export class PaymentService {
     }
 
     const items = Array.isArray(intent.cartSnapshot) ? intent.cartSnapshot : [];
+    const intentMeta = (intent.metadata as any) || {};
 
     // 3. Fulfill Order using Immutable PaymentIntent Snapshot
     const order = await OrderRepository.createOrderWithItems({
@@ -367,6 +397,8 @@ export class PaymentService {
       addressId: intent.addressId,
       totalAmount: Number(intent.subtotal),
       discountAmount: Number(intent.discountAmount),
+      coinsRedeemed: Number(intentMeta.coinsRedeemed || 0),
+      coinDiscountInr: Number(intentMeta.coinDiscountInr || 0),
       couponCode: intent.couponCode || null,
       shippingAmount: Number(intent.shippingAmount),
       taxAmount: Number(intent.taxAmount),
@@ -418,12 +450,13 @@ export class PaymentService {
         };
       }
 
-      // Recalculate Server-side Order Totals (BM-05 COD threshold ₹1,999)
+      // Recalculate Server-side Order Totals (BM-05 COD threshold ₹1,999 + Coins)
       const previewRes = await OrderPreviewService.generatePreview(userId, {
         addressId: input.addressId,
         couponCode: input.couponCode,
         shippingMethodCode: input.shippingMethodCode || 'STANDARD',
         paymentMethod: 'COD',
+        useCoins: Boolean(input.useCoins),
         items: input.items,
       });
 
@@ -494,12 +527,14 @@ export class PaymentService {
         };
       }
 
-      // 3. Atomically Create Order in Database with Inventory Decrement (< 200ms)
+      // 3. Atomically Create Order in Database with Inventory Decrement & Coin Debit (< 200ms)
       const order = await OrderRepository.createOrderWithItems({
         userId,
         addressId: input.addressId,
         totalAmount: preview.subtotal,
         discountAmount: preview.discount,
+        coinsRedeemed: Number(preview.coinsRedeemed || 0),
+        coinDiscountInr: Number(preview.coinDiscountInr || 0),
         couponCode: preview.appliedCoupon?.code || input.couponCode || null,
         couponId: preview.appliedCoupon?.couponId || null,
         couponType: preview.appliedCoupon?.couponType || null,

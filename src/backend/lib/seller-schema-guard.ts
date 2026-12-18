@@ -19,7 +19,7 @@ export async function ensureSellerComplianceSchema(): Promise<void> {
           `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl", "upiId" FROM "shops" LIMIT 1`,
         );
         await prisma.$queryRawUnsafe(
-          `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl", "upiId" FROM "seller_profiles" LIMIT 1`,
+          `SELECT "udyamNumber", "enrollmentId", "enrollmentCertificateUrl", "cancelledChequeUrl", "digitalSignatureUrl", "upiId", "onboardingEncryptedPassword" FROM "seller_profiles" LIMIT 1`,
         );
         complianceSchemaSynced = true;
         return;
@@ -44,6 +44,10 @@ export async function ensureSellerComplianceSchema(): Promise<void> {
           `ALTER TABLE "shops" ADD COLUMN IF NOT EXISTS "${col}" TEXT`,
         );
       }
+
+      await prisma.$executeRawUnsafe(
+        `ALTER TABLE "seller_profiles" ADD COLUMN IF NOT EXISTS "onboardingEncryptedPassword" TEXT`,
+      );
 
       complianceSchemaSynced = true;
     } catch (error) {

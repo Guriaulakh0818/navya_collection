@@ -21,62 +21,77 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const { code, friendName, userId: bodyUserId } = body;
+    const { code, friendName } = body;
     const cleanCode = (code || '')
       .trim()
       .toUpperCase()
       .replace(/^JIIVAA-/, '');
 
-    if (!cleanCode || !ReferralService.isValidReferralCode(cleanCode)) {
+    // Fetch live rewards settings from PostgreSQL first
+    const settings = await AdminRewardsService.getSettings().catch(() => null);
+
+    // Strictly verify code resolves to an existing registered user in DB (no fake/dummy codes)
+    const resolved = await ReferralService.resolveReferrerAsync(cleanCode);
+    if (!cleanCode || !resolved.valid || !resolved.referrerUserId) {
       return NextResponse.json(
-        { success: false, message: 'Invalid referral code. Please enter a valid code.' },
+        {
+          success: false,
+          message: 'Invalid referral code. Please enter a valid friend invite code.',
+        },
         { status: 400 },
       );
     }
 
-    // Determine current user
-    const sessionUser = await getCurrentUser('navya_session', request).catch(() => null);
-    const activeUserId = bodyUserId || sessionUser?.id || undefined;
+    // Never trust client-supplied body.userId — always authenticate strictly via session
+    const sessionUser =
+      (await getCurrentUser().catch(() => null)) ||
+      (await getCurrentUser('navya_session', request).catch(() => null));
+    const activeUserId = sessionUser?.id || undefined;
     const displayName = friendName || sessionUser?.name || sessionUser?.email || 'Friend';
 
-    // Guarantee latest live rewards settings from PostgreSQL
-    await AdminRewardsService.getSettings().catch(() => {});
+    // Prevent self-referral
+    if (activeUserId && resolved.referrerUserId === activeUserId) {
+      return NextResponse.json(
+        { success: false, message: 'Aap apna khud ka referral code use nahi kar sakte.' },
+        { status: 400 },
+      );
+    }
 
-    // Record click
-    await ReferralService.recordClick(cleanCode);
+    // Record validated click
+    await ReferralService.recordClick(resolved.code);
 
     const cookieStore = await cookies();
     // Store in cookie for 30 days so subsequent registration/checkout honors attribution
-    cookieStore.set('jiivaa_referral_code', cleanCode, {
+    cookieStore.set('jiivaa_referral_code', resolved.code, {
       maxAge: 30 * 24 * 60 * 60,
       path: '/',
       httpOnly: false,
       sameSite: 'lax',
     });
 
-    const resolved = await ReferralService.resolveReferrerAsync(cleanCode);
+    const discountInr = settings?.referralRefereeDiscountInr ?? resolved.discountInr;
+    const minOrderInr = settings?.referralRefereeMinOrderInr ?? resolved.minOrderInr;
 
-    // If user is a guest (not authenticated yet), store referral in cookie and prompt login/signup.
-    // NEVER award referrer bonus or referee coins on unauthenticated guest attempts!
+    // If user is a guest (not authenticated yet), save valid code in cookie and prompt login/signup
     if (!activeUserId) {
       return NextResponse.json({
         success: true,
         isGuest: true,
-        message: `Referral code "${cleanCode}" applied! Sign up or log in to claim your 500 Jiivaa Coins (Flat ₹50 OFF on ₹499+).`,
+        message: `Referral code "${resolved.code}" saved! Sign up or log in to unlock ₹${discountInr} OFF on your 1st order of ₹${minOrderInr}+.`,
         data: {
-          code: cleanCode,
+          code: resolved.code,
           referrerName: resolved.referrerName,
-          discountInr: resolved.discountInr,
-          minOrderInr: resolved.minOrderInr,
+          discountInr,
+          minOrderInr,
           coinsCredited: 0,
           requiresAuth: true,
         },
       });
     }
 
-    // Authenticated user: Record friend joined and atomically award 500 coins to referee + 100 coins to referrer
+    // Authenticated user: Record friend joined attribution (no duplicate/unverified coin farming)
     const result = await ReferralService.recordFriendJoined({
-      code: cleanCode,
+      code: resolved.code,
       friendName: displayName,
       friendUserId: activeUserId,
     });
@@ -89,11 +104,11 @@ export async function POST(request: NextRequest) {
       success: true,
       message: result.message,
       data: {
-        code: cleanCode,
+        code: resolved.code,
         referrerName: resolved.referrerName,
-        discountInr: resolved.discountInr,
-        minOrderInr: resolved.minOrderInr,
-        coinsCredited: result.coinsCredited || 500,
+        discountInr: result.discountInr ?? discountInr,
+        minOrderInr,
+        coinsCredited: result.coinsCredited || 0,
       },
     });
   } catch (err: any) {

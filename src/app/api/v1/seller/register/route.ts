@@ -2,8 +2,14 @@ import { Role, ShopStatus, SubscriptionTier, VerificationBadge } from '@prisma/c
 import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 
+import { saveEncryptedOnboardingPassword } from '@/backend/lib/seller-credentials-crypto';
 import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
-import { createUserSession, getCurrentUser } from '@/backend/lib/session';
+import {
+  createUserSession,
+  resolveSessionCookieDomain,
+  SESSION_COOKIE_NAME,
+  SESSION_EXPIRY_SECONDS,
+} from '@/backend/lib/session';
 import { generateShopCode } from '@/backend/lib/sku-generator';
 import { KycVerificationService } from '@/backend/services/kyc-verification.service';
 import { NotificationService } from '@/backend/services/notification.service';
@@ -96,18 +102,14 @@ export async function POST(req: Request) {
     }
 
     // Check for existing user with email or mobile
-    const [existingUser, sessionUser] = await Promise.all([
-      prisma.user.findFirst({
-        where: {
-          OR: [{ email: basicInfo.email }, { mobile: basicInfo.mobile }],
-        },
-      }),
-      getCurrentUser(),
-    ]);
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: basicInfo.email }, { mobile: basicInfo.mobile }],
+      },
+    });
 
-    const isSameAuthenticatedUser = Boolean(existingUser && sessionUser?.id === existingUser.id);
     const trimmedPassword = (basicInfo.password || '').trim();
-    if (!isSameAuthenticatedUser && trimmedPassword.length < 6) {
+    if (trimmedPassword.length < 6) {
       return NextResponse.json(
         { success: false, message: 'Account password must be at least 6 characters.' },
         { status: 400 },
@@ -147,8 +149,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const passwordHash =
-      trimmedPassword.length >= 6 ? await bcrypt.hash(trimmedPassword, 10) : null;
+    const passwordHash = await bcrypt.hash(trimmedPassword, 10);
 
     // Generate unique slug for shop
     let baseSlug = shopDetails.shopName
@@ -184,7 +185,8 @@ export async function POST(req: Request) {
               name: basicInfo.fullName,
               email: basicInfo.email,
               mobile: basicInfo.mobile,
-              ...(passwordHash ? { password: passwordHash } : {}),
+              password: passwordHash,
+              mustChangePassword: false,
               role: Role.SELLER,
               approvalStatus: 'PENDING_APPROVAL',
             },
@@ -195,7 +197,7 @@ export async function POST(req: Request) {
               name: basicInfo.fullName,
               email: basicInfo.email,
               mobile: basicInfo.mobile,
-              password: passwordHash || '',
+              password: passwordHash,
               role: Role.SELLER,
               approvalStatus: 'PENDING_APPROVAL',
               mustChangePassword: false,
@@ -441,6 +443,9 @@ export async function POST(req: Request) {
       },
     );
 
+    // Temporarily store AES-256-GCM encrypted password so approval email can share credentials & wipe
+    await saveEncryptedOnboardingPassword(result.sellerProfile.id, trimmedPassword);
+
     // Trigger Admin Email Alert and Seller Initial Notification asynchronously
     try {
       await NotificationService.notifyAdminNewSellerRegistration({
@@ -464,12 +469,19 @@ export async function POST(req: Request) {
       console.warn('⚠️ Non-critical Notification Dispatch Warning:', notifErr);
     }
 
+    const cookieDomain = resolveSessionCookieDomain(req.headers.get('host'));
+
     // Create session cookie for newly registered seller
-    await createUserSession({
-      id: result.user.id,
-      phone: result.user.mobile,
-      role: Role.SELLER,
-    });
+    const sessionResult = await createUserSession(
+      {
+        id: result.user.id,
+        phone: result.user.mobile,
+        email: result.user.email,
+        name: result.user.name,
+        role: Role.SELLER,
+      },
+      { cookieDomain },
+    );
 
     const response = NextResponse.json(
       {
@@ -490,6 +502,17 @@ export async function POST(req: Request) {
       },
       { status: 201 },
     );
+
+    if (sessionResult?.token) {
+      response.cookies.set(SESSION_COOKIE_NAME, sessionResult.token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: SESSION_EXPIRY_SECONDS,
+        ...(cookieDomain ? { domain: cookieDomain } : {}),
+      });
+    }
 
     return response;
   } catch (error: any) {

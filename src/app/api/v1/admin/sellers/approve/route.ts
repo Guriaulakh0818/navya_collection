@@ -1,12 +1,14 @@
 import { Role, ShopStatus, VerificationBadge } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { consumeEncryptedOnboardingPassword } from '@/backend/lib/seller-credentials-crypto';
 import { getCurrentUser } from '@/backend/lib/session';
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { MarketingBroadcastService } from '@/backend/services/marketing-broadcast.service';
 import { NotificationService } from '@/backend/services/notification.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 import { prisma } from '@/lib/prisma';
+import { CANONICAL_SELLER_ORIGIN } from '@/shared/utils/domain-urls';
 import {
   doIndianNamesMatch,
   hasValidGst,
@@ -285,14 +287,24 @@ export async function POST(request: NextRequest) {
       // Cache revalidation fallback
     }
 
-    // Trigger Seller Email Notification asynchronously
+    // Trigger Seller Email Notification asynchronously with Login Credentials (encrypted copy wiped on read)
     try {
       if (targetShop.owner?.email) {
+        const decryptedPassword = await consumeEncryptedOnboardingPassword(
+          targetShop.sellerProfileId,
+        );
         await NotificationService.notifySellerStatusChange(
           targetShop.ownerId,
           targetShop.owner.email,
           targetShop.name,
           'APPROVED',
+          undefined,
+          {
+            loginUrl: `${CANONICAL_SELLER_ORIGIN}/dashboard`,
+            email: targetShop.owner.email,
+            mobile: targetShop.owner.mobile,
+            password: decryptedPassword,
+          },
         );
 
         // Auto-dispatch Founding 50 Welcome & Offer Email

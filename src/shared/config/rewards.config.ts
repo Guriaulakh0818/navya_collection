@@ -194,14 +194,14 @@ export const REWARDS_CONFIG = {
   firstOrderBonusCoins: 0,
   tierValidityYears: 3, // 3-year reset cycle
 
-  // Referral Economics
-  referralRefereeDiscountInr: 50, // Friend refer in every tier - ₹50
-  referralRefereeMinOrderInr: 499, // Min order ₹499 for friend discount
-  referralReferrerBonusCoins: 500, // Referrer gets 500 Coins (= ₹50) on 1st delivered order
-  referralFriendSignupCoins: 500, // Friend gets 500 Coins (= ₹50 discount value)
-  referralReferrerSignupCoins: 100, // Referrer gets 100 Coins initially when friend joins
-  referralReferrerFirstOrderCoins: 500, // Referrer gets 500 Coins (= ₹50) on friend's 1st delivered order
-  referralReferrerRepeatOrderCoins: 10, // Referrer gets 10 Coins on every subsequent delivered order
+  // Referral Economics (Live values loaded dynamically from AdminRewardsService DB settings)
+  referralRefereeDiscountInr: 50, // Flat discount on friend's 1st order
+  referralRefereeMinOrderInr: 499, // Default minimum cart for friend discount
+  referralReferrerBonusCoins: 500, // Referrer coins credited after friend's 1st delivered order
+  referralFriendSignupCoins: 0, // Friend receives the discount coupon directly on 1st order (no double-dipping)
+  referralReferrerSignupCoins: 0, // Prevent fake-signup farming; referrer earns upon friend's 1st delivery
+  referralReferrerFirstOrderCoins: 500, // Fallback if live DB setting unavailable
+  referralReferrerRepeatOrderCoins: 10, // Referrer earns 10 Coins on friend's subsequent delivered orders
   referralCouponPrefix: 'JIIVAA-FRIEND',
 
   // Mascot Assets
@@ -353,6 +353,7 @@ export function calculateMaxSpendableCoins(
   orderTotalInr: number,
   availableCoins: number,
   coinToInrRatio = REWARDS_CONFIG.coinToInrRatio,
+  maxOrderCoinRedemptionPct = REWARDS_CONFIG.maxOrderCoinRedemptionPct,
 ): {
   maxDiscountInr: number;
   maxCoinsByCap: number;
@@ -362,9 +363,10 @@ export function calculateMaxSpendableCoins(
   const safeTotal = Math.max(0, Number(orderTotalInr) || 0);
   const safeCoins = Math.max(0, Math.floor(Number(availableCoins) || 0));
   const safeRatio = coinToInrRatio > 0 ? coinToInrRatio : 0.1;
+  const safeMaxPct = maxOrderCoinRedemptionPct > 0 ? maxOrderCoinRedemptionPct : 25;
 
-  // Max 25% of order total can be covered by coins
-  const maxDiscountInr = (safeTotal * REWARDS_CONFIG.maxOrderCoinRedemptionPct) / 100;
+  // Enforce max order coin redemption cap (default 25%)
+  const maxDiscountInr = (safeTotal * safeMaxPct) / 100;
   const maxCoinsByCap = Math.floor(maxDiscountInr / safeRatio);
 
   const spendableCoins = Math.min(safeCoins, maxCoinsByCap);

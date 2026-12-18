@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
+  normalizeUploadMimeType,
   uploadMediaToCloudinary,
   validateDocumentFile,
   validateImageFile,
 } from '@/backend/lib/cloudinary';
 import { checkRateLimit, getClientIp } from '@/backend/lib/rate-limit';
+
+export const maxDuration = 60;
 
 /**
  * POST /api/v1/seller/register/upload
@@ -52,16 +55,17 @@ export async function POST(request: NextRequest) {
     }
 
     const isBrandingAsset = docType.startsWith('shop-logo') || docType.startsWith('shop-banner');
+    const resolvedMime = normalizeUploadMimeType(file.type, file.name);
     const validation = isBrandingAsset
-      ? validateImageFile(file.type, file.size, 'seller_shops')
-      : validateDocumentFile(file.type, file.size, 'seller_shops');
+      ? validateImageFile(resolvedMime, file.size, 'seller_shops')
+      : validateDocumentFile(resolvedMime, file.size, 'seller_shops');
     if (!validation.valid) {
       return NextResponse.json({ success: false, message: validation.error }, { status: 400 });
     }
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    const base64Data = `data:${file.type};base64,${buffer.toString('base64')}`;
+    const base64Data = `data:${resolvedMime};base64,${buffer.toString('base64')}`;
 
     const uploaded = await uploadMediaToCloudinary(base64Data, {
       folder: 'seller_shops',

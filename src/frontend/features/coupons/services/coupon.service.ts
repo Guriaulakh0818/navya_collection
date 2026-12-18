@@ -1,6 +1,7 @@
 import { AdminRewardsService } from '@/backend/services/admin-rewards.service';
 import { CommissionService } from '@/backend/services/commission.service';
 import { ReferralService } from '@/backend/services/referral.service';
+import { prisma } from '@/lib/prisma';
 import { LOYALTY_TIERS } from '@/shared/config/rewards.config';
 
 import { CouponRepository } from '../repositories/coupon.repository';
@@ -329,33 +330,67 @@ export class CouponService {
       // 1. Check Coupon Existence
       let coupon: any = await CouponRepository.findByCode(cleanCode);
 
-      // Support dynamic referral welcome coupons (JIIVAA-*)
+      // Support verified referral welcome coupons (only for real DB referrers, 1st order only, no self-referral)
       if (!coupon && ReferralService.isValidReferralCode(cleanCode)) {
-        await AdminRewardsService.getSettings().catch(() => {});
-        const resolved = ReferralService.resolveReferrer(cleanCode);
-        coupon = {
-          id: 'referral-' + cleanCode,
-          code: cleanCode,
-          title: 'Referral Welcome Gift (₹' + resolved.discountInr + ' OFF)',
-          description: 'Special invite discount from ' + resolved.referrerName + '!',
-          fundingType: 'NAVYA',
-          shopId: null,
-          discountType: 'FLAT',
-          discountValue: resolved.discountInr,
-          minOrderAmount: resolved.minOrderInr,
-          maxDiscount: resolved.discountInr,
-          usageLimit: null,
-          usagePerUser: 1,
-          usedCount: 0,
-          startDate: new Date(0),
-          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
-          isActive: true,
-          applicableCategories: [],
-          applicableProducts: [],
-          excludedProducts: [],
-          createdAt: new Date(),
-          deletedAt: null,
-        };
+        const resolved = await ReferralService.resolveReferrerAsync(cleanCode);
+        if (resolved.valid && resolved.referrerUserId) {
+          if (!userId || userId.startsWith('guest')) {
+            return {
+              success: false,
+              message: 'Please log in to apply a referral welcome discount on your first order.',
+              statusCode: 401,
+            };
+          }
+
+          if (resolved.referrerUserId === userId) {
+            return {
+              success: false,
+              message: 'You cannot apply your own referral code.',
+              statusCode: 400,
+            };
+          }
+
+          const priorOrderCount = await prisma.order
+            .count({
+              where: {
+                userId,
+                orderStatus: { notIn: ['CANCELLED', 'RTO'] },
+              },
+            })
+            .catch(() => 0);
+
+          if (priorOrderCount > 0) {
+            return {
+              success: false,
+              message: 'Referral welcome discount is valid only on your first order.',
+              statusCode: 400,
+            };
+          }
+
+          coupon = {
+            id: 'referral-' + resolved.code,
+            code: resolved.code,
+            title: 'Referral Welcome Gift (₹' + resolved.discountInr + ' OFF)',
+            description: 'Special invite discount from ' + resolved.referrerName + '!',
+            fundingType: 'NAVYA',
+            shopId: null,
+            discountType: 'FLAT',
+            discountValue: resolved.discountInr,
+            minOrderAmount: resolved.minOrderInr,
+            maxDiscount: resolved.discountInr,
+            usageLimit: null,
+            usagePerUser: 1,
+            usedCount: 0,
+            startDate: new Date(0),
+            validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+            isActive: true,
+            applicableCategories: [],
+            applicableProducts: [],
+            excludedProducts: [],
+            createdAt: new Date(),
+            deletedAt: null,
+          };
+        }
       }
 
       // Support dynamic VIP milestone & single-order perk coupons

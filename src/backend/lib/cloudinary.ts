@@ -141,10 +141,36 @@ export function buildCloudinaryPublicId(options: CloudinaryUploadOptions): strin
 }
 
 /**
+ * Normalizes missing or generic mobile picker MIME types (`""`, `application/octet-stream`)
+ * using the uploaded filename extension.
+ */
+export function normalizeUploadMimeType(
+  mimeType?: string | null,
+  fileName?: string | null,
+): string {
+  const cleanMime = (mimeType || '').trim().toLowerCase();
+  if (
+    cleanMime &&
+    cleanMime !== 'application/octet-stream' &&
+    cleanMime !== 'binary/octet-stream'
+  ) {
+    return cleanMime;
+  }
+
+  const lowerName = (fileName || '').trim().toLowerCase();
+  if (lowerName.endsWith('.pdf')) return 'application/pdf';
+  if (lowerName.endsWith('.png')) return 'image/png';
+  if (lowerName.endsWith('.webp')) return 'image/webp';
+  if (lowerName.endsWith('.avif')) return 'image/avif';
+  if (lowerName.endsWith('.heic')) return 'image/heic';
+  if (lowerName.endsWith('.heif')) return 'image/heif';
+  if (/\.(jpg|jpeg|jfif)$/.test(lowerName)) return 'image/jpeg';
+
+  return cleanMime || 'image/jpeg';
+}
+
+/**
  * Server-side validation of file MIME type and size based on asset target folder.
- * Task 4.4.1 Rules:
- * - Products, Categories, Brands, Logos, Users, Temp: Max 5MB
- * - Banners: Max 10MB
  */
 export function validateImageFile(
   mimeType: string,
@@ -160,12 +186,12 @@ export function validateImageFile(
 
   const isBanner = folder === 'banners' || folder.includes('/banners');
   const maxSize = isBanner ? MAX_FILE_SIZE_BANNER_BYTES : MAX_FILE_SIZE_PRODUCT_BYTES;
-  const maxMbStr = isBanner ? '10MB' : '5MB';
+  const maxMbStr = isBanner ? '4.2MB' : '4MB';
 
   if (sizeBytes > maxSize) {
     return {
       valid: false,
-      error: `File size exceeds limit (${(sizeBytes / (1024 * 1024)).toFixed(2)}MB). Max allowed size for ${folder} is ${maxMbStr}.`,
+      error: `File size exceeds limit (${(sizeBytes / (1024 * 1024)).toFixed(2)}MB). Max allowed size is ${maxMbStr}.`,
     };
   }
 
@@ -213,6 +239,13 @@ export function validateDocumentFile(
   folder: CloudinaryFolder | string = 'seller_shops',
 ): { valid: boolean; error?: string } {
   const lowerMime = mimeType.toLowerCase();
+  if (lowerMime === 'image/heic' || lowerMime === 'image/heif') {
+    return {
+      valid: false,
+      error:
+        'HEIC/HEIF camera format is not directly supported. Please upload a JPG, PNG, WEBP, or PDF.',
+    };
+  }
   if (!ALLOWED_DOCUMENT_TYPES.includes(lowerMime)) {
     return {
       valid: false,

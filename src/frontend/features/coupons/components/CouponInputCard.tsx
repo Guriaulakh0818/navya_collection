@@ -55,9 +55,19 @@ export const CouponInputCard: React.FC<CouponInputCardProps> = ({
       if (match && match[1]) {
         cookieRef = decodeURIComponent(match[1]);
       }
-      const found = (urlRef || cookieRef || '').trim().toUpperCase();
-      if (found.startsWith('JIIVAA-')) {
-        setSavedReferralCode(found);
+      const normalized = (urlRef || cookieRef || '')
+        .trim()
+        .toUpperCase()
+        .replace(/^JIIVAA-/, '');
+      if (normalized && /^[A-Z0-9]{5,}$/.test(normalized)) {
+        fetch(`/api/v1/referral/resolve?code=${encodeURIComponent(normalized)}`)
+          .then((r) => r.json())
+          .then((res) => {
+            if (res.success && res.data?.valid && res.data?.referrerUserId) {
+              setSavedReferralCode(res.data.code || normalized);
+            }
+          })
+          .catch(() => {});
       }
     }
   }, []);

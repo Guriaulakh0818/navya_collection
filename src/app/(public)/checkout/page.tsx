@@ -191,8 +191,9 @@ function OrderSummary() {
   const hasUnavailable = unavailableItems.length > 0;
 
   const walletCoins = useRewardsStore((s) => s.coins);
+  const useCoins = useCartStore((s) => s.useCoins);
+  const setUseCoins = useCartStore((s) => s.setUseCoins);
   const { settings } = useRewardsSettings();
-  const [useCoins, setUseCoins] = useState(false);
 
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -202,7 +203,12 @@ function OrderSummary() {
     maxDiscountInr,
     spendableCoins,
     discountInr: coinDiscountInr,
-  } = calculateMaxSpendableCoins(subtotal, walletCoins, settings.coinToInrRatio);
+  } = calculateMaxSpendableCoins(
+    Math.max(0, subtotal - discountAmount),
+    walletCoins,
+    settings.coinToInrRatio,
+    settings.maxOrderCoinRedemptionPct,
+  );
   const actualCoinDiscount = useCoins ? coinDiscountInr : 0;
 
   const netSubtotal = Math.max(0, subtotal - discountAmount - actualCoinDiscount);
