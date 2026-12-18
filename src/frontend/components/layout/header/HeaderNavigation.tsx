@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
 
 const megaCategoriesData = [
   {
@@ -106,6 +108,8 @@ const megaCategoriesData = [
 export function HeaderNavigation() {
   const { settings } = useRewardsSettings();
   const pathname = usePathname();
+  const hostname = useCurrentHostname();
+  const storefrontHref = (path: string) => resolveStorefrontHref(path, hostname);
   const [activeMenu, setActiveMenu] = useState<'categories' | null>(null);
 
   const isCategoriesActive = pathname.startsWith('/category') || pathname.includes('category=');
@@ -113,7 +117,7 @@ export function HeaderNavigation() {
   return (
     <nav className="hidden lg:flex items-center gap-1.5 lg:gap-2.5 xl:gap-4 2xl:gap-6 relative">
       <Link
-        href="/"
+        href={storefrontHref('/')}
         className={`text-xs xl:text-sm font-semibold transition-colors whitespace-nowrap ${
           pathname === '/' ? 'text-navy font-bold' : 'text-slate-700 hover:text-navy'
         }`}
@@ -128,7 +132,7 @@ export function HeaderNavigation() {
         onMouseLeave={() => setActiveMenu(null)}
       >
         <Link
-          href="/category"
+          href={storefrontHref('/category')}
           className={`inline-flex items-center gap-1 text-xs xl:text-sm font-semibold transition-colors whitespace-nowrap ${
             isCategoriesActive ? 'text-navy font-bold' : 'text-slate-700 hover:text-navy'
           }`}
@@ -146,7 +150,7 @@ export function HeaderNavigation() {
             {megaCategoriesData.map((categoryGroup) => (
               <div key={categoryGroup.title}>
                 <Link
-                  href={categoryGroup.href}
+                  href={storefrontHref(categoryGroup.href)}
                   className="group flex items-center justify-between text-xs font-bold uppercase tracking-wider text-navy mb-3 hover:text-orange transition-colors"
                 >
                   <span>{categoryGroup.title}</span>
@@ -156,7 +160,7 @@ export function HeaderNavigation() {
                   {categoryGroup.items.map((item) => (
                     <li key={item.name}>
                       <Link
-                        href={item.href}
+                        href={storefrontHref(item.href)}
                         className="hover:text-orange transition-colors block py-0.5"
                       >
                         {item.name}
@@ -171,7 +175,7 @@ export function HeaderNavigation() {
       </div>
 
       <Link
-        href="/shop?filter=new"
+        href={storefrontHref('/shop?filter=new')}
         className="inline-flex items-center gap-1 text-xs xl:text-sm font-semibold text-slate-700 hover:text-navy transition-colors whitespace-nowrap"
       >
         <Sparkles className="h-3.5 w-3.5 text-orange shrink-0" />
@@ -180,14 +184,14 @@ export function HeaderNavigation() {
       </Link>
 
       <Link
-        href="/shop?filter=offers"
+        href={storefrontHref('/shop?filter=offers')}
         className="text-xs xl:text-sm font-semibold text-orange hover:text-orange-600 transition-colors whitespace-nowrap"
       >
         Offers
       </Link>
 
       <Link
-        href="/referral"
+        href={storefrontHref('/referral')}
         className="inline-flex items-center gap-1 text-xs xl:text-sm font-extrabold text-emerald-700 hover:text-emerald-800 transition-colors whitespace-nowrap"
       >
         <Gift className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
@@ -198,7 +202,7 @@ export function HeaderNavigation() {
       </Link>
 
       <Link
-        href="/account/rewards"
+        href={storefrontHref('/account/rewards')}
         className="inline-flex items-center gap-1 text-xs xl:text-sm font-extrabold text-orange hover:text-orange-600 transition-colors whitespace-nowrap"
       >
         <Coins className="h-3.5 w-3.5 text-amber-500 shrink-0" />
@@ -207,7 +211,7 @@ export function HeaderNavigation() {
       </Link>
 
       <Link
-        href="/shop"
+        href={storefrontHref('/shop')}
         className={`text-xs xl:text-sm font-semibold transition-colors whitespace-nowrap ${
           pathname === '/shop' ? 'text-navy font-bold' : 'text-slate-700 hover:text-navy'
         }`}

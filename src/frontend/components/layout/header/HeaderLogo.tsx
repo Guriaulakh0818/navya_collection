@@ -1,12 +1,17 @@
+'use client';
+
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
 import { BRAND_ASSETS } from '@/shared/config/brand-assets';
 
 export function HeaderLogo() {
+  const homeHref = useStorefrontHref('/');
+
   return (
     <Link
-      href="/"
+      href={homeHref}
       className="flex items-center shrink-0 group py-1 focus-visible:outline-2 focus-visible:outline-navy rounded-lg"
       aria-label="JiivaaKart Home"
     >

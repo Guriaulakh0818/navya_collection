@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
+import { useToast } from '@/providers';
 import { FOOTWEAR_CONVERSION_CHART } from '@/shared/config/footwear-sizes';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
 import { normalizeProductPaymentMode } from '@/shared/utils/product-payment';
@@ -123,6 +124,7 @@ export function ProductDetailClient({
     isInWishlist,
   } = useWishlistStore();
   const router = useRouter();
+  const { toast } = useToast();
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -455,15 +457,30 @@ export function ProductDetailClient({
 
   const currentVariantQuantity = currentCartItem?.quantity || 0;
 
+  const activeVariantRawStock =
+    (activeVariant as any)?.availableStock ?? activeVariant?.stock ?? product.stock;
+
   const maxAvailableStock = useMemo(() => {
-    const raw = activeVariant?.stock ?? product.stock;
-    if (typeof raw === 'number' && raw > 0) {
-      return Math.min(raw, 99);
+    if (
+      activeVariantRawStock !== undefined &&
+      activeVariantRawStock !== null &&
+      Number.isFinite(Number(activeVariantRawStock))
+    ) {
+      const n = Math.floor(Number(activeVariantRawStock));
+      return n > 0 ? Math.min(n, 99) : 0;
     }
     return 99;
-  }, [activeVariant?.stock, product.stock]);
+  }, [activeVariantRawStock]);
 
   const handleAddToCart = async () => {
+    if (maxAvailableStock <= 0) {
+      toast('This item is currently out of stock.', 'error');
+      return;
+    }
+    if (currentVariantQuantity >= maxAvailableStock) {
+      toast(`Maximum available stock (${maxAvailableStock} units) already in cart.`, 'info');
+      return;
+    }
     const { main: variantLabel } = getCleanVariantLabel(activeVariant, product.name);
     const hasAttributes = Boolean(
       activeColor ||
@@ -546,7 +563,10 @@ export function ProductDetailClient({
       return;
     }
     if (!currentCartItem) return;
-    if (currentVariantQuantity >= maxAvailableStock) return;
+    if (currentVariantQuantity >= maxAvailableStock) {
+      toast(`Maximum available stock (${maxAvailableStock} units) reached.`, 'info');
+      return;
+    }
     await updateQuantity(currentCartItem.id, currentVariantQuantity + 1);
   };
 

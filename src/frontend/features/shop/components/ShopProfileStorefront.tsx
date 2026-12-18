@@ -29,6 +29,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { ShopAvatar } from '@/frontend/components/ui/default-profile-avatar';
+import { AddToCartButton } from '@/frontend/features/products/components/AddToCartButton';
 import { useShopFollow } from '@/frontend/features/shop/hooks/useShopFollow';
 
 export function ShopProfileStorefront({
@@ -385,12 +386,14 @@ export function ShopProfileStorefront({
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
                 {products.map((product: any) => (
-                  <Link
+                  <div
                     key={product.id}
-                    href={`/product/${product.slug}`}
                     className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                   >
-                    <div className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none">
+                    <Link
+                      href={`/product/${product.slug}`}
+                      className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none block"
+                    >
                       {product.images?.[0]?.imageUrl ? (
                         <Image
                           src={product.images[0].imageUrl}
@@ -407,26 +410,28 @@ export function ShopProfileStorefront({
                       <div className="absolute top-3 left-3 px-2.5 py-1 bg-white/95 backdrop-blur-md rounded-full text-[10px] font-extrabold text-navy shadow-xs border border-slate-100">
                         {product.category?.name || 'Couture'}
                       </div>
-                    </div>
+                    </Link>
 
-                    <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
+                    <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
                       <div>
-                        <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
-                          {product.name}
-                        </h3>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{shop.name}</p>
+                        <Link href={`/product/${product.slug}`}>
+                          <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
+                            {product.name}
+                          </h3>
+                        </Link>
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">{shop.name}</p>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <span className="text-base font-black text-navy font-mono">
+                      <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                        <span className="text-sm sm:text-base font-black text-navy font-mono">
                           ₹{Number(product.price || 0).toLocaleString('en-IN')}
                         </span>
-                        <span className="text-xs text-orange font-extrabold group-hover:translate-x-1 transition-transform">
-                          Buy Now →
-                        </span>
+                        <div className="shrink-0">
+                          <AddToCartButton product={{ ...product, shop } as any} compact />
+                        </div>
                       </div>
                     </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
             )}
@@ -530,12 +535,14 @@ export function ShopProfileStorefront({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
               {relatedProducts.map((rel: any) => (
-                <Link
+                <div
                   key={rel.id}
-                  href={`/product/${rel.slug}`}
                   className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                 >
-                  <div className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden">
+                  <Link
+                    href={`/product/${rel.slug}`}
+                    className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden block"
+                  >
                     {rel.images?.[0]?.imageUrl ? (
                       <Image
                         src={rel.images[0].imageUrl}
@@ -552,28 +559,30 @@ export function ShopProfileStorefront({
                     <div className="absolute top-3 left-3 px-2.5 py-1 bg-white/95 backdrop-blur-md rounded-full text-[10px] font-extrabold text-navy shadow-xs border border-slate-100">
                       {rel.shop?.name || 'Boutique'}
                     </div>
-                  </div>
+                  </Link>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
+                  <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
                     <div>
-                      <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
-                        {rel.name}
-                      </h3>
+                      <Link href={`/product/${rel.slug}`}>
+                        <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
+                          {rel.name}
+                        </h3>
+                      </Link>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         {rel.category?.name || 'Couture'}
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                      <span className="text-base font-black text-navy font-mono">
+                    <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                      <span className="text-sm sm:text-base font-black text-navy font-mono">
                         ₹{Number(rel.price || 0).toLocaleString('en-IN')}
                       </span>
-                      <span className="text-xs text-orange font-extrabold group-hover:translate-x-1 transition-transform">
-                        View Item →
-                      </span>
+                      <div className="shrink-0">
+                        <AddToCartButton product={rel as any} compact />
+                      </div>
                     </div>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           </section>

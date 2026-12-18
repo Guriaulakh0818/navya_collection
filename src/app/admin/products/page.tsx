@@ -25,19 +25,20 @@ import { Card } from '@/components/ui/card';
 import { Drawer } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { CATEGORY_TAXONOMY, getFlattenedCategoryOptions } from '@/config/categories.config';
+import { getAdminAuthHeaders } from '@/features/admin/utils/admin-fetch';
 import { useToast } from '@/providers';
 import { autoCategorizeProduct } from '@/shared/utils/auto-categorizer';
-import { useAuthStore } from '@/stores';
+import { useAdminAuthStore } from '@/stores';
 
 export default function AdminProductsPage() {
-  const user = useAuthStore((s) => s.user);
+  const user = useAdminAuthStore((s) => s.user);
 
   const isOwner =
-    String(user?.role) === 'OWNER' ||
-    String(user?.role) === 'SUPER_ADMIN' ||
+    String(user?.role || '').toUpperCase() === 'OWNER' ||
+    String(user?.role || '').toUpperCase() === 'SUPER_ADMIN' ||
     user?.email === 'gurvindersingh0218@gmail.com';
 
-  const isSupervisor = String(user?.role) === 'SUPERVISOR';
+  const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
 
   const [products, setProducts] = useState<any[]>([]);
   const [counts, setCounts] = useState<any>({
@@ -127,7 +128,8 @@ export default function AdminProductsPage() {
     try {
       const res = await fetch(`/api/v1/admin/products/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ status: nextStatus }),
       });
       const data = await res.json();
@@ -152,6 +154,8 @@ export default function AdminProductsPage() {
     try {
       const res = await fetch(`/api/v1/admin/products/${id}`, {
         method: 'DELETE',
+        headers: getAdminAuthHeaders(),
+        credentials: 'include',
       });
       const data = await res.json();
       if (data.success) {
@@ -191,7 +195,8 @@ export default function AdminProductsPage() {
     try {
       const res = await fetch(`/api/v1/admin/products/${editingProductCategory.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
           categoryId: selectedCategoryIds[0],
           categoryIds: selectedCategoryIds,
@@ -235,7 +240,8 @@ export default function AdminProductsPage() {
     try {
       const res = await fetch('/api/v1/admin/products', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
           name: name.trim(),
           price: Number(price),

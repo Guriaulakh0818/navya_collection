@@ -63,7 +63,8 @@ export function CartSyncProvider({ children }: { children: React.ReactNode }) {
                     price: Number(pending.price || 0),
                     compareAtPrice: pending.compareAtPrice ? Number(pending.compareAtPrice) : null,
                     quantity: pending.quantity || 1,
-                    availableStock: pending.availableStock || 99,
+                    availableStock:
+                      typeof pending.availableStock === 'number' ? pending.availableStock : 99,
                     image: pending.image,
                     shopId: pending.shopId || 'jiivaakart-boutique',
                     shopName: pending.shopName || 'JiivaaKart Boutique',

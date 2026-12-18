@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 import { SellerProductForm } from '@/frontend/features/seller/components/SellerProductForm';
 import { SellerLanguageProvider } from '@/frontend/features/seller/context/SellerLanguageContext';
-import { useAuthStore } from '@/stores';
+import { useAdminAuthStore } from '@/stores';
 
 export function AdminSellerProductEditor({
   productId,
@@ -14,7 +14,7 @@ export function AdminSellerProductEditor({
   productId?: string;
   initialShopId?: string;
 }) {
-  const user = useAuthStore((s) => s.user);
+  const user = useAdminAuthStore((s) => s.user);
   const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
 
   if (isSupervisor) {

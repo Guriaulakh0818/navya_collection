@@ -2,7 +2,6 @@ import { Prisma } from '@prisma/client';
 
 import { resolveValidCategoryId } from '@/backend/lib/category-resolver';
 import { generateParentSku, generateVariantSku } from '@/backend/lib/sku-generator';
-import { Founding50Service } from '@/backend/services/founding-50.service';
 import { prisma } from '@/lib/prisma';
 
 import { CreateProductInput, UpdateProductInput } from '../schemas/product.schema';
@@ -18,8 +17,6 @@ export class ProductRepository {
     orderBy: Prisma.ProductOrderByWithRelationInput,
   ) {
     try {
-      await Founding50Service.ensureSchema();
-
       const shopApprovalCondition: Prisma.ProductWhereInput = {
         OR: [
           { shopId: null },
@@ -94,8 +91,6 @@ export class ProductRepository {
    */
   static async count(where: Prisma.ProductWhereInput): Promise<number> {
     try {
-      await Founding50Service.ensureSchema();
-
       const shopApprovalCondition: Prisma.ProductWhereInput = {
         OR: [
           { shopId: null },
@@ -133,8 +128,6 @@ export class ProductRepository {
    */
   static async findByIdOrSlug(idOrSlug: string, allowPending = false) {
     try {
-      await Founding50Service.ensureSchema();
-
       return await prisma.product.findFirst({
         where: {
           OR: [{ id: idOrSlug }, { slug: idOrSlug }],
@@ -439,8 +432,6 @@ export class ProductRepository {
    */
   static async findFallbackRedirectTarget(idOrSlug: string): Promise<string | null> {
     try {
-      await Founding50Service.ensureSchema();
-
       // 1. Check if the slug belongs to an archived/soft-deleted product with a live category or shop
       const archived = await prisma.product.findFirst({
         where: {

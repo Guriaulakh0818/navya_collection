@@ -1,9 +1,14 @@
+'use client';
+
 import { ArrowLeft, LogIn, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
 
 export default function AdminUnauthorizedPage() {
+  const storeHomeHref = useStorefrontHref('/');
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md rounded-2xl border border-rose-100 bg-white p-8 shadow-xl text-center">
@@ -24,7 +29,7 @@ export default function AdminUnauthorizedPage() {
             </Button>
           </Link>
 
-          <Link href="/" className="block w-full">
+          <Link href={storeHomeHref} className="block w-full">
             <Button
               variant="outline"
               className="w-full rounded-full border-slate-200 text-slate-700 hover:bg-slate-50 gap-2"

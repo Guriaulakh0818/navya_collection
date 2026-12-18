@@ -2,10 +2,7 @@ import type { Metadata } from 'next';
 
 import { fetchPublicStoreCatalog } from '@/backend/services/marketplace-catalog.service';
 import { generateBreadcrumbSchema, JsonLd, SEO_CONSTANTS } from '@/features/seo';
-import {
-  MarketplaceCatalogContent,
-  type MarketplaceCatalogInitialParams,
-} from '@/frontend/features/shop/components/MarketplaceCatalogContent';
+import { MarketplaceCatalogContent } from '@/frontend/features/shop/components/MarketplaceCatalogContent';
 
 export const revalidate = 120;
 
@@ -59,34 +56,7 @@ export const metadata: Metadata = {
   },
 };
 
-function readParam(
-  params: Record<string, string | string[] | undefined>,
-  key: string,
-): string | undefined {
-  const val = params[key];
-  return Array.isArray(val) ? val[0] : val;
-}
-
-export default async function MarketplaceShopsCatalogPage({
-  searchParams,
-}: {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const resolved = (await searchParams) ?? {};
-
-  const initialParams: MarketplaceCatalogInitialParams = {
-    q: readParam(resolved, 'q') || readParam(resolved, 'search') || '',
-    category: readParam(resolved, 'category') || 'all',
-    view: readParam(resolved, 'view') || readParam(resolved, 'tab') || '',
-    minPrice: readParam(resolved, 'minPrice') || '',
-    maxPrice: readParam(resolved, 'maxPrice') || '',
-    sort: readParam(resolved, 'sort') || '',
-    filter: readParam(resolved, 'filter') || '',
-    gender: readParam(resolved, 'gender') || '',
-    occasion: readParam(resolved, 'occasion') || '',
-    style: readParam(resolved, 'style') || '',
-  };
-
+export default async function MarketplaceShopsCatalogPage() {
   const [catalog, serverNow] = await Promise.all([
     fetchPublicStoreCatalog(),
     Promise.resolve(Date.now()),
@@ -104,7 +74,6 @@ export default async function MarketplaceShopsCatalogPage({
         initialShops={catalog.shops}
         initialProducts={catalog.products}
         initialCategories={catalog.categories}
-        initialParams={initialParams}
         serverNow={serverNow}
       />
     </>

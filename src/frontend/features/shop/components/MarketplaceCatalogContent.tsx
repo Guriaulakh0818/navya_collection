@@ -15,18 +15,20 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShopAvatar } from '@/frontend/components/ui/default-profile-avatar';
+import { AddToCartButton } from '@/frontend/features/products/components/AddToCartButton';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
-import { useLocationStore } from '@/stores';
+import { useAuthStore, useLocationStore } from '@/stores';
 
 const DELIVERY_STATES = [
   'Andhra Pradesh',
@@ -117,8 +119,7 @@ function normalizeUrlParams(
   };
 }
 
-function parseBrowserSearchParams(): MarketplaceCatalogInitialParams {
-  const sp = new URLSearchParams(window.location.search);
+function parseSearchParamsObject(sp: URLSearchParams): MarketplaceCatalogInitialParams {
   return normalizeUrlParams({
     q: sp.get('q') || sp.get('search') || '',
     category: sp.get('category') || 'all',
@@ -131,6 +132,21 @@ function parseBrowserSearchParams(): MarketplaceCatalogInitialParams {
     occasion: sp.get('occasion') || '',
     style: sp.get('style') || '',
   });
+}
+
+function parseBrowserSearchParams(): MarketplaceCatalogInitialParams {
+  return parseSearchParamsObject(new URLSearchParams(window.location.search));
+}
+
+function CatalogUrlSync({ onSync }: { onSync: (next: MarketplaceCatalogInitialParams) => void }) {
+  const searchParams = useSearchParams();
+  const queryString = searchParams?.toString() ?? '';
+
+  useEffect(() => {
+    onSync(parseSearchParamsObject(new URLSearchParams(queryString)));
+  }, [queryString, onSync]);
+
+  return null;
 }
 
 export function MarketplaceCatalogContent({
@@ -172,7 +188,7 @@ export function MarketplaceCatalogContent({
   const [categories, setCategories] = useState<any[]>(() => initialCategories ?? []);
   const [isLoading, setIsLoading] = useState<boolean>(() => !hasInitialData);
 
-  const applyParamsState = (next: MarketplaceCatalogInitialParams) => {
+  const applyParamsState = useCallback((next: MarketplaceCatalogInitialParams) => {
     setUrlParams(next);
     setSearchQuery(next.q || '');
     setSelectedCategory(next.category || 'all');
@@ -180,7 +196,7 @@ export function MarketplaceCatalogContent({
     setMinPrice(next.minPrice || '');
     setSortBy(resolveSortFromParams(next.sort, next.filter));
     setActiveView(resolveViewFromParam(next.view));
-  };
+  }, []);
 
   // 1. Confirm client mount for interactive store state (avoid SSR/client hydration mismatch)
   useEffect(() => {
@@ -194,7 +210,7 @@ export function MarketplaceCatalogContent({
     } else if (typeof window !== 'undefined') {
       applyParamsState(parseBrowserSearchParams());
     }
-  }, [initialParams]);
+  }, [initialParams, applyParamsState]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -202,9 +218,9 @@ export function MarketplaceCatalogContent({
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [applyParamsState]);
 
-  // 3. Fetch Marketplace Catalog on client only when SSR data was not provided, plus followed shops
+  // 3. Fetch Marketplace Catalog on client only when SSR data was not provided, plus followed shops for logged-in users
   useEffect(() => {
     if (!isMounted) return;
 
@@ -227,15 +243,16 @@ export function MarketplaceCatalogContent({
         });
     }
 
-    // Fetch user followed shops for prioritized listing
-    fetch('/api/v1/user/followed-shops')
-      .then((res) => res.json())
-      .then((resData) => {
-        if (resData.success && resData.data?.followedShopIds) {
-          setFollowedShopIds(resData.data.followedShopIds);
-        }
-      })
-      .catch(() => {});
+    if (useAuthStore.getState().user?.id) {
+      fetch('/api/v1/user/followed-shops')
+        .then((res) => res.json())
+        .then((resData) => {
+          if (resData.success && resData.data?.followedShopIds) {
+            setFollowedShopIds(resData.data.followedShopIds);
+          }
+        })
+        .catch(() => {});
+    }
   }, [isMounted, hasInitialData]);
 
   if (!isMounted && !hasInitialData) {
@@ -626,6 +643,9 @@ export function MarketplaceCatalogContent({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 font-sans">
+      <Suspense fallback={null}>
+        <CatalogUrlSync onSync={applyParamsState} />
+      </Suspense>
       {/* 1. BREADCRUMBS & HERO BANNER */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
@@ -862,12 +882,14 @@ export function MarketplaceCatalogContent({
                   const isNew = Boolean(product.isNewArrival || isRecent);
 
                   return (
-                    <Link
+                    <div
                       key={product.id}
-                      href={`/product/${product.slug}`}
                       className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                     >
-                      <div className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none">
+                      <Link
+                        href={`/product/${product.slug}`}
+                        className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none block"
+                      >
                         {product.images?.[0]?.imageUrl ? (
                           <Image
                             src={product.images[0].imageUrl}
@@ -899,35 +921,39 @@ export function MarketplaceCatalogContent({
                             NEW
                           </div>
                         ) : null}
-                      </div>
+                      </Link>
 
-                      <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
+                      <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
                         <div>
-                          <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
-                            {product.name}
-                          </h3>
+                          <Link href={`/product/${product.slug}`}>
+                            <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
+                              {product.name}
+                            </h3>
+                          </Link>
                           {product.shop?.name && (
-                            <p className="text-[11px] text-slate-500 mt-0.5">{product.shop.name}</p>
+                            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                              {product.shop.name}
+                            </p>
                           )}
                         </div>
 
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                          <div className="flex items-baseline gap-1.5 flex-wrap">
-                            <span className="text-base font-black text-navy font-mono">
+                        <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                          <div className="min-w-0 flex items-baseline gap-1 flex-wrap">
+                            <span className="text-sm sm:text-base font-black text-navy font-mono">
                               ₹{priceNum.toLocaleString('en-IN')}
                             </span>
                             {hasDiscount && (
-                              <span className="text-[11px] text-slate-400 line-through font-mono">
+                              <span className="text-[10px] sm:text-[11px] text-slate-400 line-through font-mono">
                                 ₹{comparePriceNum.toLocaleString('en-IN')}
                               </span>
                             )}
                           </div>
-                          <span className="text-xs text-orange font-extrabold group-hover:translate-x-1 transition-transform">
-                            Buy Now →
-                          </span>
+                          <div className="shrink-0">
+                            <AddToCartButton product={product as any} compact />
+                          </div>
                         </div>
                       </div>
-                    </Link>
+                    </div>
                   );
                 })}
               </div>

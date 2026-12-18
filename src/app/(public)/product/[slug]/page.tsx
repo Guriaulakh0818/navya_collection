@@ -8,6 +8,7 @@ import { ProductDetailClient } from '@/frontend/features/products/components/Pro
 import { ProductRepository } from '@/frontend/features/products/repositories/product.repository';
 import { ProductService } from '@/frontend/features/products/services/product.service';
 import { prisma } from '@/lib/prisma';
+import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
@@ -94,8 +95,9 @@ const getFormattedProduct = cache(async (slug: string) => {
           : null,
         images: (() => {
           const combinedImages = (dbProd.images || []).map((img: any) => {
-            const src =
+            const rawSrc =
               img.imageUrl || img.url || img.secureUrl || (typeof img === 'string' ? img : '');
+            const src = optimizeCloudinaryUrl(rawSrc, 900) || rawSrc;
             return {
               id: img.id,
               url: src,
@@ -108,11 +110,12 @@ const getFormattedProduct = cache(async (slug: string) => {
           if (combinedImages.length === 0 && dbProd.variants && dbProd.variants.length > 0) {
             dbProd.variants.forEach((v: any) => {
               normalizeVariantImages(v).forEach((vImg) => {
-                if (vImg && !combinedImages.some((img: any) => img.url === vImg)) {
+                const optVImg = optimizeCloudinaryUrl(vImg, 900) || vImg;
+                if (optVImg && !combinedImages.some((img: any) => img.url === optVImg)) {
                   combinedImages.push({
                     id: `v-img-${v.id}-${combinedImages.length}`,
-                    url: vImg,
-                    imageUrl: vImg,
+                    url: optVImg,
+                    imageUrl: optVImg,
                     alt: `${dbProd.name} - ${v.color || 'Variant'}`,
                     isPrimary: combinedImages.length === 0,
                   });
@@ -132,7 +135,9 @@ const getFormattedProduct = cache(async (slug: string) => {
         variants:
           dbProd.variants && dbProd.variants.length > 0
             ? dbProd.variants.map((v: any) => {
-                const variantImages = normalizeVariantImages(v);
+                const variantImages = normalizeVariantImages(v).map(
+                  (vImg) => optimizeCloudinaryUrl(vImg, 900) || vImg,
+                );
                 const variantImg = variantImages[0] || null;
 
                 const vColor =
@@ -246,17 +251,23 @@ const getCachedProductDiscoveryRaw = unstable_cache(
         rating: p.rating ? Number(p.rating) : null,
         reviewCount: p.reviewCount ? Number(p.reviewCount) : 0,
         stock: p.stock ?? 0,
-        images: (p.images || []).slice(0, 2).map((img: any) => ({
-          id: img.id,
-          imageUrl: img.imageUrl,
-          url: img.imageUrl,
-          alt: img.altText || p.name,
-          isPrimary: Boolean(img.isPrimary),
-        })),
+        images: (p.images || []).slice(0, 2).map((img: any) => {
+          const opt = optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl;
+          return {
+            id: img.id,
+            imageUrl: opt,
+            url: opt,
+            alt: img.altText || p.name,
+            isPrimary: Boolean(img.isPrimary),
+          };
+        }),
         variants: (p.variants || []).slice(0, 5).map((v: any) => ({
           id: v.id,
           color: v.color || (v.attributes as any)?.color || null,
-          imageUrl: v.imageUrl || (v.attributes as any)?.imageUrl || null,
+          imageUrl: optimizeCloudinaryUrl(
+            v.imageUrl || (v.attributes as any)?.imageUrl || null,
+            500,
+          ),
         })),
         shop: p.shop
           ? {

@@ -17,6 +17,8 @@ import {
 import { useState } from 'react';
 import Link from 'next/link';
 
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
+
 export interface SellerStatusData {
   userId: string;
   name?: string | null;
@@ -55,6 +57,7 @@ interface SellerStatusViewProps {
 export function SellerStatusView({ statusData, onRefresh, onStartNew }: SellerStatusViewProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
+  const storeHomeHref = useStorefrontHref('/');
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
@@ -385,7 +388,7 @@ export function SellerStatusView({ statusData, onRefresh, onStartNew }: SellerSt
         </div>
 
         <Link
-          href="/"
+          href={storeHomeHref}
           className="text-orange hover:text-orange/80 font-extrabold underline underline-offset-4"
         >
           Back to Storefront ↗

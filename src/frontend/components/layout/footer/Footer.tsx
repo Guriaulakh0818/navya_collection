@@ -4,13 +4,18 @@ import { Mail, MapPin, Phone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
 import { BRAND_ASSETS } from '@/shared/config/brand-assets';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
 
 import { FooterNewsletter } from './FooterNewsletter';
 import { FooterSocial } from './FooterSocial';
 import { KnowAboutJiivaaKartBar } from './KnowAboutJiivaaKartBar';
 
 export function Footer() {
+  const hostname = useCurrentHostname();
+  const storefrontHref = (path: string) => resolveStorefrontHref(path, hostname);
+
   return (
     <footer className="bg-navy-900 text-white pt-10 sm:pt-12 pb-8 border-t border-navy-800 overflow-hidden">
       <div className="mx-auto max-w-[1440px] px-4 md:px-6">
@@ -18,7 +23,7 @@ export function Footer() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 pb-8 sm:pb-12">
           {/* Brand Info - Hidden on mobile, visible on sm+ */}
           <div className="hidden sm:block sm:col-span-2 lg:col-span-4 space-y-4">
-            <Link href="/" className="inline-flex items-center gap-3 group mb-2">
+            <Link href={storefrontHref('/')} className="inline-flex items-center gap-3 group mb-2">
               <div className="relative w-10 h-10 rounded-full overflow-hidden border border-white/20 shadow-xs shrink-0 bg-white">
                 <Image
                   src={BRAND_ASSETS.monogram}
@@ -83,27 +88,42 @@ export function Footer() {
               </h4>
               <ul className="space-y-2 sm:space-y-2.5 text-xs text-white/80">
                 <li>
-                  <Link href="/category/women" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/category/women')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Women&apos;s Collection
                   </Link>
                 </li>
                 <li>
-                  <Link href="/category/men" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/category/men')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Men&apos;s Collection
                   </Link>
                 </li>
                 <li>
-                  <Link href="/category/kids" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/category/kids')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Kids&apos; Fashion &amp; Baby
                   </Link>
                 </li>
                 <li>
-                  <Link href="/category" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/category')}
+                    className="hover:text-orange transition-colors"
+                  >
                     All Categories
                   </Link>
                 </li>
                 <li>
-                  <Link href="/shop" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/shop')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Boutique Stores &amp; Artisans
                   </Link>
                 </li>
@@ -117,17 +137,26 @@ export function Footer() {
               </h4>
               <ul className="space-y-2 sm:space-y-2.5 text-xs text-white/80">
                 <li>
-                  <Link href="/about" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/about')}
+                    className="hover:text-orange transition-colors"
+                  >
                     About Us
                   </Link>
                 </li>
                 <li>
-                  <Link href="/blog" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/blog')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Blog &amp; Style Journal
                   </Link>
                 </li>
                 <li>
-                  <Link href="/contact" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/contact')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Contact Us
                   </Link>
                 </li>
@@ -137,22 +166,34 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/faq" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/faq')}
+                    className="hover:text-orange transition-colors"
+                  >
                     FAQ &amp; Help Center
                   </Link>
                 </li>
                 <li>
-                  <Link href="/shipping-policy" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/shipping-policy')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Shipping &amp; Delivery
                   </Link>
                 </li>
                 <li>
-                  <Link href="/return-policy" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/return-policy')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Return &amp; Refund Policy
                   </Link>
                 </li>
                 <li>
-                  <Link href="/privacy-policy" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/privacy-policy')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Privacy Policy
                   </Link>
                 </li>
@@ -162,13 +203,16 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/cancellation-policy" className="hover:text-orange transition-colors">
+                  <Link
+                    href={storefrontHref('/cancellation-policy')}
+                    className="hover:text-orange transition-colors"
+                  >
                     Cancellation Policy
                   </Link>
                 </li>
                 <li>
                   <Link
-                    href="/terms-and-conditions"
+                    href={storefrontHref('/terms-and-conditions')}
                     className="hover:text-orange transition-colors"
                   >
                     Terms of Service

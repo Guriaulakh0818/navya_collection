@@ -49,14 +49,21 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 1b. Safely archive any products associated with the rejected shop
-      await tx.product.updateMany({
-        where: { shopId },
-        data: {
-          status: 'archived',
-          deletedAt: new Date(),
-        },
+      // 1b. Snapshot & archive currently non-deleted products so re-approval restores them cleanly
+      const activeShopProducts = await tx.product.findMany({
+        where: { shopId, deletedAt: null },
+        select: { id: true, status: true },
       });
+
+      if (activeShopProducts.length > 0) {
+        await tx.product.updateMany({
+          where: { id: { in: activeShopProducts.map((p) => p.id) } },
+          data: {
+            status: 'archived',
+            deletedAt: new Date(),
+          },
+        });
+      }
 
       // 2. Update User owner
       await tx.user.update({
@@ -112,6 +119,11 @@ export async function POST(request: NextRequest) {
             ownerId: targetShop.ownerId,
             ownerEmail: targetShop.owner.email,
             rejectionReason,
+            archivedProductIds: activeShopProducts.map((p) => p.id),
+            archivedProducts: activeShopProducts.map((p) => ({
+              id: p.id,
+              previousStatus: p.status,
+            })),
           },
           ipAddress: clientIp,
         },

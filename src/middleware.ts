@@ -5,13 +5,56 @@ import { NextResponse } from 'next/server';
 import { logSecurityEvent } from '@/backend/security/audit-logger';
 import { validateCsrfOrigin } from '@/backend/security/csrf-protection';
 import { checkRateLimit, RATE_LIMIT_POLICIES } from '@/backend/security/rate-limiter';
+import {
+  CANONICAL_ADMIN_ORIGIN,
+  CANONICAL_SELLER_ORIGIN,
+  CANONICAL_STORE_ORIGIN,
+  isAdminHostname,
+  isSellerHostname,
+} from '@/shared/utils/domain-urls';
 
 const SESSION_COOKIE_NAME = 'navya_session';
 const ADMIN_COOKIE = 'navya_admin_session';
 
-const STORE_ORIGIN = 'https://jiivaakart.com';
-const ADMIN_ORIGIN = 'https://admin.jiivaakart.com';
-const SELLER_ORIGIN = 'https://seller.jiivaakart.com';
+const STORE_ORIGIN = CANONICAL_STORE_ORIGIN;
+const ADMIN_ORIGIN = CANONICAL_ADMIN_ORIGIN;
+const SELLER_ORIGIN = CANONICAL_SELLER_ORIGIN;
+
+const SELLER_SUBDOMAIN_STOREFRONT_EXACT = new Set([
+  '/shops',
+  '/category',
+  '/product',
+  '/search',
+  '/blog',
+  '/referral',
+  '/wishlist',
+  '/cart',
+  '/checkout',
+  '/account',
+  '/city',
+  '/men',
+  '/women',
+  '/kids',
+  '/about',
+  '/contact',
+  '/faq',
+  '/shipping-policy',
+  '/return-policy',
+  '/privacy-policy',
+  '/cancellation-policy',
+  '/terms-and-conditions',
+]);
+
+const SELLER_SUBDOMAIN_STOREFRONT_PREFIXES = [
+  '/shop/',
+  '/shops/',
+  '/category/',
+  '/product/',
+  '/blog/',
+  '/checkout/',
+  '/account/',
+  '/city/',
+];
 
 const CUSTOMER_PROTECTED_PREFIXES = [
   '/account',
@@ -112,15 +155,9 @@ export default async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const isAdminSubdomain =
-    currentHost === 'admin.jiivaakart.com' ||
-    currentHost === 'admin.navyacollection.store' ||
-    currentHost.startsWith('admin.');
+  const isAdminSubdomain = isAdminHostname(currentHost);
 
-  const isSellerSubdomain =
-    currentHost === 'seller.jiivaakart.com' ||
-    currentHost === 'seller.navyacollection.store' ||
-    currentHost.startsWith('seller.');
+  const isSellerSubdomain = isSellerHostname(currentHost);
 
   // 5. PRODUCTION SUBDOMAIN CANONICAL REDIRECTIONS:
   // Only redirect from canonical primary storefront domains (jiivaakart.com / navyacollection.store).
@@ -194,6 +231,14 @@ export default async function middleware(req: NextRequest) {
   if (isSellerSubdomain) {
     if (pathname === '/home') {
       const targetUrl = new URL('/', STORE_ORIGIN);
+      req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
+      return NextResponse.redirect(targetUrl, 307);
+    }
+    if (
+      SELLER_SUBDOMAIN_STOREFRONT_EXACT.has(pathname) ||
+      SELLER_SUBDOMAIN_STOREFRONT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    ) {
+      const targetUrl = new URL(pathname, STORE_ORIGIN);
       req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
       return NextResponse.redirect(targetUrl, 307);
     }
@@ -618,11 +663,12 @@ export default async function middleware(req: NextRequest) {
 
   const cspHeader = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://checkout.razorpay.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://checkout.razorpay.com https://cdn-in.pagesense.io https://*.pagesense.io",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn-in.pagesense.io https://*.pagesense.io",
     "img-src 'self' data: blob: https: http:",
+    "media-src 'self' data: blob: https: http:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "connect-src 'self' https://www.google-analytics.com https://www.clarity.ms https://api.razorpay.com https://lumberjack.razorpay.com",
+    "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://www.google-analytics.com https://*.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://www.clarity.ms https://api.razorpay.com https://lumberjack.razorpay.com https://cdn-in.pagesense.io https://*.pagesense.io",
     "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   ].join('; ');
 

@@ -21,7 +21,7 @@ import { Drawer } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { CATEGORY_TAXONOMY } from '@/config/categories.config';
 import { useToast } from '@/providers';
-import { useAuthStore } from '@/stores';
+import { useAdminAuthStore } from '@/stores';
 
 // Pre-flatten initial taxonomy so UI structure renders immediately with real zero baseline
 const INITIAL_TAXONOMY = CATEGORY_TAXONOMY.flatMap((main) => [
@@ -44,14 +44,14 @@ const INITIAL_TAXONOMY = CATEGORY_TAXONOMY.flatMap((main) => [
 ]);
 
 export default function AdminCategoriesPage() {
-  const user = useAuthStore((s) => s.user);
+  const user = useAdminAuthStore((s) => s.user);
 
   const isOwner =
-    String(user?.role) === 'OWNER' ||
-    String(user?.role) === 'SUPER_ADMIN' ||
+    String(user?.role || '').toUpperCase() === 'OWNER' ||
+    String(user?.role || '').toUpperCase() === 'SUPER_ADMIN' ||
     user?.email === 'gurvindersingh0218@gmail.com';
 
-  const isSupervisor = String(user?.role) === 'SUPERVISOR';
+  const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
 
   const [categories, setCategories] = useState<any[]>(INITIAL_TAXONOMY);
   const [search, setSearch] = useState('');

@@ -6,6 +6,7 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  Home,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -30,6 +31,7 @@ import {
   SellerLanguageProvider,
   useSellerLanguage,
 } from '@/frontend/features/seller/context/SellerLanguageContext';
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
 import { useAuthStore, useCartStore, useWishlistStore } from '@/stores';
 
 const SELLER_NAV = [
@@ -70,6 +72,10 @@ function SellerLayoutInner({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sellerData, setSellerData] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const storeHomeHref = useStorefrontHref('/');
+  const storefrontShopHref = useStorefrontHref(
+    sellerData?.shop?.slug ? `/shop/${sellerData.shop.slug}` : '/shop',
+  );
 
   const fetchSellerStatus = async () => {
     try {
@@ -127,12 +133,20 @@ function SellerLayoutInner({ children }: { children: React.ReactNode }) {
               <Store className="w-6 h-6 text-orange" />
               JiivaaKart Merchant Portal
             </h1>
-            <button
-              onClick={handleLogout}
-              className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1 font-bold cursor-pointer"
-            >
-              <LogOut className="w-4 h-4 text-rose-600" /> Sign Out
-            </button>
+            <div className="flex items-center gap-3">
+              <Link
+                href={storeHomeHref}
+                className="text-xs text-navy hover:text-orange flex items-center gap-1 font-bold"
+              >
+                <Home className="w-4 h-4" /> JiivaaKart Home
+              </Link>
+              <button
+                onClick={handleLogout}
+                className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1 font-bold cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 text-rose-600" /> Sign Out
+              </button>
+            </div>
           </div>
 
           <SellerStatusView
@@ -192,20 +206,25 @@ function SellerLayoutInner({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 min-h-0 overflow-y-auto space-y-1.5 px-4 pb-6">
           {SELLER_NAV.map((item) => {
             const Icon = item.icon;
+            const shortHref = item.href.replace(/^\/seller/, '') || '/';
+            const matchesBasePath = (target: string) =>
+              pathname === target ||
+              (target !== '/seller/dashboard' &&
+                target !== '/dashboard' &&
+                pathname.startsWith(target));
+
             let isActive = false;
             if (item.href === '/seller/shop?tab=vacation') {
               isActive =
-                pathname === '/seller/shop' &&
+                (pathname === '/seller/shop' || pathname === '/shop') &&
                 typeof window !== 'undefined' &&
                 window.location.search.includes('tab=vacation');
             } else if (item.href === '/seller/shop') {
               isActive =
-                pathname === '/seller/shop' &&
+                (pathname === '/seller/shop' || pathname === '/shop') &&
                 (typeof window === 'undefined' || !window.location.search.includes('tab=vacation'));
             } else {
-              isActive =
-                pathname === item.href ||
-                (item.href !== '/seller/dashboard' && pathname.startsWith(item.href));
+              isActive = matchesBasePath(item.href) || matchesBasePath(shortHref);
             }
 
             return (
@@ -225,6 +244,17 @@ function SellerLayoutInner({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
+
+        <div className="shrink-0 p-4 border-t border-slate-200 bg-slate-50/70">
+          <Link
+            href={storeHomeHref}
+            onClick={() => setSidebarOpen(false)}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-navy border border-slate-200 text-xs font-extrabold transition-colors shadow-2xs"
+          >
+            <Home className="w-4 h-4 text-orange shrink-0" />
+            <span>{t('nav.backToHome', 'JiivaaKart Home')}</span>
+          </Link>
+        </div>
       </aside>
 
       {/* Main Content Area */}
@@ -271,8 +301,18 @@ function SellerLayoutInner({ children }: { children: React.ReactNode }) {
             </Link>
 
             <Link
-              href={sellerData?.shop?.slug ? `/shop/${sellerData.shop.slug}` : '/shop'}
+              href={storeHomeHref}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-navy font-extrabold text-xs rounded-xl border border-slate-200 transition-colors"
+              title="Back to JiivaaKart Store Home"
+            >
+              <Home className="w-3.5 h-3.5 text-orange shrink-0" />
+              <span className="hidden md:inline">{t('nav.home', 'Home')}</span>
+            </Link>
+
+            <Link
+              href={storefrontShopHref}
               target="_blank"
+              rel="noopener noreferrer"
               className="text-xs text-navy hover:text-orange font-bold hidden sm:flex items-center gap-1 transition-colors bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200"
             >
               <span>{t('nav.viewStorefront', 'View Storefront')}</span> ↗

@@ -17,9 +17,14 @@ export function NotificationBell({ userId, className }: NotificationBellProps) {
   const bellRef = useRef<HTMLDivElement>(null);
 
   const fetchNotifications = useCallback(async () => {
+    if (!userId) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
     try {
       const url = new URL('/api/v1/notifications', window.location.origin);
-      if (userId) url.searchParams.set('userId', userId);
+      url.searchParams.set('userId', userId);
 
       const res = await fetch(url.toString(), {
         headers: { 'Cache-Control': 'no-cache' },
@@ -36,7 +41,14 @@ export function NotificationBell({ userId, className }: NotificationBellProps) {
   }, [userId]);
 
   useEffect(() => {
+    if (!userId) return;
     fetchNotifications();
+  }, [userId, fetchNotifications]);
+
+  useEffect(() => {
+    if (isOpen && userId) {
+      fetchNotifications();
+    }
 
     const handleClickOutside = (e: Event) => {
       if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
@@ -57,7 +69,7 @@ export function NotificationBell({ userId, className }: NotificationBellProps) {
       document.removeEventListener('touchstart', handleClickOutside, true);
       document.removeEventListener('click', handleClickOutside, true);
     };
-  }, [fetchNotifications, isOpen]);
+  }, [fetchNotifications, isOpen, userId]);
 
   const markAllAsRead = async () => {
     try {

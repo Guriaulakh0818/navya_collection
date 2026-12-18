@@ -101,4 +101,41 @@ describe('Zustand Cart Store', () => {
     expect(state.itemCount).toBe(0);
     expect(state.subtotal).toBe(0);
   });
+
+  it('blocks adding an out-of-stock item when availableStock is 0', async () => {
+    await useCartStore.getState().addItem({
+      productId: 'prod_zero',
+      name: 'Sold Out Kurta',
+      price: 999,
+      quantity: 1,
+      availableStock: 0,
+    });
+
+    const state = useCartStore.getState();
+    expect(state.items.length).toBe(0);
+    expect(state.error).toContain('out of stock');
+  });
+
+  it('never allows addItem or updateQuantity to exceed availableStock', async () => {
+    await useCartStore.getState().addItem({
+      productId: 'prod_limited',
+      name: 'Limited Sneakers',
+      price: 699,
+      quantity: 2,
+      availableStock: 3,
+    });
+
+    await useCartStore.getState().addItem({
+      productId: 'prod_limited',
+      name: 'Limited Sneakers',
+      price: 699,
+      quantity: 5,
+      availableStock: 3,
+    });
+
+    expect(useCartStore.getState().items[0].quantity).toBe(3);
+
+    await useCartStore.getState().updateQuantity('prod_limited', 10);
+    expect(useCartStore.getState().items[0].quantity).toBe(3);
+  });
 });

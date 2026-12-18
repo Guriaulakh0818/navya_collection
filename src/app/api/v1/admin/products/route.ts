@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 // GET /api/v1/admin/products - List all products in catalog for Admin
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdminUser();
+    const admin = await getAdminUser(request);
     if (
       !admin ||
       !['ADMIN', 'OWNER', 'SUPER_ADMIN', 'SUPERVISOR'].includes(admin.role?.toUpperCase())
@@ -189,11 +189,8 @@ export async function GET(request: NextRequest) {
 // POST /api/v1/admin/products - Create new product by Admin
 export async function POST(request: NextRequest) {
   try {
-    const admin = await getAdminUser();
-    if (
-      !admin ||
-      !['ADMIN', 'OWNER', 'SUPER_ADMIN', 'SUPERVISOR'].includes(admin.role?.toUpperCase())
-    ) {
+    const admin = await getAdminUser(request);
+    if (!admin || !['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(admin.role?.toUpperCase())) {
       return NextResponse.json(
         { success: false, message: 'Unauthorized. Admin access required.' },
         { status: 403 },

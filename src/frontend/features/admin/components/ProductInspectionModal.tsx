@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { useAuthStore } from '@/stores';
+import { useAdminAuthStore } from '@/stores';
 
 const COLOR_HEX_MAP: Record<string, string> = {
   Red: '#ef4444',
@@ -79,8 +79,8 @@ export function ProductInspectionModal({
   onApprove,
   onReject,
 }: ProductInspectionModalProps) {
-  const user = useAuthStore((s) => s.user);
-  const isSupervisor = String(user?.role) === 'SUPERVISOR';
+  const user = useAdminAuthStore((s) => s.user);
+  const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
 
   const [activeTab, setActiveTab] = useState<'overview' | 'variants' | 'compliance' | 'seo'>(
     'overview',

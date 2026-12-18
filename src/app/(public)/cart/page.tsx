@@ -249,6 +249,12 @@ export default function MultiVendorCartPage() {
                                 <AlertCircle className="w-2.5 h-2.5 text-rose-600" /> Currently
                                 unavailable
                               </span>
+                            ) : typeof item.availableStock === 'number' &&
+                              item.availableStock > 0 &&
+                              item.quantity >= Math.min(item.availableStock, 99) ? (
+                              <span className="text-amber-800 text-[9px] sm:text-[10px] font-extrabold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                                Max stock ({item.availableStock})
+                              </span>
                             ) : (
                               <span className="text-emerald-700 text-[9px] sm:text-[10px] font-extrabold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
                                 In Stock
@@ -306,7 +312,17 @@ export default function MultiVendorCartPage() {
                             </span>
                             <button
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                              className="h-6 w-6 sm:h-7 sm:w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                              disabled={
+                                typeof item.availableStock === 'number' &&
+                                item.quantity >= Math.max(0, Math.min(item.availableStock, 99))
+                              }
+                              title={
+                                typeof item.availableStock === 'number' &&
+                                item.quantity >= Math.max(0, Math.min(item.availableStock, 99))
+                                  ? `Maximum available stock (${item.availableStock}) reached`
+                                  : 'Increase quantity'
+                              }
+                              className="h-6 w-6 sm:h-7 sm:w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                               aria-label="Increase quantity"
                             >
                               <Plus className="h-3 w-3" />

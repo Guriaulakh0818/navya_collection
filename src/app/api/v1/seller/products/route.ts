@@ -412,7 +412,11 @@ export async function POST(request: NextRequest) {
           stock: totalStock,
           lowStockThreshold: data.lowStockThreshold || 5,
           categoryId: validCategoryId,
-          status: data.status === 'draft' ? 'draft' : 'pending_approval',
+          status: isPlatformAdminOrOwner
+            ? data.status
+            : data.status === 'draft'
+              ? 'draft'
+              : 'pending_approval',
           isFeatured: data.isFeatured,
           gender: data.gender || null,
           fabric: data.fabric || (data.attributes?.fabric as string) || null,
@@ -535,7 +539,7 @@ export async function POST(request: NextRequest) {
             shopName: shop.name,
             price: data.price,
             stock: data.stock,
-            status: data.status,
+            status: product.status,
             listedByAdmin: isPlatformAdminOrOwner && shop.ownerId !== userId,
           },
           ipAddress: clientIp,

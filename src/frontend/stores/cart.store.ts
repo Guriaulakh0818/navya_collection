@@ -94,6 +94,13 @@ interface CartStore extends CartCalculatedTotals {
   setAppliedCoupon: (coupon: AppliedCoupon | null) => void;
 }
 
+function resolveMaxStock(limit?: number | null): number {
+  if (typeof limit === 'number' && Number.isFinite(limit)) {
+    return limit > 0 ? Math.min(Math.floor(limit), 99) : 0;
+  }
+  return 99;
+}
+
 const DEFAULT_TOTALS: CartCalculatedTotals = {
   items: [],
   itemCount: 0,
@@ -358,9 +365,21 @@ export const useCartStore = create<CartStore>()(
         if (existingIndex !== -1) {
           updatedItems = [...state.items];
           const existing = updatedItems[existingIndex];
-          const rawLimit = input.availableStock || existing.availableStock;
-          const maxStock =
-            typeof rawLimit === 'number' && rawLimit > 0 ? Math.min(rawLimit, 99) : 99;
+          const rawLimit =
+            typeof input.availableStock === 'number'
+              ? input.availableStock
+              : existing.availableStock;
+          const maxStock = resolveMaxStock(rawLimit);
+          if (maxStock <= 0) {
+            set({ error: 'This item is currently out of stock.' });
+            return;
+          }
+          if (existing.quantity >= maxStock) {
+            set({
+              error: `Maximum available stock (${maxStock} units) already in cart.`,
+            });
+            return;
+          }
           const newQty = Math.min(existing.quantity + quantityToAdd, maxStock);
 
           updatedItems[existingIndex] = {
@@ -372,9 +391,11 @@ export const useCartStore = create<CartStore>()(
             image: input.image || existing.image,
           };
         } else {
-          const rawLimit = input.availableStock;
-          const maxStock =
-            typeof rawLimit === 'number' && rawLimit > 0 ? Math.min(rawLimit, 99) : 99;
+          const maxStock = resolveMaxStock(input.availableStock);
+          if (maxStock <= 0) {
+            set({ error: 'This item is currently out of stock.' });
+            return;
+          }
           const newItem: CartStoreItem = {
             id: input.id || `item_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
             productId: input.productId,
@@ -427,6 +448,9 @@ export const useCartStore = create<CartStore>()(
           if (opId !== latestCartOperationId) return;
           if (res.ok && json.success && json.data) {
             get().syncWithServer(json.data);
+          } else {
+            set({ error: json?.message || 'Unable to add requested quantity.' });
+            await get().fetchCart();
           }
         } catch {
           // Retain local optimistic state if server sync fails temporarily
@@ -441,13 +465,13 @@ export const useCartStore = create<CartStore>()(
         const opId = ++latestCartOperationId;
         const state = get();
 
+        let clampedQuantity = newQuantity;
         // 1. Optimistic Local State Update so UI buttons respond instantly
         const updatedItems = state.items.map((i) => {
           if (i.id === itemIdOrProductId || (!i.variantId && i.productId === itemIdOrProductId)) {
-            const rawLimit = i.availableStock;
-            const maxStock =
-              typeof rawLimit === 'number' && rawLimit > 0 ? Math.min(rawLimit, 99) : 99;
-            return { ...i, quantity: Math.min(newQuantity, maxStock), availableStock: maxStock };
+            const maxStock = resolveMaxStock(i.availableStock);
+            clampedQuantity = maxStock > 0 ? Math.min(newQuantity, maxStock) : 1;
+            return { ...i, quantity: clampedQuantity, availableStock: maxStock };
           }
           return i;
         });
@@ -468,13 +492,16 @@ export const useCartStore = create<CartStore>()(
           const res = await fetch(`/api/v1/cart/items/${encodeURIComponent(updateId)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ quantity: newQuantity }),
+            body: JSON.stringify({ quantity: clampedQuantity }),
           });
 
           const json = await res.json();
           if (opId !== latestCartOperationId) return;
           if (res.ok && json.success && json.data) {
             get().syncWithServer(json.data);
+          } else {
+            set({ error: json?.message || 'Requested quantity exceeds available stock.' });
+            await get().fetchCart();
           }
         } catch {}
       },

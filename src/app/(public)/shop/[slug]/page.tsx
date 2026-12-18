@@ -2,10 +2,10 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { Founding50Service } from '@/backend/services/founding-50.service';
 import { generateShopJsonLdSchemas, generateShopMetadata, JsonLd } from '@/features/seo';
 import { ShopProfileStorefront } from '@/frontend/features/shop/components/ShopProfileStorefront';
 import { prisma } from '@/lib/prisma';
+import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
@@ -14,7 +14,6 @@ export const dynamicParams = true;
 
 export async function generateStaticParams() {
   try {
-    await Founding50Service.ensureSchema();
     const shops = await prisma.shop.findMany({
       where: { status: 'APPROVED', deletedAt: null },
       select: { slug: true },
@@ -35,7 +34,6 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
   const cleanSlug = slug.toLowerCase().trim();
 
   try {
-    await Founding50Service.ensureSchema();
     const shop = await prisma.shop.findFirst({
       where: {
         OR: [{ slug: cleanSlug }, { id: cleanSlug }],
@@ -100,6 +98,23 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
           orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           take: 2,
         },
+        variants: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            size: true,
+            color: true,
+            price: true,
+            compareAtPrice: true,
+            stock: true,
+            availableStock: true,
+            imageUrl: true,
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 10,
+        },
         category: {
           select: {
             id: true,
@@ -131,6 +146,7 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
     return {
       shop: {
         ...shop,
+        logo: optimizeCloudinaryUrl(shop.logo || null, 200),
         gstin: undefined,
         sellerProfile: undefined,
         hasGst: isShopGstRegistered(shop),
@@ -145,9 +161,24 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
           price: Number(p.price || 0),
           compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
           stock: p.stock || 0,
+          variants: (p.variants || []).map((v) => ({
+            id: v.id,
+            name: v.name || null,
+            sku: v.sku || '',
+            size: v.size || null,
+            color: v.color || null,
+            price: v.price != null ? Number(v.price) : Number(p.price || 0),
+            compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+            stock: Number(v.availableStock ?? v.stock ?? 0),
+            availableStock: Number(v.availableStock ?? v.stock ?? 0),
+            imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+          })),
           rating: p.rating || 0,
           reviewCount: p.reviewCount || 0,
-          images: p.images,
+          images: (p.images || []).map((img) => ({
+            ...img,
+            imageUrl: optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl,
+          })),
           category: p.category,
         })),
       ),

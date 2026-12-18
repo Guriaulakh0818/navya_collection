@@ -15,6 +15,52 @@ interface SocialToastItem {
 }
 
 const DISMISS_STORAGE_KEY = 'jiivaa_social_toast_dismissed';
+const SOCIAL_TOAST_CACHE_KEY = 'jiivaa_social_toast_cache_v1';
+const SOCIAL_TOAST_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface CachedSocialEntry {
+  kind: 'arrival' | 'shop' | 'trending';
+  title: string;
+  desc: string;
+  link: string;
+  time: string;
+}
+
+function hydrateSocialEntries(entries: CachedSocialEntry[]): SocialToastItem[] {
+  return entries.map((e) => {
+    if (e.kind === 'shop') {
+      return {
+        icon: Award,
+        iconColor: 'text-amber-600',
+        bgColor: 'bg-amber-50',
+        title: e.title,
+        desc: e.desc,
+        link: e.link,
+        time: e.time,
+      };
+    }
+    if (e.kind === 'trending') {
+      return {
+        icon: Star,
+        iconColor: 'text-purple-600',
+        bgColor: 'bg-purple-50',
+        title: e.title,
+        desc: e.desc,
+        link: e.link,
+        time: e.time,
+      };
+    }
+    return {
+      icon: ShoppingBag,
+      iconColor: 'text-orange',
+      bgColor: 'bg-orange-50',
+      title: e.title,
+      desc: e.desc,
+      link: e.link,
+      time: e.time,
+    };
+  });
+}
 
 const FALLBACK_ACTIVITIES: SocialToastItem[] = [
   {
@@ -50,64 +96,85 @@ export function FloatingSocialProofToast() {
     setIsDismissedPermanently(dismissed);
     if (dismissed) return;
 
-    // Fetch real recent products & shops from live marketplace home data
-    fetch('/api/v1/marketplace/home')
-      .then((res) => res.json())
-      .then((json) => {
-        if (!json?.success || !json?.data) return;
-        const liveItems: SocialToastItem[] = [];
-        const newArrivals: any[] = Array.isArray(json.data.newArrivals)
-          ? json.data.newArrivals
-          : [];
-        const featuredShops: any[] = Array.isArray(json.data.featuredShops)
-          ? json.data.featuredShops
-          : [];
-
-        if (newArrivals[0]?.name) {
-          const item = newArrivals[0];
-          const shopLabel = item.shop?.name ? `${item.shop.name}` : 'Partner Boutique';
-          liveItems.push({
-            icon: ShoppingBag,
-            iconColor: 'text-orange',
-            bgColor: 'bg-orange-50',
-            title: 'Fresh Arrival Live',
-            desc: `${shopLabel} listed ${item.name}`,
-            link: item.slug ? `/product/${item.slug}` : '/shop',
-            time: 'New Drop',
-          });
+    try {
+      const cachedRaw = sessionStorage.getItem(SOCIAL_TOAST_CACHE_KEY);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (
+          parsed &&
+          typeof parsed.ts === 'number' &&
+          Date.now() - parsed.ts < SOCIAL_TOAST_CACHE_TTL_MS &&
+          Array.isArray(parsed.entries) &&
+          parsed.entries.length > 0
+        ) {
+          setActivities(hydrateSocialEntries(parsed.entries));
+          return;
         }
+      }
+    } catch {}
 
-        if (featuredShops[0]?.name) {
-          const shop = featuredShops[0];
-          liveItems.push({
-            icon: Award,
-            iconColor: 'text-amber-600',
-            bgColor: 'bg-amber-50',
-            title: 'Verified Boutique Partner',
-            desc: `${shop.name}${shop.city ? ` (${shop.city})` : ''} is open for orders`,
-            link: shop.slug ? `/shop/${shop.slug}` : '/shop',
-            time: 'Verified',
-          });
-        }
+    // Defer background social-proof fetch until after initial render & LCP settle
+    const fetchTimer = setTimeout(() => {
+      fetch('/api/v1/marketplace/home')
+        .then((res) => res.json())
+        .then((json) => {
+          if (!json?.success || !json?.data) return;
+          const entries: CachedSocialEntry[] = [];
+          const newArrivals: any[] = Array.isArray(json.data.newArrivals)
+            ? json.data.newArrivals
+            : [];
+          const featuredShops: any[] = Array.isArray(json.data.featuredShops)
+            ? json.data.featuredShops
+            : [];
 
-        if (newArrivals[1]?.name) {
-          const item = newArrivals[1];
-          liveItems.push({
-            icon: Star,
-            iconColor: 'text-purple-600',
-            bgColor: 'bg-purple-50',
-            title: 'Trending Now',
-            desc: `${item.name}${item.price ? ` • ₹${Number(item.price)}` : ''}`,
-            link: item.slug ? `/product/${item.slug}` : '/shop',
-            time: 'Popular',
-          });
-        }
+          if (newArrivals[0]?.name) {
+            const item = newArrivals[0];
+            const shopLabel = item.shop?.name ? `${item.shop.name}` : 'Partner Boutique';
+            entries.push({
+              kind: 'arrival',
+              title: 'Fresh Arrival Live',
+              desc: `${shopLabel} listed ${item.name}`,
+              link: item.slug ? `/product/${item.slug}` : '/shop',
+              time: 'New Drop',
+            });
+          }
 
-        if (liveItems.length > 0) {
-          setActivities(liveItems);
-        }
-      })
-      .catch(() => {});
+          if (featuredShops[0]?.name) {
+            const shop = featuredShops[0];
+            entries.push({
+              kind: 'shop',
+              title: 'Verified Boutique Partner',
+              desc: `${shop.name}${shop.city ? ` (${shop.city})` : ''} is open for orders`,
+              link: shop.slug ? `/shop/${shop.slug}` : '/shop',
+              time: 'Verified',
+            });
+          }
+
+          if (newArrivals[1]?.name) {
+            const item = newArrivals[1];
+            entries.push({
+              kind: 'trending',
+              title: 'Trending Now',
+              desc: `${item.name}${item.price ? ` • ₹${Number(item.price)}` : ''}`,
+              link: item.slug ? `/product/${item.slug}` : '/shop',
+              time: 'Popular',
+            });
+          }
+
+          if (entries.length > 0) {
+            setActivities(hydrateSocialEntries(entries));
+            try {
+              sessionStorage.setItem(
+                SOCIAL_TOAST_CACHE_KEY,
+                JSON.stringify({ ts: Date.now(), entries }),
+              );
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    }, 2500);
+
+    return () => clearTimeout(fetchTimer);
   }, []);
 
   useEffect(() => {

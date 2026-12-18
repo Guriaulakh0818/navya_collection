@@ -4,6 +4,8 @@ import { Building2, CheckCircle2, Clock, Mail, Phone, RefreshCw, ShieldCheck } f
 import { useState } from 'react';
 import Link from 'next/link';
 
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
+
 interface PendingApprovalCardProps {
   shopName?: string;
   applicantName?: string;
@@ -22,6 +24,7 @@ export function PendingApprovalCard({
   onRefresh,
 }: PendingApprovalCardProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const storeHomeHref = useStorefrontHref('/');
 
   const handleCheckStatus = async () => {
     setIsRefreshing(true);
@@ -145,7 +148,7 @@ export function PendingApprovalCard({
           </a>
         </div>
         <Link
-          href="/"
+          href={storeHomeHref}
           className="text-orange hover:text-orange/80 font-extrabold underline underline-offset-4"
         >
           Return to Customer Storefront ↗

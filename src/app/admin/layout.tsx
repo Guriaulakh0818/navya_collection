@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { AdminRoute } from '@/features/admin/components/admin-route';
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
 import { useAdminAuthStore } from '@/stores';
 
 const navigation = [
@@ -212,6 +213,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const user = useAdminAuthStore((s) => s.user);
   const logout = useAdminAuthStore((s) => s.logout);
+  const storeHomeHref = useStorefrontHref('/');
 
   if (
     pathname === '/admin/login' ||
@@ -315,8 +317,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </h2>
             </div>
             <Link
-              href="/"
+              href={storeHomeHref}
               target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:text-navy transition-colors"
             >
               <span>View Live Store ↗</span>

@@ -34,18 +34,18 @@ const DEFAULT_SETTINGS: RewardsPolicySettings = {
   tierValidityYears: REWARDS_CONFIG.tierValidityYears,
 };
 
-// In-memory module cache to prevent flickering across components
+// In-memory module cache + inflight request dedup across components
 let cachedSettings: RewardsPolicySettings = DEFAULT_SETTINGS;
 let cacheFetchedAt = 0;
+let inflightSettingsPromise: Promise<RewardsPolicySettings> | null = null;
+const SETTINGS_TTL_MS = 5 * 60 * 1000;
 
-export function useRewardsSettings() {
-  const [settings, setSettings] = useState<RewardsPolicySettings>(cachedSettings);
-  const [isLoading, setIsLoading] = useState<boolean>(cacheFetchedAt === 0);
+async function loadSharedRewardsSettings(): Promise<RewardsPolicySettings> {
+  if (inflightSettingsPromise) return inflightSettingsPromise;
 
-  const fetchSettings = async () => {
-    try {
-      const res = await fetch('/api/v1/rewards/settings');
-      const json = await res.json();
+  inflightSettingsPromise = fetch('/api/v1/rewards/settings')
+    .then((res) => res.json())
+    .then((json) => {
       if (json.success && json.data) {
         const d = json.data;
         const ratio = typeof d.coinToInrRatio === 'number' ? d.coinToInrRatio : 0.1;
@@ -70,18 +70,32 @@ export function useRewardsSettings() {
         };
         cachedSettings = computed;
         cacheFetchedAt = Date.now();
-        setSettings(computed);
       }
-    } catch (err) {
+      return cachedSettings;
+    })
+    .catch((err) => {
       console.warn('Failed to load live rewards settings:', err);
-    } finally {
-      setIsLoading(false);
-    }
+      return cachedSettings;
+    })
+    .finally(() => {
+      inflightSettingsPromise = null;
+    });
+
+  return inflightSettingsPromise;
+}
+
+export function useRewardsSettings() {
+  const [settings, setSettings] = useState<RewardsPolicySettings>(cachedSettings);
+  const [isLoading, setIsLoading] = useState<boolean>(cacheFetchedAt === 0);
+
+  const fetchSettings = async () => {
+    const resolved = await loadSharedRewardsSettings();
+    setSettings(resolved);
+    setIsLoading(false);
   };
 
   useEffect(() => {
-    // If cache is older than 15 seconds, re-fetch
-    if (Date.now() - cacheFetchedAt > 15000) {
+    if (Date.now() - cacheFetchedAt > SETTINGS_TTL_MS) {
       fetchSettings();
     }
   }, []);

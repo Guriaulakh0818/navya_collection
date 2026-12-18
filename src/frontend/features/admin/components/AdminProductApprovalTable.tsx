@@ -15,13 +15,14 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 
-import { useAuthStore } from '@/stores';
+import { getAdminAuthHeaders } from '@/features/admin/utils/admin-fetch';
+import { useAdminAuthStore } from '@/stores';
 
 import { ProductInspectionModal } from './ProductInspectionModal';
 
 export function AdminProductApprovalTable() {
-  const user = useAuthStore((s) => s.user);
-  const isSupervisor = String(user?.role) === 'SUPERVISOR';
+  const user = useAdminAuthStore((s) => s.user);
+  const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
   const [products, setProducts] = useState<any[]>([]);
   const [counts, setCounts] = useState<any>({
     ALL: 0,
@@ -51,7 +52,11 @@ export function AdminProductApprovalTable() {
       url.searchParams.set('limit', '10');
       if (searchQuery) url.searchParams.set('q', searchQuery);
 
-      const res = await fetch(url.toString(), { cache: 'no-store' });
+      const res = await fetch(url.toString(), {
+        cache: 'no-store',
+        headers: getAdminAuthHeaders(),
+        credentials: 'include',
+      });
       const data = await res.json().catch(() => null);
 
       if (data?.success) {
@@ -89,7 +94,8 @@ export function AdminProductApprovalTable() {
     try {
       const res = await fetch('/api/v1/admin/products/approve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ productId }),
       });
       const data = await res.json();
@@ -108,7 +114,8 @@ export function AdminProductApprovalTable() {
     try {
       const res = await fetch('/api/v1/admin/products/reject', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ productId, reason }),
       });
       const data = await res.json();

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans } from 'next/font/google';
+import Script from 'next/script';
 
 import './globals.css';
 
@@ -111,26 +112,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <head>
-        {/* Zoho PageSense Smart Code (Non-blocking async loader — zero render-blocking hide) */}
-        <script
-          id="pagesenseCode"
-          async
-          src="https://cdn-in.pagesense.io/js/navyacollectionstore/4c4aaf7cc3364a39b33e4745265e2356.js"
-        />
-        {/* Google Tag Manager (GTM-TWJMWV4R) */}
-        <script
-          async
-          src={`https://www.googletagmanager.com/gtm.js?id=${process.env.NEXT_PUBLIC_GTM_ID || 'GTM-TWJMWV4R'}`}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-            `,
-          }}
-        />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
         <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
@@ -161,6 +142,28 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </Suspense>
         <GoogleAnalytics
           gaMeasurementId={process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || 'G-Z60T8WT006'}
+        />
+        {/* Defer non-critical third-party analytics until browser is idle */}
+        <Script
+          id="pagesenseCode"
+          strategy="lazyOnload"
+          src="https://cdn-in.pagesense.io/js/navyacollectionstore/4c4aaf7cc3364a39b33e4745265e2356.js"
+        />
+        <Script
+          id="gtm-datalayer-init"
+          strategy="lazyOnload"
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('js', new Date());
+            `,
+          }}
+        />
+        <Script
+          id="gtm-loader"
+          strategy="lazyOnload"
+          src={`https://www.googletagmanager.com/gtm.js?id=${process.env.NEXT_PUBLIC_GTM_ID || 'GTM-TWJMWV4R'}`}
         />
         <AuthProvider>
           <QueryProvider>

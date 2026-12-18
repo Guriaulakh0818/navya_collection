@@ -223,7 +223,7 @@ export class CartRepository {
 
         if (!product) continue;
 
-        let availableStock = product.stock || 50;
+        let availableStock = Math.max(0, Number(product.stock ?? 0));
 
         if (cleanVariantId) {
           const variant = await tx.productVariant.findFirst({
@@ -233,12 +233,7 @@ export class CartRepository {
             },
           });
           if (variant) {
-            availableStock =
-              variant.availableStock && variant.availableStock > 0
-                ? variant.availableStock
-                : variant.stock && variant.stock > 0
-                  ? variant.stock
-                  : product.stock || 25;
+            availableStock = Math.max(0, Number(variant.availableStock ?? variant.stock ?? 0));
           } else {
             // If variant was deleted or re-created, don't crash foreign key constraint
             cleanVariantId = null;
@@ -253,12 +248,7 @@ export class CartRepository {
             });
             if (vBySku) {
               cleanVariantId = vBySku.id;
-              availableStock =
-                vBySku.availableStock && vBySku.availableStock > 0
-                  ? vBySku.availableStock
-                  : vBySku.stock && vBySku.stock > 0
-                    ? vBySku.stock
-                    : product.stock || 25;
+              availableStock = Math.max(0, Number(vBySku.availableStock ?? vBySku.stock ?? 0));
             }
           } catch {}
         }
@@ -275,17 +265,15 @@ export class CartRepository {
             });
             if (vByAttrs) {
               cleanVariantId = vByAttrs.id;
-              availableStock =
-                vByAttrs.availableStock && vByAttrs.availableStock > 0
-                  ? vByAttrs.availableStock
-                  : vByAttrs.stock && vByAttrs.stock > 0
-                    ? vByAttrs.stock
-                    : product.stock || 25;
+              availableStock = Math.max(0, Number(vByAttrs.availableStock ?? vByAttrs.stock ?? 0));
             }
           } catch {}
         }
 
+        if (availableStock <= 0) continue;
+
         const targetQty = Math.min(guestItem.quantity, availableStock);
+        if (targetQty <= 0) continue;
 
         // Check if item already exists in user's cart
         const existing = await tx.cartItem.findFirst({

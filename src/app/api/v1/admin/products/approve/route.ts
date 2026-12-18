@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { handleApiError } from '@/backend/lib/api-error-handler';
+import { revalidateMarketplaceCatalog } from '@/backend/lib/catalog-cache';
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
 
 export async function POST(request: NextRequest) {
   try {
-    const adminUser = await getAdminUser();
+    const adminUser = await getAdminUser(request);
 
     if (!adminUser || !['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(adminUser.role?.toUpperCase())) {
       return NextResponse.json(
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
       where: { id: productId },
       include: {
         shop: {
-          select: { id: true, name: true, ownerId: true },
+          select: { id: true, name: true, slug: true, ownerId: true },
         },
       },
     });
@@ -78,6 +79,8 @@ export async function POST(request: NextRequest) {
         },
       });
     });
+
+    await revalidateMarketplaceCatalog(product.shop?.slug);
 
     return NextResponse.json({
       success: true,

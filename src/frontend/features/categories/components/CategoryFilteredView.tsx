@@ -27,9 +27,10 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 
 import { ProductCard } from '@/frontend/features/products/components/ProductCard';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
@@ -602,6 +603,23 @@ function resolveProductGender(p: any): 'men' | 'women' | 'unisex' | 'kids' {
     return 'men';
   }
   return 'unisex';
+}
+
+function CategoryGenderUrlSync({
+  onSync,
+}: {
+  onSync: (gender: 'all' | 'men' | 'women' | 'unisex') => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawGender = (searchParams?.get('gender') || '').toLowerCase().trim();
+
+  useEffect(() => {
+    if (rawGender === 'men' || rawGender === 'women' || rawGender === 'unisex') {
+      onSync(rawGender);
+    }
+  }, [rawGender, onSync]);
+
+  return null;
 }
 
 export function CategoryFilteredView({
@@ -1373,6 +1391,9 @@ export function CategoryFilteredView({
 
   return (
     <div className="space-y-5">
+      <Suspense fallback={null}>
+        <CategoryGenderUrlSync onSync={setSelectedGender} />
+      </Suspense>
       {/* Gender Quick Switcher (All | Men | Women | Unisex) & Visual Sub-Categories */}
       {genderAndSubcatStrip}
 

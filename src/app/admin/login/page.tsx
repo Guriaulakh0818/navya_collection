@@ -7,12 +7,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { Loader } from '@/components/ui/loader';
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
 import { useToast } from '@/providers';
 import { useAdminAuthStore } from '@/stores';
 
 function AdminLoginForm() {
   const setAdminUser = useAdminAuthStore((s) => s.setUser);
   const setToken = useAdminAuthStore((s) => s.setToken);
+  const storeHomeHref = useStorefrontHref('/');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -87,7 +89,7 @@ function AdminLoginForm() {
       <div className="w-full max-w-[420px] rounded-3xl border border-slate-100 bg-white p-8 sm:p-10 shadow-2xl shadow-slate-200/80 relative transition-all">
         {/* Brand Header Logo */}
         <div className="flex flex-col items-center text-center">
-          <Link href="/" className="flex flex-col items-center leading-none group py-1">
+          <Link href={storeHomeHref} className="flex flex-col items-center leading-none group py-1">
             <span className="font-heading text-2xl font-bold tracking-wider text-navy uppercase group-hover:text-navy/90 transition-colors">
               JIIVAAKART
             </span>
@@ -153,7 +155,7 @@ function AdminLoginForm() {
         {/* Back Link & Security Note */}
         <div className="mt-8 border-t border-slate-100 pt-5 text-center flex flex-col items-center gap-3">
           <Link
-            href="/"
+            href={storeHomeHref}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-navy transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

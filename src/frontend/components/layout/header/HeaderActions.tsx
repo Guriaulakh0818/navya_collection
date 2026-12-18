@@ -18,7 +18,9 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
 import { useAuth } from '@/providers/auth-provider';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
 import { useAuthStore, useCartStore, useWishlistStore } from '@/stores';
 
 const MiniCartDrawer = dynamic(
@@ -45,6 +47,8 @@ export function HeaderActions({ className }: HeaderActionsProps) {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSellerMenuOpen, setIsSellerMenuOpen] = useState(false);
   const sellerMenuRef = useRef<HTMLDivElement>(null);
+  const hostname = useCurrentHostname();
+  const storefrontHref = (path: string) => resolveStorefrontHref(path, hostname);
 
   // Close seller menu dropdown when clicking or tapping outside on mobile/desktop
   useEffect(() => {
@@ -91,7 +95,7 @@ export function HeaderActions({ className }: HeaderActionsProps) {
     >
       {/* Wishlist Heart Icon (Positioned directly on the left of Cart icon) */}
       <Link
-        href="/wishlist"
+        href={storefrontHref('/wishlist')}
         className="relative inline-flex items-center justify-center rounded-full p-1.5 xs:p-2 text-slate-700 hover:text-rose-600 hover:bg-rose-50/60 transition-colors active:scale-95 shrink-0"
         aria-label="Wishlist"
         title="Wishlist"
@@ -210,7 +214,7 @@ export function HeaderActions({ className }: HeaderActionsProps) {
 
       {/* Home Icon for Mobile */}
       <Link
-        href="/"
+        href={storefrontHref('/')}
         className="inline-flex sm:hidden items-center justify-center rounded-full p-1.5 xs:p-2 text-slate-700 hover:text-navy hover:bg-slate-100 transition-colors active:scale-95 shrink-0"
         aria-label="Home"
         title="Home Page"
@@ -221,7 +225,7 @@ export function HeaderActions({ className }: HeaderActionsProps) {
       {/* Account / Login Pill Button (Desktop) */}
       {isMounted && user ? (
         <Link
-          href="/account"
+          href={storefrontHref('/account')}
           className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-slate-100/90 sm:px-3 sm:py-1.5 text-xs font-bold text-navy hover:bg-slate-200 transition-colors active:scale-95 shadow-xs shrink-0"
           title={user.name || user.email || 'Account'}
         >
@@ -232,7 +236,7 @@ export function HeaderActions({ className }: HeaderActionsProps) {
         </Link>
       ) : (
         <Link
-          href="/login"
+          href={storefrontHref('/login')}
           className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-navy text-white hover:bg-navy/90 sm:px-4 sm:py-1.5 text-xs font-bold transition-all active:scale-95 shadow-xs cursor-pointer shrink-0"
         >
           <span>Login</span>

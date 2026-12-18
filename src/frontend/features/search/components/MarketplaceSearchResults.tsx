@@ -18,6 +18,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 
+import { AddToCartButton } from '@/frontend/features/products/components/AddToCartButton';
+
 const DEFAULT_MAX_PRICE = 50000;
 
 export function MarketplaceSearchResults({
@@ -451,12 +453,14 @@ export function MarketplaceSearchResults({
                       const isNew = Boolean(p.isNewArrival || isRecent);
 
                       return (
-                        <Link
+                        <div
                           key={p.id}
-                          href={`/product/${p.slug}`}
                           className="group bg-white border border-slate-200 rounded-2xl sm:rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                         >
-                          <div className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none">
+                          <Link
+                            href={`/product/${p.slug}`}
+                            className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none block"
+                          >
                             {p.images?.[0]?.imageUrl ? (
                               <Image
                                 src={p.images[0].imageUrl}
@@ -488,13 +492,15 @@ export function MarketplaceSearchResults({
                                 NEW
                               </div>
                             ) : null}
-                          </div>
+                          </Link>
 
                           <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-1.5 sm:space-y-2">
                             <div>
-                              <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
-                                {p.name}
-                              </h4>
+                              <Link href={`/product/${p.slug}`}>
+                                <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
+                                  {p.name}
+                                </h4>
+                              </Link>
                               {p.shop?.name && (
                                 <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">
                                   {p.shop.name}
@@ -503,7 +509,7 @@ export function MarketplaceSearchResults({
                             </div>
 
                             <div className="flex items-center justify-between pt-1.5 sm:pt-2 border-t border-slate-100 gap-1">
-                              <div className="flex items-baseline gap-1 flex-wrap">
+                              <div className="min-w-0 flex items-baseline gap-1 flex-wrap">
                                 <span className="text-sm sm:text-base font-black text-navy font-mono">
                                   ₹{priceNum.toLocaleString('en-IN')}
                                 </span>
@@ -513,12 +519,12 @@ export function MarketplaceSearchResults({
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] sm:text-xs text-orange font-extrabold group-hover:translate-x-0.5 transition-transform shrink-0">
-                                View →
-                              </span>
+                              <div className="shrink-0">
+                                <AddToCartButton product={p as any} compact />
+                              </div>
                             </div>
                           </div>
-                        </Link>
+                        </div>
                       );
                     })}
                   </div>

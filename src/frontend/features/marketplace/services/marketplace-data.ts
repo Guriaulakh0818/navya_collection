@@ -2,22 +2,11 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
+import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
 const safeCache = typeof cache === 'function' ? cache : (fn: any) => fn;
-
-function optimizeCloudinaryUrl(url?: string | null, width: number = 500): string | null {
-  if (!url) return null;
-  if (
-    url.includes('res.cloudinary.com/') &&
-    url.includes('/image/upload/') &&
-    !url.includes('/image/upload/f_auto')
-  ) {
-    return url.replace('/image/upload/', `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
-  }
-  return url;
-}
 
 function sanitizeProduct(p: any) {
   if (!p) return null;
@@ -55,7 +44,7 @@ function sanitizeProduct(p: any) {
           slug: String(p.category.slug || ''),
         }
       : null,
-    stock: p.stock !== undefined && p.stock !== null ? Number(p.stock) : 6,
+    stock: p.stock !== undefined && p.stock !== null ? Number(p.stock) : 0,
     variants: (p.variants || []).map((v: any) => ({
       id: String(v.id),
       name: v.name || null,
@@ -64,7 +53,18 @@ function sanitizeProduct(p: any) {
       color: v.color || null,
       price: Number(v.price ?? p.price ?? 0),
       compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : null,
-      stock: v.stock !== undefined && v.stock !== null ? Number(v.stock) : 6,
+      stock:
+        v.availableStock !== undefined && v.availableStock !== null
+          ? Number(v.availableStock)
+          : v.stock !== undefined && v.stock !== null
+            ? Number(v.stock)
+            : 0,
+      availableStock:
+        v.availableStock !== undefined && v.availableStock !== null
+          ? Number(v.availableStock)
+          : v.stock !== undefined && v.stock !== null
+            ? Number(v.stock)
+            : 0,
       imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
     })),
   };
@@ -176,6 +176,7 @@ const fetchMarketplaceHomeData = async () => {
                 price: true,
                 compareAtPrice: true,
                 stock: true,
+                availableStock: true,
                 imageUrl: true,
               },
               take: 10,
@@ -230,6 +231,7 @@ const fetchMarketplaceHomeData = async () => {
                 price: true,
                 compareAtPrice: true,
                 stock: true,
+                availableStock: true,
                 imageUrl: true,
               },
               take: 10,

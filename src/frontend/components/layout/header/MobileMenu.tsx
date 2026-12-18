@@ -20,7 +20,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
 import { REWARDS_CONFIG } from '@/shared/config/rewards.config';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
 import { useAuthStore } from '@/stores';
 
 import { HeaderLogo } from './HeaderLogo';
@@ -33,6 +35,8 @@ type MobileMenuProps = {
 export function MobileMenu({ open, onClose }: MobileMenuProps) {
   const { settings } = useRewardsSettings();
   const user = useAuthStore((s) => s.user);
+  const hostname = useCurrentHostname();
+  const storefrontHref = (path: string) => resolveStorefrontHref(path, hostname);
   const [selectedItem, setSelectedItem] = useState<string>('Home');
   const [mounted, setMounted] = useState(() => typeof window !== 'undefined');
 
@@ -71,11 +75,11 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
     (userRole === 'OWNER' || userRole === 'ADMIN' ? 'JiivaaKart Boutique' : 'My Boutique');
 
   const menuItems = [
-    { label: 'Home', href: '/', icon: Home },
-    { label: 'Shop', href: '/shop', icon: ShoppingBag },
+    { label: 'Home', href: storefrontHref('/'), icon: Home },
+    { label: 'Shop', href: storefrontHref('/shop'), icon: ShoppingBag },
     {
       label: `Refer & Earn (₹${settings.referralRefereeDiscountInr})`,
-      href: '/referral',
+      href: storefrontHref('/referral'),
       icon: Gift,
       badge: `Flat ₹${settings.referralRefereeDiscountInr} OFF`,
       badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300 font-black',
@@ -83,23 +87,23 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
     },
     {
       label: 'Jiivaa VIP Rewards',
-      href: '/account/rewards',
+      href: storefrontHref('/account/rewards'),
       icon: Coins,
       badge: 'Coins & VIP',
       badgeClass: 'bg-amber-50 text-amber-800 border-amber-300 font-black',
       highlight: true,
     },
-    { label: 'Categories', href: '/category', icon: Grid },
-    { label: '  • Spotlight', href: '/category/spotlight', icon: Sparkles },
-    { label: '  • Men Wear', href: '/category/men', icon: Shirt },
-    { label: '  • Women Wear', href: '/category/women', icon: Shirt },
-    { label: '  • Kids Wear', href: '/category/kids', icon: Baby },
-    { label: '  • Shops & Boutiques', href: '/shop', icon: Store },
+    { label: 'Categories', href: storefrontHref('/category'), icon: Grid },
+    { label: '  • Spotlight', href: storefrontHref('/category/spotlight'), icon: Sparkles },
+    { label: '  • Men Wear', href: storefrontHref('/category/men'), icon: Shirt },
+    { label: '  • Women Wear', href: storefrontHref('/category/women'), icon: Shirt },
+    { label: '  • Kids Wear', href: storefrontHref('/category/kids'), icon: Baby },
+    { label: '  • Shops & Boutiques', href: storefrontHref('/shop'), icon: Store },
     isVerifiedSeller
       ? { label: 'Seller Dashboard', href: '/seller/dashboard', icon: Store }
       : { label: 'Become a Seller', href: '/become-seller', icon: Store },
-    { label: 'My Account', href: user ? '/account' : '/login', icon: User },
-    { label: 'Contact Us', href: '/contact', icon: PhoneCall },
+    { label: 'My Account', href: storefrontHref(user ? '/account' : '/login'), icon: User },
+    { label: 'Contact Us', href: storefrontHref('/contact'), icon: PhoneCall },
   ];
 
   return createPortal(
@@ -202,7 +206,7 @@ export function MobileMenu({ open, onClose }: MobileMenuProps) {
           )}
 
           <Link
-            href={user ? '/account' : '/login'}
+            href={storefrontHref(user ? '/account' : '/login')}
             onClick={onClose}
             className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-navy hover:bg-navy-800 text-white shadow-md transition-all active:scale-[0.98]"
           >

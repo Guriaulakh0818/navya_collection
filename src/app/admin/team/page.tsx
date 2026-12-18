@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Loader } from '@/components/ui/loader';
 import { useToast } from '@/providers';
-import { useAuthStore } from '@/stores';
+import { useAdminAuthStore } from '@/stores';
 
 interface TeamMember {
   id: string;
@@ -21,7 +21,7 @@ interface TeamMember {
 }
 
 export default function AdminTeamPage() {
-  const user = useAuthStore((s) => s.user);
+  const user = useAdminAuthStore((s) => s.user);
   const { toast } = useToast();
 
   const isOwner =

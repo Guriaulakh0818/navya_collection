@@ -15,7 +15,6 @@ import {
 
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ gender?: string }>;
 };
 
 export const revalidate = 300; // Incremental Static Revalidation (ISR) every 5 minutes
@@ -116,12 +115,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function CategoryPage({ params, searchParams }: Props) {
+export default async function CategoryPage({ params }: Props) {
   const { slug } = await params;
-  const resolvedSearchParams = searchParams ? await searchParams : {};
-  const rawGender = (resolvedSearchParams.gender || '').toLowerCase().trim();
-  const initialGender: 'all' | 'men' | 'women' | 'unisex' =
-    rawGender === 'men' || rawGender === 'women' || rawGender === 'unisex' ? rawGender : 'all';
   const cleanSlug = (slug || '').toLowerCase().trim();
 
   if (CATEGORY_ALIAS_MAP[cleanSlug]) {
@@ -332,11 +327,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         )}
 
         {/* Main Category Filtered View with Faceted Sidebar & Mobile Dual-Pane Drawer */}
-        <CategoryFilteredView
-          initialProducts={allProducts}
-          category={category}
-          initialGender={initialGender}
-        />
+        <CategoryFilteredView initialProducts={allProducts} category={category} />
       </div>
     </div>
   );

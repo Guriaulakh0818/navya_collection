@@ -6,10 +6,12 @@ import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
+export { POST } from '../approve/route';
+
 // GET /api/v1/admin/products/approvals - List products for approval queue
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdminUser();
+    const admin = await getAdminUser(request);
     if (
       !admin ||
       !['ADMIN', 'OWNER', 'SUPER_ADMIN', 'SUPERVISOR'].includes((admin.role || '').toUpperCase())

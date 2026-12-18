@@ -252,10 +252,27 @@ export function MiniCartDrawer({ open, onClose }: MiniCartDrawerProps) {
                                 </span>
                                 <button
                                   onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                  className="h-5 w-5 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                  disabled={
+                                    typeof item.availableStock === 'number' &&
+                                    item.quantity >= Math.max(0, Math.min(item.availableStock, 99))
+                                  }
+                                  title={
+                                    typeof item.availableStock === 'number' &&
+                                    item.quantity >= Math.max(0, Math.min(item.availableStock, 99))
+                                      ? `Maximum stock (${item.availableStock}) reached`
+                                      : 'Increase quantity'
+                                  }
+                                  className="h-5 w-5 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                   <Plus className="h-3 w-3" />
                                 </button>
+                                {typeof item.availableStock === 'number' &&
+                                  item.quantity >=
+                                    Math.max(0, Math.min(item.availableStock, 99)) && (
+                                    <span className="text-[9.5px] font-bold text-amber-700">
+                                      Max ({item.availableStock})
+                                    </span>
+                                  )}
                               </div>
                             )}
 

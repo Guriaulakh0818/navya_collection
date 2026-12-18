@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { handleApiError } from '@/backend/lib/api-error-handler';
+import { revalidateMarketplaceCatalog } from '@/backend/lib/catalog-cache';
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
 
@@ -13,7 +14,7 @@ interface RouteParams {
 // PATCH /api/v1/admin/products/[id] - Toggle product status or update metadata (ADMIN & OWNER ONLY)
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const admin = await getAdminUser();
+    const admin = await getAdminUser(request);
     if (!admin || !['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(admin.role?.toUpperCase())) {
       return NextResponse.json(
         {
@@ -29,6 +30,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const existingProduct = await prisma.product.findUnique({
       where: { id },
+      include: { shop: { select: { slug: true } } },
     });
 
     if (!existingProduct) {
@@ -85,6 +87,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       },
     });
 
+    await revalidateMarketplaceCatalog(existingProduct.shop?.slug);
+
     return NextResponse.json({
       success: true,
       message: `Product updated successfully!`,
@@ -98,7 +102,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 // DELETE /api/v1/admin/products/[id] - Soft delete product (OWNER / SUPER_ADMIN ONLY)
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const admin = await getAdminUser();
+    const admin = await getAdminUser(request);
     if (!admin || !['OWNER', 'SUPER_ADMIN'].includes(admin.role?.toUpperCase())) {
       return NextResponse.json(
         { success: false, message: 'Forbidden. Only the Owner can delete products from catalog.' },
@@ -110,6 +114,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     const existingProduct = await prisma.product.findUnique({
       where: { id },
+      include: { shop: { select: { slug: true } } },
     });
 
     if (!existingProduct) {
@@ -123,6 +128,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         status: 'archived',
       },
     });
+
+    await revalidateMarketplaceCatalog();
 
     return NextResponse.json({
       success: true,

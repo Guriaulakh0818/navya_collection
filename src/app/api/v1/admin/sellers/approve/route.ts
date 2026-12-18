@@ -126,20 +126,83 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // 1b. Restore products that were auto-archived when this shop was previously rejected/deleted
-      if (targetShop.deletedAt) {
-        const windowStart = new Date(targetShop.deletedAt.getTime() - 5 * 60 * 1000);
-        await tx.product.updateMany({
+      // 1b. Universal restore for products auto-archived when this shop was previously rejected/deleted
+      const [lastRejectionLog, lastApprovalLog] = await Promise.all([
+        tx.auditLog.findFirst({
           where: {
-            shopId,
-            status: 'archived',
-            deletedAt: { gte: windowStart },
+            entity: 'Shop',
+            entityId: shopId,
+            action: 'SELLER_REJECTED',
           },
-          data: {
-            status: 'active',
-            deletedAt: null,
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true, metadata: true },
+        }),
+        tx.auditLog.findFirst({
+          where: {
+            entity: 'Shop',
+            entityId: shopId,
+            action: 'SELLER_APPROVED',
           },
-        });
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        }),
+      ]);
+
+      const hasUnresolvedRejection = Boolean(
+        lastRejectionLog &&
+        (!lastApprovalLog || lastRejectionLog.createdAt > lastApprovalLog.createdAt),
+      );
+
+      const rejectionMeta = hasUnresolvedRejection
+        ? ((lastRejectionLog?.metadata as Record<string, any> | null) ?? null)
+        : null;
+      const recordedProducts: Array<{ id: string; previousStatus?: string }> = Array.isArray(
+        rejectionMeta?.archivedProducts,
+      )
+        ? rejectionMeta.archivedProducts
+        : Array.isArray(rejectionMeta?.archivedProductIds)
+          ? rejectionMeta.archivedProductIds.map((id: string) => ({ id }))
+          : [];
+
+      if (recordedProducts.length > 0) {
+        const draftIds = recordedProducts
+          .filter((p) => p.previousStatus === 'draft')
+          .map((p) => p.id);
+        const activeIds = recordedProducts
+          .filter((p) => p.previousStatus !== 'draft')
+          .map((p) => p.id);
+
+        if (activeIds.length > 0) {
+          await tx.product.updateMany({
+            where: { id: { in: activeIds }, shopId, status: 'archived' },
+            data: { status: 'active', deletedAt: null },
+          });
+        }
+        if (draftIds.length > 0) {
+          await tx.product.updateMany({
+            where: { id: { in: draftIds }, shopId, status: 'archived' },
+            data: { status: 'draft', deletedAt: null },
+          });
+        }
+      } else {
+        // Fallback when Shop was rejected before archivedProducts metadata existed
+        const anchorTime =
+          targetShop.deletedAt || (hasUnresolvedRejection ? lastRejectionLog?.createdAt : null);
+        if (anchorTime) {
+          const windowStart = new Date(anchorTime.getTime() - 5 * 60 * 1000);
+          const windowEnd = new Date(anchorTime.getTime() + 5 * 60 * 1000);
+          await tx.product.updateMany({
+            where: {
+              shopId,
+              status: 'archived',
+              deletedAt: { gte: windowStart, lte: windowEnd },
+            },
+            data: {
+              status: 'active',
+              deletedAt: null,
+            },
+          });
+        }
       }
 
       // 2. Update User owner

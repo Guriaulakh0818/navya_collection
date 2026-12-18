@@ -51,9 +51,14 @@ export class CartService {
           item.product.images?.[0]?.imageUrl ||
           'https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800';
 
-        const availableStock = item.variant
-          ? (item.variant.availableStock ?? item.variant.stock ?? 25)
-          : (item.product.stock ?? 50);
+        const availableStock = Math.max(
+          0,
+          Number(
+            item.variant
+              ? (item.variant.availableStock ?? item.variant.stock ?? 0)
+              : (item.product.stock ?? 0),
+          ),
+        );
 
         let variantNameFormatted = item.variant?.name || null;
         if (variantNameFormatted && item.product.name) {
@@ -201,7 +206,7 @@ export class CartService {
       }
 
       // 2. Verify Variant Existence & Stock (if variantId provided)
-      let availableStock = product.stock || 50;
+      let availableStock = Math.max(0, Number(product.stock ?? 0));
       if (variantId) {
         let variant;
         try {
@@ -217,15 +222,10 @@ export class CartService {
         }
 
         if (variant) {
-          availableStock =
-            variant.availableStock && variant.availableStock > 0
-              ? variant.availableStock
-              : variant.stock && variant.stock > 0
-                ? variant.stock
-                : product.stock || 25;
+          availableStock = Math.max(0, Number(variant.availableStock ?? variant.stock ?? 0));
         } else {
           // If specific variant ID is stale or newly re-created, fallback to product stock
-          availableStock = product.stock || 25;
+          availableStock = Math.max(0, Number(product.stock ?? 0));
         }
       }
 
@@ -246,9 +246,13 @@ export class CartService {
 
       const currentQtyInCart = existingCartItem ? existingCartItem.quantity : 0;
       if (currentQtyInCart + quantity > availableStock) {
+        const remaining = Math.max(0, availableStock - currentQtyInCart);
         return {
           success: false,
-          message: `Cannot add ${quantity} more units. Only ${availableStock - currentQtyInCart} remaining in stock.`,
+          message:
+            remaining === 0
+              ? `Maximum available stock (${availableStock} units) already in your cart.`
+              : `Cannot add ${quantity} more units. Only ${remaining} remaining in stock.`,
           statusCode: 400,
         };
       }
@@ -309,9 +313,22 @@ export class CartService {
       }
 
       // Check Available Stock
-      const availableStock = cartItem.variant
-        ? cartItem.variant.availableStock
-        : cartItem.product.stock;
+      const availableStock = Math.max(
+        0,
+        Number(
+          cartItem.variant
+            ? (cartItem.variant.availableStock ?? cartItem.variant.stock ?? 0)
+            : (cartItem.product.stock ?? 0),
+        ),
+      );
+
+      if (availableStock <= 0) {
+        return {
+          success: false,
+          message: 'Item is currently out of stock.',
+          statusCode: 400,
+        };
+      }
 
       if (input.quantity > availableStock) {
         return {

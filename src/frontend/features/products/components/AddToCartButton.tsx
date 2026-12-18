@@ -32,38 +32,61 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
     return items.filter((item) => item.productId === product.id);
   }, [items, product?.id, mounted]);
 
-  const cartItem = matchingCartItems[0];
-  const currentQuantity = matchingCartItems.reduce((acc, it) => acc + it.quantity, 0);
-
-  // Target variant resolution: if in cart, use the variant in cart; otherwise default to first in-stock variant
+  // Target variant resolution: prefer variant already in cart; otherwise first in-stock variant
   const defaultVariant = useMemo(() => {
     if (!product?.variants || product.variants.length === 0) return null;
-    if (cartItem?.variantId) {
-      const match = product.variants.find((v) => v.id === cartItem.variantId);
-      if (match) return match;
+    for (const ci of matchingCartItems) {
+      if (ci.variantId) {
+        const match = product.variants.find((v) => v.id === ci.variantId);
+        if (match) return match;
+      }
     }
-    return product.variants.find((v) => (v.stock ?? 1) > 0) || product.variants[0];
-  }, [product?.variants, cartItem?.variantId]);
+    return (
+      product.variants.find((v) => Number((v as any).availableStock ?? v.stock ?? 0) > 0) ||
+      product.variants[0]
+    );
+  }, [product?.variants, matchingCartItems]);
+
+  const cartItem = useMemo(() => {
+    if (matchingCartItems.length === 0) return undefined;
+    if (defaultVariant?.id) {
+      return (
+        matchingCartItems.find((i) => i.variantId === defaultVariant.id) || matchingCartItems[0]
+      );
+    }
+    return matchingCartItems.find((i) => !i.variantId) || matchingCartItems[0];
+  }, [matchingCartItems, defaultVariant?.id]);
+
+  const currentQuantity = cartItem?.quantity || 0;
 
   // Determine realistic available stock
-  const rawStock = defaultVariant?.stock ?? product?.stock;
-  // Maximum allowed per item: based on available stock, capped only at 99
+  const rawStock =
+    (defaultVariant as any)?.availableStock ?? defaultVariant?.stock ?? product?.stock;
   const maxStock = useMemo(() => {
-    if (cartItem?.availableStock && cartItem.availableStock > 0) {
-      return Math.min(cartItem.availableStock, 99);
+    const numericProductStock =
+      rawStock !== undefined && rawStock !== null && Number.isFinite(Number(rawStock))
+        ? Math.max(0, Math.min(Math.floor(Number(rawStock)), 99))
+        : null;
+    const numericCartStock =
+      typeof cartItem?.availableStock === 'number' && Number.isFinite(cartItem.availableStock)
+        ? Math.max(0, Math.min(Math.floor(cartItem.availableStock), 99))
+        : null;
+
+    if (numericProductStock !== null && numericCartStock !== null) {
+      return Math.min(numericProductStock, numericCartStock);
     }
-    if (typeof rawStock === 'number') {
-      return rawStock > 0 ? Math.min(rawStock, 99) : 0;
-    }
+    if (numericProductStock !== null) return numericProductStock;
+    if (numericCartStock !== null) return numericCartStock;
     return 99;
   }, [cartItem?.availableStock, rawStock]);
 
   const isOutOfStock = Boolean(
-    product?.stock !== undefined &&
-    product.stock <= 0 &&
-    (!product?.variants ||
-      product.variants.length === 0 ||
-      product.variants.every((v) => (v.stock ?? 0) <= 0)),
+    maxStock <= 0 ||
+    (product?.stock !== undefined &&
+      Number(product.stock) <= 0 &&
+      (!product?.variants ||
+        product.variants.length === 0 ||
+        product.variants.every((v) => Number((v as any).availableStock ?? v.stock ?? 0) <= 0))),
   );
 
   const isMaxReached = currentQuantity >= maxStock;
@@ -76,6 +99,11 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
 
     if (isOutOfStock) {
       toast?.('This item is currently out of stock.', 'error');
+      return;
+    }
+
+    if (isMaxReached) {
+      toast?.(`Maximum available stock (${maxStock} units) already in your cart.`, 'info');
       return;
     }
 
@@ -208,7 +236,7 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
     }
 
     if (isMaxReached) {
-      toast?.(`Maximum purchase limit of ${maxStock} items reached for this product.`, 'info');
+      toast?.(`Maximum available stock (${maxStock} units) reached for this product.`, 'info');
       return;
     }
 

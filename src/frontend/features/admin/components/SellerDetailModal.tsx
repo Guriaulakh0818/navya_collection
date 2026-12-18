@@ -19,7 +19,7 @@ import {
 import { useState } from 'react';
 import Link from 'next/link';
 
-import { useAuthStore } from '@/stores';
+import { useAdminAuthStore } from '@/stores';
 
 interface SellerDetailModalProps {
   shop: any | null;
@@ -38,8 +38,8 @@ export function SellerDetailModal({
   onReject,
   onSuspend,
 }: SellerDetailModalProps) {
-  const user = useAuthStore((s) => s.user);
-  const isSupervisor = String(user?.role) === 'SUPERVISOR';
+  const user = useAdminAuthStore((s) => s.user);
+  const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
   const [activeTab, setActiveTab] = useState<'details' | 'documents' | 'actions'>('details');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');

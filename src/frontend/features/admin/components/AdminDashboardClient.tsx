@@ -27,6 +27,9 @@ import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { getAdminAuthHeaders } from '@/features/admin/utils/admin-fetch';
+import { useStorefrontHref } from '@/frontend/hooks/use-storefront-url';
+
 export interface AdminDashboardData {
   stats: {
     totalRevenue: number;
@@ -90,11 +93,17 @@ export function AdminDashboardClient({ initialData }: AdminDashboardClientProps)
     'moderation',
   );
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+  const [actionErrorMessage, setActionErrorMessage] = useState<string | null>(null);
+  const storeHomeHref = useStorefrontHref('/');
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const res = await fetch('/api/v1/admin/dashboard/stats', { cache: 'no-store' });
+      const res = await fetch('/api/v1/admin/dashboard/stats', {
+        cache: 'no-store',
+        headers: getAdminAuthHeaders(),
+        credentials: 'include',
+      });
       if (res.ok) {
         const fresh = await res.json();
         if (fresh.success && fresh.data) {
@@ -109,13 +118,16 @@ export function AdminDashboardClient({ initialData }: AdminDashboardClientProps)
   };
 
   const handleQuickApproveSeller = async (shopId: string, shopName: string) => {
+    setActionErrorMessage(null);
     try {
       const res = await fetch('/api/v1/admin/sellers/approve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ shopId, commissionRate: 10 }),
       });
-      if (res.ok) {
+      const payload = await res.json().catch(() => null);
+      if (res.ok && payload?.success) {
         setActionSuccessMessage(`Shop "${shopName}" approved successfully!`);
         setData((prev) => ({
           ...prev,
@@ -127,20 +139,26 @@ export function AdminDashboardClient({ initialData }: AdminDashboardClientProps)
           pendingSellers: prev.pendingSellers.filter((s) => s.id !== shopId),
         }));
         setTimeout(() => setActionSuccessMessage(null), 4000);
+      } else {
+        setActionErrorMessage(payload?.message || 'Failed to approve shop.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to approve seller:', err);
+      setActionErrorMessage(err?.message || 'Failed to approve shop.');
     }
   };
 
   const handleQuickApproveProduct = async (productId: string, productTitle: string) => {
+    setActionErrorMessage(null);
     try {
-      const res = await fetch('/api/v1/admin/products/approvals', {
+      const res = await fetch('/api/v1/admin/products/approve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId, action: 'APPROVE' }),
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
+        body: JSON.stringify({ productId }),
       });
-      if (res.ok) {
+      const payload = await res.json().catch(() => null);
+      if (res.ok && payload?.success) {
         setActionSuccessMessage(`Product "${productTitle}" approved!`);
         setData((prev) => ({
           ...prev,
@@ -151,15 +169,32 @@ export function AdminDashboardClient({ initialData }: AdminDashboardClientProps)
           pendingProducts: prev.pendingProducts.filter((p) => p.id !== productId),
         }));
         setTimeout(() => setActionSuccessMessage(null), 4000);
+      } else {
+        setActionErrorMessage(payload?.message || 'Failed to approve product.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to approve product:', err);
+      setActionErrorMessage(err?.message || 'Failed to approve product.');
     }
   };
 
   return (
     <div className="space-y-8 pb-12">
-      {/* SUCCESS TOAST ALERT */}
+      {/* SUCCESS / ERROR TOAST ALERTS */}
+      {actionErrorMessage && (
+        <div className="bg-rose-600 text-white px-4 py-3 rounded-2xl shadow-xl font-bold text-sm flex items-center justify-between animate-in fade-in slide-in-from-top-3">
+          <div className="flex items-center gap-2">
+            <XCircle className="w-5 h-5" />
+            <span>{actionErrorMessage}</span>
+          </div>
+          <button
+            onClick={() => setActionErrorMessage(null)}
+            className="text-white/80 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {actionSuccessMessage && (
         <div className="bg-emerald-500 text-slate-950 px-4 py-3 rounded-2xl shadow-xl font-bold text-sm flex items-center justify-between animate-in fade-in slide-in-from-top-3">
           <div className="flex items-center gap-2">
@@ -210,8 +245,9 @@ export function AdminDashboardClient({ initialData }: AdminDashboardClientProps)
             </button>
 
             <Link
-              href="/"
+              href={storeHomeHref}
               target="_blank"
+              rel="noopener noreferrer"
               className="px-4 py-2.5 bg-orange hover:bg-orange-600 text-white font-extrabold text-xs rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer active:scale-95"
             >
               <span>View Storefront</span>

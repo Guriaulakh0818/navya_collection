@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 
 export interface MarketplaceSearchOptions {
   q?: string;
@@ -312,6 +313,23 @@ export class MarketplaceSearchService {
                 take: 1,
                 orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
               },
+              variants: {
+                where: { deletedAt: null },
+                select: {
+                  id: true,
+                  name: true,
+                  sku: true,
+                  size: true,
+                  color: true,
+                  price: true,
+                  compareAtPrice: true,
+                  stock: true,
+                  availableStock: true,
+                  imageUrl: true,
+                },
+                orderBy: { createdAt: 'asc' },
+                take: 10,
+              },
               shop: { select: { id: true, name: true, slug: true, rating: true } },
               category: { select: { id: true, name: true, slug: true } },
             },
@@ -363,9 +381,25 @@ export class MarketplaceSearchService {
 
     return {
       query: q,
-      products: finalProducts,
-      shops,
-      categories,
+      products: finalProducts.map((p: any) => ({
+        ...p,
+        images: (p.images || []).map((img: any) => ({
+          ...img,
+          imageUrl: optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl,
+        })),
+        variants: (p.variants || []).map((v: any) => ({
+          ...v,
+          imageUrl: optimizeCloudinaryUrl(v.imageUrl, 500),
+        })),
+      })),
+      shops: shops.map((s: any) => ({
+        ...s,
+        logo: optimizeCloudinaryUrl(s.logo, 200),
+      })),
+      categories: categories.map((c: any) => ({
+        ...c,
+        image: optimizeCloudinaryUrl(c.image, 300),
+      })),
       pagination: {
         total: productCount,
         page,
@@ -452,7 +486,20 @@ export class MarketplaceSearchService {
       )
       .slice(0, 5);
 
-    return { products: sortedProducts, shops, categories };
+    return {
+      products: sortedProducts.map((p: any) => ({
+        ...p,
+        images: (p.images || []).map((img: any) => ({
+          ...img,
+          imageUrl: optimizeCloudinaryUrl(img.imageUrl, 150) || img.imageUrl,
+        })),
+      })),
+      shops: shops.map((s: any) => ({
+        ...s,
+        logo: optimizeCloudinaryUrl(s.logo, 150),
+      })),
+      categories,
+    };
   }
 
   /**

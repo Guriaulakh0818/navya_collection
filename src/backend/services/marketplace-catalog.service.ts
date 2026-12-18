@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 
-import { Founding50Service } from '@/backend/services/founding-50.service';
 import { prisma } from '@/lib/prisma';
+import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import {
   canSellerDeliverToState,
   getSellerDeliveryScope,
@@ -271,22 +271,34 @@ function normalizeProductRecord(p: any) {
     ...p,
     price: p.price != null ? Number(p.price) : 0,
     compareAtPrice: p.compareAtPrice != null ? Number(p.compareAtPrice) : null,
-    costPrice: p.costPrice != null ? Number(p.costPrice) : null,
-    taxRate: p.taxRate != null ? Number(p.taxRate) : null,
-    specialShippingRate: p.specialShippingRate != null ? Number(p.specialShippingRate) : null,
-    weight: p.weight != null ? Number(p.weight) : null,
+    stock: p.stock != null ? Number(p.stock) : 0,
     rating: p.rating != null ? Number(p.rating) : 0,
+    variants: Array.isArray(p.variants)
+      ? p.variants.map((v: any) => ({
+          id: String(v.id),
+          name: v.name || null,
+          sku: v.sku || '',
+          size: v.size || null,
+          color: v.color || null,
+          price: v.price != null ? Number(v.price) : Number(p.price || 0),
+          compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+          stock: Number(v.availableStock ?? v.stock ?? 0),
+          availableStock: Number(v.availableStock ?? v.stock ?? 0),
+          imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+        }))
+      : [],
     createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : null,
-    updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : null,
     gender: g,
     category: resolvedCategory,
     categoryId: resolvedCategory?.id || p.categoryId,
     images: (p.images || []).map((img: any) => {
-      const src = img.imageUrl || img.url || img.secureUrl || (typeof img === 'string' ? img : '');
+      const rawSrc =
+        img.imageUrl || img.url || img.secureUrl || (typeof img === 'string' ? img : '');
+      const optSrc = optimizeCloudinaryUrl(rawSrc, 500) || rawSrc;
       return {
         ...img,
-        url: src,
-        imageUrl: src,
+        url: optSrc,
+        imageUrl: optSrc,
       };
     }),
   };
@@ -299,7 +311,6 @@ const getCachedRawCatalog = unstable_cache(
     let dbCategories: any[] = [];
 
     try {
-      await Founding50Service.ensureSchema();
       [dbShops, dbProducts, dbCategories] = await Promise.all([
         // 1. Fetch ALL APPROVED non-deleted shops across the entire marketplace
         prisma.shop.findMany({
@@ -342,11 +353,48 @@ const getCachedRawCatalog = unstable_cache(
             },
           },
           orderBy: { createdAt: 'desc' },
-          include: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            sku: true,
+            brand: true,
+            gender: true,
+            fabric: true,
+            color: true,
+            occasion: true,
+            fit: true,
+            price: true,
+            compareAtPrice: true,
+            stock: true,
+            rating: true,
+            reviewCount: true,
+            isNewArrival: true,
+            isFeatured: true,
+            shopId: true,
+            categoryId: true,
+            createdAt: true,
             images: {
               select: { imageUrl: true },
               take: 2,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+            },
+            variants: {
+              where: { deletedAt: null },
+              select: {
+                id: true,
+                name: true,
+                sku: true,
+                size: true,
+                color: true,
+                price: true,
+                compareAtPrice: true,
+                stock: true,
+                availableStock: true,
+                imageUrl: true,
+              },
+              orderBy: { createdAt: 'asc' },
+              take: 10,
             },
             shop: {
               select: {
@@ -406,6 +454,7 @@ const getCachedRawCatalog = unstable_cache(
 
     const serializedShops = dbShops.map((s) => ({
       ...s,
+      logo: optimizeCloudinaryUrl(s.logo || null, 200),
       rating: s.rating != null ? Number(s.rating) : 0,
       createdAt: s.createdAt ? new Date(s.createdAt).toISOString() : null,
     }));
@@ -421,7 +470,7 @@ const getCachedRawCatalog = unstable_cache(
       }),
     ) as { shops: any[]; products: any[]; categories: any[] };
   },
-  ['marketplace-catalog-raw-v2'],
+  ['marketplace-catalog-raw-v4'],
   {
     revalidate: 120,
     tags: ['marketplace-catalog'],
