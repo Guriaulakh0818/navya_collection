@@ -1,5 +1,6 @@
 export * from './components/GoogleAnalytics';
 export * from './components/JsonLd';
+export * from './components/MetaPixel';
 export * from './constants/seo.constants';
 export * from './constants/aeo-facts.constants';
 export * from './types/category-seo.types';

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import type { Product } from '@/features/products/types/product.types';
 import { useToast } from '@/providers';
+import { trackMetaAddToCart } from '@/shared/utils/meta-pixel';
 import { useAuthStore, useCartStore } from '@/stores';
 
 type AddToCartButtonProps = {
@@ -184,6 +185,13 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
         `${defaultVariant.color || ''} ${defaultVariant.size || ''}`.trim() ||
         null
       : null;
+
+    trackMetaAddToCart({
+      contentId: product.id,
+      contentName: variantName ? `${product.name} - ${variantName}` : product.name,
+      value: price,
+      quantity: 1,
+    });
 
     await addItem({
       productId: product.id,

@@ -12,6 +12,7 @@ import {
   generateWebSiteSchema,
   GoogleAnalytics,
   JsonLd,
+  MetaPixel,
   SEO_CONSTANTS,
 } from '@/features/seo';
 import { AppProvider } from '@/providers';
@@ -104,6 +105,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const orgSchema = generateOrganizationSchema();
   const siteSchema = generateWebSiteSchema();
+  const metaPixelId = /^\d{8,20}$/.test(String(process.env.NEXT_PUBLIC_META_PIXEL_ID || '').trim())
+    ? String(process.env.NEXT_PUBLIC_META_PIXEL_ID).trim()
+    : '1162893789777583';
 
   return (
     <html
@@ -122,19 +126,50 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
         <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
         <link rel="dns-prefetch" href="https://cdn-in.pagesense.io" />
+        <link rel="dns-prefetch" href="https://connect.facebook.net" />
         <JsonLd data={[orgSchema, siteSchema]} />
+        {/* Meta Pixel Code */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function(w,d,pid){
+                var host=(w.location&&w.location.hostname||'').toLowerCase();
+                var path=(w.location&&w.location.pathname||'').toLowerCase();
+                if(host.indexOf('admin.')===0||host.indexOf('seller.')===0||path==='/admin'||path.indexOf('/admin/')===0||path==='/seller'||path.indexOf('/seller/')===0){return;}
+                !function(f,b,e,v,n,t,s)
+                {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+                n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+                if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+                n.queue=[];t=b.createElement(e);t.async=!0;
+                t.src=v;s=b.getElementsByTagName(e)[0];
+                s.parentNode.insertBefore(t,s)}(w,d,'script',
+                'https://connect.facebook.net/en_US/fbevents.js');
+                fbq('init', pid);
+                fbq('track', 'PageView');
+              })(window,document,'${metaPixelId}');
+            `,
+          }}
+        />
       </head>
       <body
         className="min-h-screen bg-background font-sans text-foreground antialiased overflow-x-hidden max-w-full"
         suppressHydrationWarning
       >
-        {/* Google Tag Manager (noscript) */}
+        {/* Google Tag Manager & Meta Pixel (noscript) */}
         <noscript>
           <iframe
             src={`https://www.googletagmanager.com/ns.html?id=${process.env.NEXT_PUBLIC_GTM_ID || 'GTM-TWJMWV4R'}`}
             height="0"
             width="0"
             style={{ display: 'none', visibility: 'hidden' }}
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            height="1"
+            width="1"
+            style={{ display: 'none' }}
+            src={`https://www.facebook.com/tr?id=${metaPixelId}&ev=PageView&noscript=1`}
+            alt=""
           />
         </noscript>
         <Suspense fallback={null}>
@@ -143,6 +178,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <GoogleAnalytics
           gaMeasurementId={process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || 'G-Z60T8WT006'}
         />
+        <Suspense fallback={null}>
+          <MetaPixel />
+        </Suspense>
         {/* Defer non-critical third-party analytics until browser is idle */}
         <Script
           id="pagesenseCode"

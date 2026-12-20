@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Loader } from '@/components/ui/loader';
 import { useCheckout } from '@/features/checkout/context/checkout-context';
 import { loadRazorpayScript } from '@/lib/load-razorpay-script';
+import { trackMetaPurchase } from '@/shared/utils/meta-pixel';
 import { useCartStore } from '@/stores';
 
 export interface OrderPreviewData {
@@ -422,6 +423,12 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
 
               const verifyJson = await verifyRes.json();
               if (verifyRes.ok && verifyJson.success && verifyJson.data) {
+                trackMetaPurchase({
+                  orderNumber: verifyJson.data.orderNumber,
+                  contentIds: availableStoreItems.map((i) => i.productId),
+                  numItems: availableStoreItems.reduce((s, i) => s + i.quantity, 0),
+                  value: Number(previewData?.grandTotal ?? 0),
+                });
                 try {
                   useCartStore.getState().clearCart();
                 } catch {}
@@ -486,6 +493,12 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
 
       const json = await res.json();
       if (res.ok && json.success && json.data) {
+        trackMetaPurchase({
+          orderNumber: json.data.orderNumber,
+          contentIds: availableStoreItems.map((i) => i.productId),
+          numItems: availableStoreItems.reduce((s, i) => s + i.quantity, 0),
+          value: Number(previewData?.grandTotal ?? 0),
+        });
         try {
           useCartStore.getState().clearCart();
         } catch {}

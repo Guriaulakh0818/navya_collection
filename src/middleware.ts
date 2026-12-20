@@ -690,12 +690,12 @@ export default async function middleware(req: NextRequest) {
 
   const cspHeader = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://checkout.razorpay.com https://cdn-in.pagesense.io https://*.pagesense.io",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://checkout.razorpay.com https://cdn-in.pagesense.io https://*.pagesense.io https://connect.facebook.net",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn-in.pagesense.io https://*.pagesense.io",
     "img-src 'self' data: blob: https: http:",
     "media-src 'self' data: blob: https: http:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://www.google-analytics.com https://*.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://www.clarity.ms https://api.razorpay.com https://lumberjack.razorpay.com https://cdn-in.pagesense.io https://*.pagesense.io",
+    "connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://www.google-analytics.com https://*.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://www.clarity.ms https://api.razorpay.com https://lumberjack.razorpay.com https://cdn-in.pagesense.io https://*.pagesense.io https://www.facebook.com https://connect.facebook.net",
     "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   ].join('; ');
 

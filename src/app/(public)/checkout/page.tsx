@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, Coins } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
@@ -18,6 +18,7 @@ import { CouponInputCard } from '@/features/coupons/components/CouponInputCard';
 import { ShippingSummaryCard } from '@/features/shipping/components/ShippingSummaryCard';
 import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
 import { calculateMaxSpendableCoins } from '@/shared/config/rewards.config';
+import { trackMetaInitiateCheckout } from '@/shared/utils/meta-pixel';
 import { useCartStore, useRewardsStore } from '@/stores';
 
 const STEP_LABELS = [
@@ -197,6 +198,17 @@ function OrderSummary() {
 
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const hasTrackedCheckoutRef = useRef(false);
+
+  useEffect(() => {
+    if (hasTrackedCheckoutRef.current || availableItems.length === 0) return;
+    hasTrackedCheckoutRef.current = true;
+    trackMetaInitiateCheckout({
+      contentIds: availableItems.map((i) => i.productId),
+      numItems: availableItems.reduce((sum, item) => sum + item.quantity, 0),
+      value: availableItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    });
+  }, [availableItems]);
   const discountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0;
 
   const {

@@ -36,6 +36,7 @@ import { Drawer } from '@/components/ui/drawer';
 import { useToast } from '@/providers';
 import { FOOTWEAR_CONVERSION_CHART } from '@/shared/config/footwear-sizes';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import { trackMetaAddToCart, trackMetaViewContent } from '@/shared/utils/meta-pixel';
 import { normalizeProductPaymentMode } from '@/shared/utils/product-payment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
@@ -431,6 +432,18 @@ export function ProductDetailClient({
     : product.compareAtPrice
       ? Number(product.compareAtPrice)
       : null;
+
+  const trackedViewProductIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!product?.id || trackedViewProductIdRef.current === product.id) return;
+    trackedViewProductIdRef.current = product.id;
+    trackMetaViewContent({
+      contentId: product.id,
+      contentName: product.name,
+      categoryName: product.category?.name || null,
+      value: Number(activeVariant?.price ?? product.price ?? 0),
+    });
+  }, [product?.id, product?.name, product?.category?.name, product?.price, activeVariant?.price]);
   const discountPercent =
     compareAtPrice && compareAtPrice > price
       ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100)
@@ -527,6 +540,13 @@ export function ProductDetailClient({
       }
       return;
     }
+
+    trackMetaAddToCart({
+      contentId: product.id,
+      contentName: variantTitle,
+      value: price,
+      quantity: 1,
+    });
 
     await addItem({
       productId: product.id,
