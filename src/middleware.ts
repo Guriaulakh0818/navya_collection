@@ -20,7 +20,7 @@ const STORE_ORIGIN = CANONICAL_STORE_ORIGIN;
 const ADMIN_ORIGIN = CANONICAL_ADMIN_ORIGIN;
 const SELLER_ORIGIN = CANONICAL_SELLER_ORIGIN;
 
-const SELLER_SUBDOMAIN_STOREFRONT_EXACT = new Set([
+const PORTAL_SUBDOMAIN_STOREFRONT_EXACT = new Set([
   '/shops',
   '/category',
   '/product',
@@ -45,7 +45,7 @@ const SELLER_SUBDOMAIN_STOREFRONT_EXACT = new Set([
   '/terms-and-conditions',
 ]);
 
-const SELLER_SUBDOMAIN_STOREFRONT_PREFIXES = [
+const PORTAL_SUBDOMAIN_STOREFRONT_PREFIXES = [
   '/shop/',
   '/shops/',
   '/category/',
@@ -55,6 +55,22 @@ const SELLER_SUBDOMAIN_STOREFRONT_PREFIXES = [
   '/account/',
   '/city/',
 ];
+
+function resolvePortalStorefrontPath(pathname: string): string | null {
+  if (pathname === '/home') {
+    return '/';
+  }
+  if (pathname.startsWith('/shops/') && pathname.length > '/shops/'.length) {
+    return `/shop/${pathname.slice('/shops/'.length)}`;
+  }
+  if (
+    PORTAL_SUBDOMAIN_STOREFRONT_EXACT.has(pathname) ||
+    PORTAL_SUBDOMAIN_STOREFRONT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
+    return pathname;
+  }
+  return null;
+}
 
 const CUSTOMER_PROTECTED_PREFIXES = [
   '/account',
@@ -206,6 +222,12 @@ export default async function middleware(req: NextRequest) {
 
   // 6. Subdomain Landing & Path Normalization
   if (isAdminSubdomain) {
+    const storefrontPath = resolvePortalStorefrontPath(pathname);
+    if (storefrontPath) {
+      const targetUrl = new URL(storefrontPath, STORE_ORIGIN);
+      req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
+      return NextResponse.redirect(targetUrl, 307);
+    }
     if (pathname === '/' || pathname === '/dashboard') {
       const targetUrl = new URL('/admin/dashboard', req.url);
       req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
@@ -229,16 +251,9 @@ export default async function middleware(req: NextRequest) {
   }
 
   if (isSellerSubdomain) {
-    if (pathname === '/home') {
-      const targetUrl = new URL('/', STORE_ORIGIN);
-      req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
-      return NextResponse.redirect(targetUrl, 307);
-    }
-    if (
-      SELLER_SUBDOMAIN_STOREFRONT_EXACT.has(pathname) ||
-      SELLER_SUBDOMAIN_STOREFRONT_PREFIXES.some((prefix) => pathname.startsWith(prefix))
-    ) {
-      const targetUrl = new URL(pathname, STORE_ORIGIN);
+    const storefrontPath = resolvePortalStorefrontPath(pathname);
+    if (storefrontPath) {
+      const targetUrl = new URL(storefrontPath, STORE_ORIGIN);
       req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
       return NextResponse.redirect(targetUrl, 307);
     }
@@ -247,6 +262,18 @@ export default async function middleware(req: NextRequest) {
       req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
       return NextResponse.redirect(targetUrl, 307);
     }
+  }
+
+  // Normalize plural /shops/<slug> to canonical /shop/<slug> on primary storefront
+  if (
+    !isAdminSubdomain &&
+    !isSellerSubdomain &&
+    pathname.startsWith('/shops/') &&
+    pathname.length > '/shops/'.length
+  ) {
+    const targetUrl = new URL(`/shop/${pathname.slice('/shops/'.length)}`, req.url);
+    req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
+    return NextResponse.redirect(targetUrl, 308);
   }
 
   let effectivePathname = pathname;

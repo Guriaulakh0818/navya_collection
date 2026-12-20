@@ -379,6 +379,22 @@ export const SELLER_DICTIONARY = {
       hinglish: 'Ek hi Size / Ek hi Rang (No Variants)',
       hi: 'एक ही साइज़ / एक ही रंग (No Variants)',
     },
+    singleSizeHeading: {
+      en: 'Select the Available Size for this Item *',
+      hinglish: 'Product ka 1 Size Chunein (Category ke Hisab Se) *',
+      hi: 'इस प्रोडक्ट का उपलब्ध 1 साइज़ चुनें (कैटेगरी के अनुसार) *',
+    },
+    singleSizeHelper: {
+      en: 'Choose the exact size customers will receive (sizes automatically match the selected category: Shoes, Jeans/Pants, Shirts, Lehengas, Sarees, or Kids).',
+      hinglish:
+        'Jo 1 size aapke paas available hai woh chunein (Shoes me UK/US/EU, Pant/Jeans me waist, Shirt/Lehenga me S/M/L, Saree me Free Size automatically aayega).',
+      hi: 'ग्राहक को जो 1 साइज़ मिलेगा वह चुनें (जूतों में UK/US/EU, पैंट/जींस में कमर नंबर, शर्ट/लहंगा में S/M/L, साड़ी में Free Size अपने-आप दिखेगा)।',
+    },
+    singleColorHeading: {
+      en: 'Product Color (Optional — Single Color)',
+      hinglish: 'Product ka 1 Rang Chunein (Optional)',
+      hi: 'प्रोडक्ट का 1 रंग चुनें (वैकल्पिक)',
+    },
     variantSizeOnly: {
       en: 'Size Only Variants',
       hinglish: 'Alag-alag Sizes (S, M, L, XL...)',

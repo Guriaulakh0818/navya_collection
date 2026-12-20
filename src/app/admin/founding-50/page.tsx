@@ -23,6 +23,9 @@ import {
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
+
 interface FoundingMember {
   id: string;
   name: string;
@@ -59,6 +62,7 @@ interface AdminOverviewData {
 }
 
 export default function AdminFounding50Page() {
+  const currentHostname = useCurrentHostname();
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -568,14 +572,18 @@ export default function AdminFounding50Page() {
 
                     {/* Storefront Link */}
                     <td className="py-4 px-4 text-center">
-                      <Link
-                        href={`/shop/${member.slug}`}
+                      <a
+                        href={resolveStorefrontHref(
+                          `/shop/${member.slug || member.id}`,
+                          currentHostname,
+                        )}
                         target="_blank"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-slate-500 hover:text-navy font-bold text-xs p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
                       >
                         <span>View</span>
                         <ExternalLink className="w-3.5 h-3.5" />
-                      </Link>
+                      </a>
                     </td>
 
                     {/* Actions Column */}

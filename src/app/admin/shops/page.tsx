@@ -16,7 +16,9 @@ import Link from 'next/link';
 
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
 import { useToast } from '@/providers';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
 
 interface ShopData {
   id: string;
@@ -45,6 +47,10 @@ export default function AdminShopsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const { toast } = useToast();
+  const currentHostname = useCurrentHostname();
+
+  const getStorefrontUrl = (slug?: string, id?: string) =>
+    resolveStorefrontHref(`/shop/${slug || id || ''}`, currentHostname);
 
   useEffect(() => {
     async function loadShops() {
@@ -219,15 +225,20 @@ export default function AdminShopsPage() {
                 shops.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap font-bold text-navy">
-                      <Link
-                        href={`/shop/${s.slug}`}
-                        target="_blank"
-                        className="hover:text-orange transition-colors flex items-center gap-1"
-                      >
-                        {s.name} <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 inline" />
-                      </Link>
+                      {s.status === 'APPROVED' ? (
+                        <a
+                          href={getStorefrontUrl(s.slug, s.id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-orange transition-colors flex items-center gap-1"
+                        >
+                          {s.name} <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 inline" />
+                        </a>
+                      ) : (
+                        <span className="flex items-center gap-1 text-slate-600">{s.name}</span>
+                      )}
                       <span className="block text-[11px] text-slate-500 font-mono font-normal">
-                        /shop/{s.slug}
+                        /shop/{s.slug || s.id}
                       </span>
                     </td>
 
@@ -272,13 +283,23 @@ export default function AdminShopsPage() {
                             <Plus className="w-3.5 h-3.5" /> List Product
                           </Link>
                         )}
-                        <Link
-                          href={`/shop/${s.slug}`}
-                          target="_blank"
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 hover:text-navy transition-colors shadow-2xs"
-                        >
-                          Visit Storefront ↗
-                        </Link>
+                        {s.status === 'APPROVED' ? (
+                          <a
+                            href={getStorefrontUrl(s.slug, s.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-navy/5 text-navy border border-navy/20 hover:bg-navy/10 hover:text-navy transition-colors shadow-2xs"
+                          >
+                            Visit Storefront ↗
+                          </a>
+                        ) : (
+                          <span
+                            title="Public storefront becomes live once shop status is APPROVED"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+                          >
+                            Not Live Yet
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>

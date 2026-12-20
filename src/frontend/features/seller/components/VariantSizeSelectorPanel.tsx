@@ -10,6 +10,8 @@ import {
 interface VariantSizeSelectorPanelProps {
   headingLabel: string;
   systemBadge: string;
+  helperText?: string;
+  selectionMode?: 'multiple' | 'single';
   sizeOptions: string[];
   selectedSizes: string[];
   customSizeInput: string;
@@ -28,6 +30,8 @@ interface VariantSizeSelectorPanelProps {
 export function VariantSizeSelectorPanel({
   headingLabel,
   systemBadge,
+  helperText,
+  selectionMode = 'multiple',
   sizeOptions,
   selectedSizes,
   customSizeInput,
@@ -44,6 +48,7 @@ export function VariantSizeSelectorPanel({
 }: VariantSizeSelectorPanelProps) {
   const activeStdMeta = FOOTWEAR_SIZE_STANDARDS.find((s) => s.id === footwearStandard);
   const extraSelectedSizes = selectedSizes.filter((sz) => !sizeOptions.includes(sz));
+  const isSingle = selectionMode === 'single';
 
   return (
     <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
@@ -53,6 +58,8 @@ export function VariantSizeSelectorPanel({
         </label>
         <span className="text-[11px] text-navy font-bold">System: {systemBadge}</span>
       </div>
+
+      {helperText && <p className="text-[11px] text-slate-600 font-medium">{helperText}</p>}
 
       {isFootwear && (
         <div className="bg-white border border-slate-200 rounded-xl p-2.5 space-y-2">
@@ -126,7 +133,7 @@ export function VariantSizeSelectorPanel({
                   : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              {sz} {isSelected ? '✓' : '+'}
+              {sz} {isSelected ? '✓' : isSingle ? '' : '+'}
             </button>
           );
         })}

@@ -113,4 +113,37 @@ describe('Subdomain Routing Middleware (jiivaakart.com)', () => {
     expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('x-middleware-rewrite')).toBeNull();
   });
+
+  it('redirects admin.jiivaakart.com/shop/[slug] to https://jiivaakart.com/shop/[slug]', async () => {
+    const req = makeRequest('https://admin.jiivaakart.com/shop/arora-shoes');
+    const res = await middleware(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('https://jiivaakart.com/shop/arora-shoes');
+  });
+
+  it('normalizes legacy admin.jiivaakart.com/shops/[slug] to https://jiivaakart.com/shop/[slug]', async () => {
+    const req = makeRequest('https://admin.jiivaakart.com/shops/arora-shoes');
+    const res = await middleware(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('https://jiivaakart.com/shop/arora-shoes');
+  });
+
+  it('redirects admin.jiivaakart.com/product/[slug] and /home to main storefront', async () => {
+    const productReq = makeRequest('https://admin.jiivaakart.com/product/cotton-kurti');
+    const productRes = await middleware(productReq);
+    expect(productRes.status).toBe(307);
+    expect(productRes.headers.get('location')).toBe('https://jiivaakart.com/product/cotton-kurti');
+
+    const homeReq = makeRequest('https://admin.jiivaakart.com/home');
+    const homeRes = await middleware(homeReq);
+    expect(homeRes.status).toBe(307);
+    expect(homeRes.headers.get('location')).toBe('https://jiivaakart.com/');
+  });
+
+  it('normalizes plural /shops/[slug] on primary storefront to /shop/[slug]', async () => {
+    const req = makeRequest('https://jiivaakart.com/shops/arora-shoes');
+    const res = await middleware(req);
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('https://jiivaakart.com/shop/arora-shoes');
+  });
 });

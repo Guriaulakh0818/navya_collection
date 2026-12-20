@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { useCurrentHostname } from '@/frontend/hooks/use-storefront-url';
+import { resolveStorefrontHref } from '@/shared/utils/domain-urls';
 import { useAdminAuthStore } from '@/stores';
 
 const COLOR_HEX_MAP: Record<string, string> = {
@@ -80,6 +82,7 @@ export function ProductInspectionModal({
   onReject,
 }: ProductInspectionModalProps) {
   const user = useAdminAuthStore((s) => s.user);
+  const currentHostname = useCurrentHostname();
   const isSupervisor = String(user?.role || '').toUpperCase() === 'SUPERVISOR';
 
   const [activeTab, setActiveTab] = useState<'overview' | 'variants' | 'compliance' | 'seo'>(
@@ -248,9 +251,9 @@ export function ProductInspectionModal({
               <span className="px-3 py-1 text-[10px] font-extrabold rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 flex items-center gap-1 shadow-2xs">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> VERIFIED MERCHANT
               </span>
-              {shop.slug && (
+              {(shop.slug || shop.id) && (
                 <a
-                  href={`/shops/${shop.slug}`}
+                  href={resolveStorefrontHref(`/shop/${shop.slug || shop.id}`, currentHostname)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-2.5 py-1 text-[10px] font-bold text-navy bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg inline-flex items-center gap-1 transition-colors"

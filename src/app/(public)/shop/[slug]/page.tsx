@@ -31,12 +31,19 @@ interface ShopPageProps {
 
 const getApprovedShopBySlug = cache(async (slug: string) => {
   if (!slug) return null;
-  const cleanSlug = slug.toLowerCase().trim();
+  let decodedSlug = slug;
+  try {
+    decodedSlug = decodeURIComponent(slug);
+  } catch {
+    decodedSlug = slug;
+  }
+  const cleanSlug = decodedSlug.trim();
+  if (!cleanSlug) return null;
 
   try {
     const shop = await prisma.shop.findFirst({
       where: {
-        OR: [{ slug: cleanSlug }, { id: cleanSlug }],
+        OR: [{ slug: { equals: cleanSlug, mode: 'insensitive' } }, { id: cleanSlug }],
         status: 'APPROVED',
         deletedAt: null,
       },

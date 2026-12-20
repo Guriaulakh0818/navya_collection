@@ -284,7 +284,7 @@ export function ProductDetailClient({
 
   // Extract all unique colors present across variants
   const availableColors = useMemo(() => {
-    if (!product?.variants || product.variants.length <= 1) return [];
+    if (!product?.variants || product.variants.length === 0) return [];
     const colors: string[] = [];
     product.variants.forEach((v: any) => {
       const clr = getVColor(v);
@@ -297,7 +297,7 @@ export function ProductDetailClient({
 
   // Extract all unique sizes present across variants
   const availableSizes = useMemo(() => {
-    if (!product?.variants || product.variants.length <= 1) return [];
+    if (!product?.variants || product.variants.length === 0) return [];
     const sizes: string[] = [];
     product.variants.forEach((v: any) => {
       const sz = getVSize(v);
@@ -1051,10 +1051,12 @@ export function ProductDetailClient({
           </div>
 
           {/* Color & Size Variant Selection (Amazon / Myntra / Flipkart 1-line style) */}
-          {product.variants && product.variants.length > 1 && (
+          {(availableColors.length > 0 ||
+            availableSizes.length > 0 ||
+            (product.variants && product.variants.length > 1)) && (
             <div className="space-y-2 sm:space-y-2.5">
               {/* Color Row (1-line) */}
-              {availableColors.length > 1 && (
+              {availableColors.length > 0 && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-700">
@@ -1063,9 +1065,11 @@ export function ProductDetailClient({
                         {activeColor || 'Default'}
                       </strong>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-semibold">
-                      {availableColors.length} Colors
-                    </span>
+                    {availableColors.length > 1 && (
+                      <span className="text-[10px] text-slate-400 font-semibold">
+                        {availableColors.length} Colors
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none]">
                     {availableColors.map((clr) => {
@@ -1191,33 +1195,35 @@ export function ProductDetailClient({
               )}
 
               {/* Fallback Single-Row Chips if variants have neither clean colors nor sizes */}
-              {availableColors.length <= 1 && availableSizes.length <= 1 && (
-                <div className="space-y-1">
-                  <span className="text-xs font-bold text-slate-700">Select Option:</span>
-                  <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none]">
-                    {product.variants.map((v: any) => {
-                      const isSelected = selectedVariant === v.id;
-                      const isOut = (v.stock ?? 1) <= 0;
-                      const { main: label } = getCleanVariantLabel(v, product.name);
-                      return (
-                        <button
-                          key={v.id}
-                          type="button"
-                          disabled={isOut}
-                          onClick={() => setSelectedVariant(v.id)}
-                          className={`px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-lg border text-xs font-bold transition-all shrink-0 cursor-pointer active:scale-95 ${
-                            isSelected
-                              ? 'border-navy bg-navy text-white shadow-xs ring-2 ring-navy/20'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                          } ${isOut ? 'opacity-35 line-through cursor-not-allowed bg-slate-50' : ''}`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
+              {availableColors.length === 0 &&
+                availableSizes.length === 0 &&
+                product.variants.length > 1 && (
+                  <div className="space-y-1">
+                    <span className="text-xs font-bold text-slate-700">Select Option:</span>
+                    <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none]">
+                      {product.variants.map((v: any) => {
+                        const isSelected = selectedVariant === v.id;
+                        const isOut = (v.stock ?? 1) <= 0;
+                        const { main: label } = getCleanVariantLabel(v, product.name);
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            disabled={isOut}
+                            onClick={() => setSelectedVariant(v.id)}
+                            className={`px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-lg border text-xs font-bold transition-all shrink-0 cursor-pointer active:scale-95 ${
+                              isSelected
+                                ? 'border-navy bg-navy text-white shadow-xs ring-2 ring-navy/20'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                            } ${isOut ? 'opacity-35 line-through cursor-not-allowed bg-slate-50' : ''}`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </div>
           )}
 

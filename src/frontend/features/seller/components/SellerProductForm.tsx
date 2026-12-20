@@ -27,7 +27,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -64,6 +64,12 @@ import {
   RankedCategoryCandidate,
   SpotlightCurationItem,
 } from '@/shared/utils/auto-categorizer';
+import {
+  buildSingleProductVariants,
+  deriveVariantStateFromExisting,
+  ProductVariantMode,
+  SingleVariantInput,
+} from '@/shared/utils/single-variant-helper';
 import {
   mergeUniqueVariantImages,
   normalizeVariantImages,
@@ -128,7 +134,7 @@ const COLOR_HEX_MAP: Record<string, string> = {
   Multicolor: '#6366f1',
 };
 
-type VariantMode = 'NONE' | 'SIZE_ONLY' | 'COLOR_ONLY' | 'SIZE_AND_COLOR';
+type VariantMode = ProductVariantMode;
 
 /**
  * Automatically compresses an image file on the client before upload.
@@ -419,18 +425,22 @@ export function SellerProductForm({
 
   // Variant management state
   const initialVariants = initialData?.variants || [];
-  let initialMode: VariantMode = 'NONE';
-  if (initialVariants.length > 0) {
-    const hasSize = initialVariants.some((v: any) => v.size && v.size !== '');
-    const hasColor = initialVariants.some((v: any) => v.color && v.color !== '');
-    if (hasSize && hasColor) initialMode = 'SIZE_AND_COLOR';
-    else if (hasSize) initialMode = 'SIZE_ONLY';
-    else if (hasColor) initialMode = 'COLOR_ONLY';
-  }
+  const derivedInitialVariants = deriveVariantStateFromExisting(
+    initialVariants,
+    initialData?.color || '',
+    initialData?.attributes?.size || '',
+  );
+  const initialSingleVariantRef = useRef<SingleVariantInput | null>(
+    initialVariants.length === 1 ? initialVariants[0] : null,
+  );
 
-  const [variantMode, setVariantMode] = useState<VariantMode>(initialMode);
+  const [variantMode, setVariantMode] = useState<VariantMode>(derivedInitialVariants.mode);
+  const [singleSize, setSingleSize] = useState<string>(derivedInitialVariants.singleSize);
+  const [singleColor, setSingleColor] = useState<string>(derivedInitialVariants.singleColor);
+  const [singleCustomSizeInput, setSingleCustomSizeInput] = useState<string>('');
+  const [singleCustomColorInput, setSingleCustomColorInput] = useState<string>('');
   const [selectedColors, setSelectedColors] = useState<string[]>(
-    Array.from(new Set(initialVariants.map((v: any) => v.color).filter(Boolean))),
+    derivedInitialVariants.selectedColors,
   );
   const [colorPhotos, setColorPhotos] = useState<Record<string, string[]>>(() => {
     const initial: Record<string, string[]> = {};
@@ -443,7 +453,7 @@ export function SellerProductForm({
     return initial;
   });
   const [selectedSizes, setSelectedSizes] = useState<string[]>(
-    Array.from(new Set(initialVariants.map((v: any) => v.size).filter(Boolean))),
+    derivedInitialVariants.selectedSizes,
   );
   const [customColorInput, setCustomColorInput] = useState('');
   const [customSizeInput, setCustomSizeInput] = useState('');
@@ -747,22 +757,21 @@ export function SellerProductForm({
       setSelectedCategoryIds(Array.from(new Set(catIds)));
     }
 
-    if (loadedVariants.length > 0) {
-      const hasSize = loadedVariants.some((v: any) => v.size && v.size !== '');
-      const hasColor = loadedVariants.some((v: any) => v.color && v.color !== '');
-      if (hasSize && hasColor) setVariantMode('SIZE_AND_COLOR');
-      else if (hasSize) setVariantMode('SIZE_ONLY');
-      else if (hasColor) setVariantMode('COLOR_ONLY');
+    const derived = deriveVariantStateFromExisting(
+      loadedVariants,
+      initialData.color || '',
+      initialData.attributes?.size || '',
+    );
+    initialSingleVariantRef.current = loadedVariants.length === 1 ? loadedVariants[0] : null;
+    setVariantMode(derived.mode);
+    setSingleSize(derived.singleSize);
+    setSingleColor(derived.singleColor);
+    setSelectedColors(derived.selectedColors);
+    setSelectedSizes(derived.selectedSizes);
 
-      setSelectedColors(
-        Array.from(new Set(loadedVariants.map((v: any) => v.color).filter(Boolean))),
-      );
-      const loadedSizes = Array.from(
-        new Set(loadedVariants.map((v: any) => v.size).filter(Boolean)),
-      ) as string[];
-      setSelectedSizes(loadedSizes);
-      if (loadedSizes.length > 0) {
-        setFootwearStandard(inferFootwearStandardFromSizes(loadedSizes));
+    if (loadedVariants.length > 0) {
+      if (derived.selectedSizes.length > 0) {
+        setFootwearStandard(inferFootwearStandardFromSizes(derived.selectedSizes));
       }
       const loadedColorPhotos: Record<string, string[]> = {};
       loadedVariants.forEach((v: any) => {
@@ -928,22 +937,21 @@ export function SellerProductForm({
             setSelectedCategoryIds(Array.from(new Set(catIds)));
           }
 
-          if (loadedVariants.length > 0) {
-            const hasSize = loadedVariants.some((v: any) => v.size && v.size !== '');
-            const hasColor = loadedVariants.some((v: any) => v.color && v.color !== '');
-            if (hasSize && hasColor) setVariantMode('SIZE_AND_COLOR');
-            else if (hasSize) setVariantMode('SIZE_ONLY');
-            else if (hasColor) setVariantMode('COLOR_ONLY');
+          const derived = deriveVariantStateFromExisting(
+            loadedVariants,
+            prod.color || '',
+            prod.attributes?.size || '',
+          );
+          initialSingleVariantRef.current = loadedVariants.length === 1 ? loadedVariants[0] : null;
+          setVariantMode(derived.mode);
+          setSingleSize(derived.singleSize);
+          setSingleColor(derived.singleColor);
+          setSelectedColors(derived.selectedColors);
+          setSelectedSizes(derived.selectedSizes);
 
-            setSelectedColors(
-              Array.from(new Set(loadedVariants.map((v: any) => v.color).filter(Boolean))),
-            );
-            const loadedSizes = Array.from(
-              new Set(loadedVariants.map((v: any) => v.size).filter(Boolean)),
-            ) as string[];
-            setSelectedSizes(loadedSizes);
-            if (loadedSizes.length > 0) {
-              setFootwearStandard(inferFootwearStandardFromSizes(loadedSizes));
+          if (loadedVariants.length > 0) {
+            if (derived.selectedSizes.length > 0) {
+              setFootwearStandard(inferFootwearStandardFromSizes(derived.selectedSizes));
             }
             const loadedColorPhotos: Record<string, string[]> = {};
             loadedVariants.forEach((v: any) => {
@@ -995,6 +1003,8 @@ export function SellerProductForm({
             (parsed.formData.images && parsed.formData.images.length > 0) ||
             (parsed.selectedColors && parsed.selectedColors.length > 0) ||
             (parsed.selectedSizes && parsed.selectedSizes.length > 0) ||
+            (parsed.singleSize && parsed.singleSize.trim()) ||
+            (parsed.singleColor && parsed.singleColor.trim()) ||
             (parsed.formData.attributes && Object.keys(parsed.formData.attributes).length > 0),
           );
 
@@ -1011,6 +1021,13 @@ export function SellerProductForm({
               setSelectedCategoryIds(parsed.selectedCategoryIds);
             }
             if (parsed.variantMode) setVariantMode(parsed.variantMode);
+            if (typeof parsed.singleSize === 'string') {
+              setSingleSize(parsed.singleSize);
+              if (parsed.singleSize.trim()) {
+                setFootwearStandard(inferFootwearStandardFromSizes([parsed.singleSize.trim()]));
+              }
+            }
+            if (typeof parsed.singleColor === 'string') setSingleColor(parsed.singleColor);
             if (Array.isArray(parsed.selectedColors)) setSelectedColors(parsed.selectedColors);
             if (parsed.colorPhotos) setColorPhotos(normalizeColorPhotosMap(parsed.colorPhotos));
             if (Array.isArray(parsed.selectedSizes)) {
@@ -1049,6 +1066,8 @@ export function SellerProductForm({
       (formData.images && formData.images.length > 0) ||
       selectedColors.length > 0 ||
       selectedSizes.length > 0 ||
+      singleSize.trim().length > 0 ||
+      singleColor.trim().length > 0 ||
       (formData.attributes && Object.keys(formData.attributes).length > 0),
     );
 
@@ -1084,6 +1103,8 @@ export function SellerProductForm({
           },
           selectedCategoryIds,
           variantMode,
+          singleSize,
+          singleColor,
           selectedColors,
           colorPhotos,
           selectedSizes,
@@ -1112,6 +1133,8 @@ export function SellerProductForm({
     formData,
     selectedCategoryIds,
     variantMode,
+    singleSize,
+    singleColor,
     selectedColors,
     colorPhotos,
     selectedSizes,
@@ -1160,6 +1183,8 @@ export function SellerProductForm({
             },
             selectedCategoryIds,
             variantMode,
+            singleSize,
+            singleColor,
             selectedColors,
             colorPhotos,
             selectedSizes,
@@ -1183,6 +1208,8 @@ export function SellerProductForm({
     formData,
     selectedCategoryIds,
     variantMode,
+    singleSize,
+    singleColor,
     selectedColors,
     colorPhotos,
     selectedSizes,
@@ -1198,7 +1225,12 @@ export function SellerProductForm({
       setFormData(getDefaultFormData(initialData));
       setSelectedCategoryIds(['cat_women_sarees']);
       setHasManualCategorySelection(Boolean(initialData));
+      initialSingleVariantRef.current = null;
       setVariantMode('NONE');
+      setSingleSize('');
+      setSingleColor('');
+      setSingleCustomSizeInput('');
+      setSingleCustomColorInput('');
       setSelectedColors([]);
       setColorPhotos({});
       setSelectedSizes([]);
@@ -1460,7 +1492,10 @@ export function SellerProductForm({
             (formData as any).work_type ||
             formData.attributes?.pattern ||
             formData.attributes?.work_type,
-          color: selectedColors.length > 0 ? selectedColors.join(', ') : formData.color,
+          color:
+            selectedColors.length > 0
+              ? selectedColors.join(', ')
+              : singleColor.trim() || formData.color,
           occasion: formData.occasion || formData.attributes?.occasion,
           attributes: formData.attributes,
           currentDescription: formData.description,
@@ -2069,9 +2104,55 @@ export function SellerProductForm({
     setCustomSizeInput('');
   };
 
+  const handleSelectSingleSize = (size: string) => {
+    setSingleSize((prev) => (prev === size ? '' : size));
+  };
+
+  const handleAddSingleCustomSize = () => {
+    const clean = singleCustomSizeInput.trim();
+    if (!clean) return;
+    setSingleSize(clean);
+    setSingleCustomSizeInput('');
+  };
+
+  const handleSelectSingleColor = (color: string) => {
+    setSingleColor((prev) => {
+      const next = prev === color ? '' : color;
+      setFormData((fd) => ({ ...fd, color: next }));
+      return next;
+    });
+  };
+
+  const handleAddSingleCustomColor = () => {
+    const clean = singleCustomColorInput.trim();
+    if (!clean) return;
+    setSingleColor(clean);
+    setFormData((fd) => ({ ...fd, color: clean }));
+    setSingleCustomColorInput('');
+  };
+
   const handleVariantModeChange = (mode: VariantMode) => {
+    if (mode === 'NONE') {
+      if (!singleSize && selectedSizes.length > 0) {
+        setSingleSize(selectedSizes[0]);
+      }
+      if (!singleColor && selectedColors.length > 0) {
+        setSingleColor(selectedColors[0]);
+      }
+      setVariantMode('NONE');
+      rebuildVariants('NONE', selectedColors, selectedSizes, formData.price, formData.stock);
+      return;
+    }
+
+    const nextColors =
+      selectedColors.length === 0 && singleColor.trim() ? [singleColor.trim()] : selectedColors;
+    const nextSizes =
+      selectedSizes.length === 0 && singleSize.trim() ? [singleSize.trim()] : selectedSizes;
+    if (nextColors !== selectedColors) setSelectedColors(nextColors);
+    if (nextSizes !== selectedSizes) setSelectedSizes(nextSizes);
+
     setVariantMode(mode);
-    rebuildVariants(mode, selectedColors, selectedSizes, formData.price, formData.stock);
+    rebuildVariants(mode, nextColors, nextSizes, formData.price, formData.stock);
   };
 
   const handleRemoveVariantRow = (index: number) => {
@@ -2138,6 +2219,15 @@ export function SellerProductForm({
         );
         return;
       }
+    }
+
+    const targetStatus = explicitStatus || formData.status;
+    if (variantMode === 'NONE' && targetStatus !== 'draft' && !singleSize.trim()) {
+      showToast(
+        'Please select the available 1 size for this product in Section 6 (e.g. UK 8, 32, M, or Free Size).',
+        'error',
+      );
+      return;
     }
 
     setIsSubmitting(true);
@@ -2253,34 +2343,56 @@ export function SellerProductForm({
         images: sanitizedImages,
       }));
 
-      // Normalize variants images
-      const normalizedVariants = (formData.variants || []).map((v: any) => {
-        const rawVariantImgs = normalizeVariantImages(v).map((url) => {
-          if (url.startsWith('data:')) {
-            const matched = sanitizedImages.find(
-              (si: any) => si.imageUrl && !si.imageUrl.startsWith('data:'),
-            );
-            return matched ? matched.imageUrl : '';
-          }
-          return url;
-        });
-        const cleanVariantImgs = mergeUniqueVariantImages(rawVariantImgs, []);
-        const vImgUrl = cleanVariantImgs[0] || '';
-        return {
-          ...v,
-          price: Number(v.price) || Number(formData.price),
-          compareAtPrice:
-            v.compareAtPrice && Number(v.compareAtPrice) > 0 ? Number(v.compareAtPrice) : undefined,
-          costPrice: v.costPrice && Number(v.costPrice) > 0 ? Number(v.costPrice) : undefined,
-          stock: Number(v.stock) || 0,
-          images: cleanVariantImgs,
-          imageUrl: vImgUrl,
-        };
-      });
+      // Normalize variants images (or synthesize single-size/color variant in NONE mode)
+      const normalizedVariants =
+        variantMode === 'NONE'
+          ? buildSingleProductVariants({
+              existingVariant: initialSingleVariantRef.current,
+              singleSize,
+              singleColor: singleColor.trim() || formData.color || '',
+              price: Number(formData.price),
+              compareAtPrice:
+                formData.compareAtPrice && Number(formData.compareAtPrice) > 0
+                  ? Number(formData.compareAtPrice)
+                  : undefined,
+              stock: Number(formData.stock),
+              galleryImageUrls: sanitizedImages.map((img: any) => img.imageUrl),
+            })
+          : (formData.variants || []).map((v: any) => {
+              const rawVariantImgs = normalizeVariantImages(v).map((url) => {
+                if (url.startsWith('data:')) {
+                  const matched = sanitizedImages.find(
+                    (si: any) => si.imageUrl && !si.imageUrl.startsWith('data:'),
+                  );
+                  return matched ? matched.imageUrl : '';
+                }
+                return url;
+              });
+              const cleanVariantImgs = mergeUniqueVariantImages(rawVariantImgs, []);
+              const vImgUrl = cleanVariantImgs[0] || '';
+              return {
+                ...v,
+                price: Number(v.price) || Number(formData.price),
+                compareAtPrice:
+                  v.compareAtPrice && Number(v.compareAtPrice) > 0
+                    ? Number(v.compareAtPrice)
+                    : undefined,
+                costPrice: v.costPrice && Number(v.costPrice) > 0 ? Number(v.costPrice) : undefined,
+                stock: Number(v.stock) || 0,
+                images: cleanVariantImgs,
+                imageUrl: vImgUrl,
+              };
+            });
+
+      const resolvedProductColor =
+        variantMode === 'NONE'
+          ? singleColor.trim() || formData.color || undefined
+          : formData.color || undefined;
 
       const payload = {
         ...formData,
         ...(adminShopMode && resolvedTargetShopId ? { shopId: resolvedTargetShopId } : {}),
+        color: resolvedProductColor,
         images: sanitizedImages,
         status: explicitStatus || formData.status,
         categoryId: effectiveCategoryId,
@@ -4175,6 +4287,148 @@ export function SellerProductForm({
           ))}
         </div>
 
+        {variantMode === 'NONE' && (
+          <div className="space-y-4 pt-2">
+            <VariantSizeSelectorPanel
+              headingLabel={`${t('form.singleSizeHeading', 'Select the Available Size for this Item *')} (${
+                isFootwearProduct
+                  ? `${FOOTWEAR_AUDIENCES.find((a) => a.id === footwearAudience)?.label || 'Footwear'} — ${
+                      FOOTWEAR_SIZE_STANDARDS.find((s) => s.id === footwearStandard)?.label ||
+                      'UK / IND'
+                    }`
+                  : SIZE_SYSTEMS[activeTemplate.sizeSystemId]?.name
+              })`}
+              systemBadge={
+                isFootwearProduct
+                  ? `FOOTWEAR_${footwearAudience}_${footwearStandard}`
+                  : activeTemplate.sizeSystemId
+              }
+              helperText={t(
+                'form.singleSizeHelper',
+                'Choose the exact size customers will receive (sizes automatically match the selected category: Shoes, Jeans/Pants, Shirts, Lehengas, Sarees, or Kids).',
+              )}
+              selectionMode="single"
+              sizeOptions={activeSizeOptions}
+              selectedSizes={singleSize ? [singleSize] : []}
+              customSizeInput={singleCustomSizeInput}
+              customPlaceholder={
+                isFootwearProduct
+                  ? 'Custom shoe size (e.g. UK 8.5, US 9.5, EU 41.5, 26.5 CM)'
+                  : t(
+                      'form.customSizePlaceholder',
+                      'Custom size (e.g. Free Size, 5.5m + 0.8m Blouse, Semi-Stitched)',
+                    )
+              }
+              addButtonLabel={t('form.addSizeBtn', 'Add Size')}
+              isFootwear={isFootwearProduct}
+              footwearStandard={footwearStandard}
+              footwearAudience={footwearAudience}
+              onChangeFootwearStandard={setFootwearStandard}
+              onChangeFootwearAudience={setFootwearAudience}
+              onToggleSize={handleSelectSingleSize}
+              onChangeCustomSizeInput={setSingleCustomSizeInput}
+              onAddCustomSize={handleAddSingleCustomSize}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs bg-white border-slate-200">
+              {singleSize ? (
+                <div className="flex items-center gap-2 text-emerald-700 font-bold">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    Selected Product Size: <strong className="text-navy">{singleSize}</strong>
+                  </span>
+                </div>
+              ) : (
+                <span className="text-amber-700 font-bold">
+                  Please select the 1 available size above before publishing this product.
+                </span>
+              )}
+              {singleSize && (
+                <button
+                  type="button"
+                  onClick={() => setSingleSize('')}
+                  className="text-[11px] font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
+                >
+                  Clear Size
+                </button>
+              )}
+            </div>
+
+            {/* Single Product Color (Optional) */}
+            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block font-bold text-navy uppercase tracking-wider text-xs">
+                  {t('form.singleColorHeading', 'Product Color (Optional — Single Color)')}
+                </label>
+                {singleColor && (
+                  <span className="text-[11px] font-bold text-navy">
+                    Selected Color: <span className="text-orange">{singleColor}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {COMMON_COLORS.map((clr) => {
+                  const isSelected = singleColor === clr;
+                  const hex = COLOR_HEX_MAP[clr] || '#94a3b8';
+                  return (
+                    <button
+                      key={clr}
+                      type="button"
+                      onClick={() => handleSelectSingleColor(clr)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-navy text-white shadow-xs ring-2 ring-navy/20'
+                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-black/10 shrink-0"
+                        style={{ backgroundColor: hex }}
+                      />
+                      {clr} {isSelected ? '✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {singleColor && !COMMON_COLORS.includes(singleColor) && (
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-[10px] font-bold text-slate-500">Custom Color:</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSingleColor(singleColor)}
+                    className="px-2.5 py-1 rounded-lg bg-navy text-white font-bold text-[11px] cursor-pointer hover:bg-rose-600 transition-colors"
+                    title="Click to remove color"
+                  >
+                    {singleColor} ✕
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  placeholder="Custom color (e.g. Rust Orange, Teal Green)"
+                  value={singleCustomColorInput}
+                  onChange={(e) => setSingleCustomColorInput(e.target.value)}
+                  onKeyDown={(e) =>
+                    e.key === 'Enter' && (e.preventDefault(), handleAddSingleCustomColor())
+                  }
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 font-medium focus:outline-none min-w-[230px]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSingleCustomColor}
+                  className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl cursor-pointer"
+                >
+                  {t('form.addColorBtn', 'Add Color')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {variantMode !== 'NONE' && (
           <div className="space-y-6 pt-2">
             {/* =========================================================================
@@ -4996,7 +5250,7 @@ export function SellerProductForm({
         </div>
       </div>
 
-      {/* AI Studio Enhancer Modal (Powered by Bria AI) */}
+      {/* AI Studio Enhancer Modal (Bria Product Shot & Studio Cutout) */}
       <AiStudioEnhancerModal
         isOpen={isAiStudioModalOpen}
         onClose={() => {
@@ -5004,6 +5258,8 @@ export function SellerProductForm({
           setAiStudioTargetUrl(undefined);
         }}
         initialImageUrl={aiStudioTargetUrl}
+        productName={formData.name}
+        productCategory={activeTemplate?.name}
         onApply={handleApplyStudioEnhancedPhoto}
       />
     </form>
