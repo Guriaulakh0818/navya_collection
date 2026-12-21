@@ -1,5 +1,7 @@
 import { CustomerShippingService } from '@/backend/services/shipping/customer-shipping.service';
 import { prisma } from '@/lib/prisma';
+import { isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { resolveEffectiveProductTaxRate } from '@/shared/utils/product-gst';
 
 import { CartRepository } from '../repositories/cart.repository';
 import { AddToCartInput, MergeCartInput, UpdateCartItemInput } from '../schemas/cart.schema';
@@ -100,10 +102,15 @@ export class CartService {
           shopName: item.product.shop?.name || null,
           shopSlug: item.product.shop?.slug || null,
           shopLogo: item.product.shop?.logo || null,
-          taxRate:
-            item.product.taxRate !== undefined && item.product.taxRate !== null
-              ? Number(item.product.taxRate)
-              : undefined,
+          taxRate: resolveEffectiveProductTaxRate({
+            sellerHasGst: isShopGstRegistered(item.product.shop),
+            storedTaxRate: item.product.taxRate,
+            name: item.product.name,
+            categoryName: item.product.category?.name,
+            categorySlug: item.product.category?.slug,
+            price: itemPrice,
+          }),
+          hsnCode: item.product.hsnCode || null,
           sku: item.variant?.sku || item.product.sku,
           price: itemPrice,
           compareAtPrice: itemCompareAtPrice,

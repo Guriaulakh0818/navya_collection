@@ -20,6 +20,7 @@ export const verifyOtpSchema = z.object({
     .toLowerCase()
     .email('Please enter a valid email address'),
   otp: z.string().min(1, 'OTP code is required').trim().length(6, 'OTP must be 6 digits'),
+  referralCode: z.string().trim().max(40).optional().nullable(),
 });
 
 export const loginSchema = z.object({

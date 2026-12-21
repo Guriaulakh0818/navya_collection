@@ -201,6 +201,14 @@ export const CheckoutProvider: React.FC<{
             discount,
             shipping: currentShipping,
             couponCode: activeCoupon?.code || undefined,
+            items: items.map((i) => ({
+              productId: i.productId,
+              variantId: i.variantId || undefined,
+              shopId: (i as any).shopId || undefined,
+              name: i.name,
+              price: i.price,
+              quantity: i.quantity,
+            })),
           }),
         });
 

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 
+import { POST as checkReferralEligibility } from '../../src/app/api/v1/auth/referral-eligibility/route';
 import { AdminRewardsService } from '../../src/backend/services/admin-rewards.service';
 import { ReferralService } from '../../src/backend/services/referral.service';
 import { CouponRepository } from '../../src/frontend/features/coupons/repositories/coupon.repository';
@@ -164,5 +166,58 @@ describe('Refer & Earn Security, Attribution & Coin Cap Suite', () => {
     const limitedWallet = calculateMaxSpendableCoins(1000, 300, 0.1, 25);
     expect(limitedWallet.spendableCoins).toBe(300);
     expect(limitedWallet.discountInr).toBe(30);
+  });
+
+  it('normalizes JIIVAA- prefix and attributes eligible zero-order sign-in users via tryAttributeOnSignIn', async () => {
+    const spy = vi.spyOn(ReferralService, 'recordFriendJoined').mockResolvedValueOnce({
+      success: true,
+      message: '🎉 Invite linked!',
+      coinsCredited: 0,
+      discountInr: 50,
+    });
+
+    const linked = await ReferralService.tryAttributeOnSignIn({
+      rawCode: 'jiivaa-gurvi3fa',
+      userId: 'user-new-99',
+      userName: 'Aarav',
+    });
+
+    expect(spy).toHaveBeenCalledWith({
+      code: 'GURVI3FA',
+      friendName: 'Aarav',
+      friendUserId: 'user-new-99',
+    });
+    expect(linked.linked).toBe(true);
+    expect(linked.code).toBe('GURVI3FA');
+
+    const emptyRes = await ReferralService.tryAttributeOnSignIn({
+      rawCode: '  ',
+      userId: 'user-new-99',
+    });
+    expect(emptyRes.linked).toBe(false);
+  });
+
+  it('marks brand-new Gmail as eligible and returning Gmail as ineligible in /api/v1/auth/referral-eligibility', async () => {
+    vi.spyOn(prisma.user, 'findFirst').mockResolvedValueOnce(null);
+    const newReq = new NextRequest('http://localhost:3000/api/v1/auth/referral-eligibility', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
+      body: JSON.stringify({ email: 'brandnew.shopper@gmail.com' }),
+    });
+    const newRes = await checkReferralEligibility(newReq);
+    const newJson = await newRes.json();
+    expect(newRes.status).toBe(200);
+    expect(newJson.data?.isFirstTimeUser).toBe(true);
+
+    vi.spyOn(prisma.user, 'findFirst').mockResolvedValueOnce({ id: 'existing_user_1' } as any);
+    const returningReq = new NextRequest('http://localhost:3000/api/v1/auth/referral-eligibility', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.11' },
+      body: JSON.stringify({ email: 'already.registered@gmail.com' }),
+    });
+    const returningRes = await checkReferralEligibility(returningReq);
+    const returningJson = await returningRes.json();
+    expect(returningRes.status).toBe(200);
+    expect(returningJson.data?.isFirstTimeUser).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { hasValidGst, resolveShopEffectiveGstin } from '@/shared/utils/gst-eligibility';
 
 export interface TaxRuleConfig {
   id: string;
@@ -81,9 +82,9 @@ export class TaxRepository {
       });
 
       for (const shop of shops) {
-        const gstin = (shop.gstin || shop.sellerProfile?.gstin || '').trim();
-        // Valid GSTIN in India is 15 alphanumeric characters
-        const isRegistered = Boolean(gstin && gstin.length >= 10);
+        const gstin = resolveShopEffectiveGstin(shop);
+        // Valid GSTIN in India is strict 15-char alphanumeric format
+        const isRegistered = Boolean(gstin && hasValidGst(gstin));
         profileMap.set(shop.id, {
           shopId: shop.id,
           shopName: shop.name,

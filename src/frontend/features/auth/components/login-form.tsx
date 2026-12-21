@@ -4,10 +4,12 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Gift,
   Heart,
   Mail,
   RotateCw,
   ShoppingBag,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -42,6 +44,36 @@ function parseOtpError(msg: string): { title: string; detail?: string } {
   };
 }
 
+function normalizeReferralInput(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/^JIIVAA-/, '')
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+function persistReferralSelection(code: string | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (code) {
+      localStorage.setItem('jiivaa_referral_code', code);
+      sessionStorage.setItem('jiivaa_referral_code', code);
+      document.cookie = `jiivaa_referral_code=${encodeURIComponent(code)}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+    } else {
+      localStorage.removeItem('jiivaa_referral_code');
+      sessionStorage.removeItem('jiivaa_referral_code');
+      document.cookie = 'jiivaa_referral_code=; path=/; max-age=0; SameSite=Lax';
+    }
+  } catch {}
+}
+
+type VerifiedReferralInfo = {
+  code: string;
+  referrerName: string;
+  discountInr: number;
+  minOrderInr: number;
+};
+
 export function LoginForm({ initialUser }: LoginFormProps) {
   const { user: authUser, logout } = useAuth();
   const storeUser = useAuthStore((s) => s.user);
@@ -65,9 +97,78 @@ export function LoginForm({ initialUser }: LoginFormProps) {
   const [otpErrorMessage, setOtpErrorMessage] = useState<string | null>(null);
   const [cartReason, setCartReason] = useState(false);
   const [wishlistReason, setWishlistReason] = useState(false);
+  const [emailEligibility, setEmailEligibility] = useState<
+    'unknown' | 'checking' | 'first_time' | 'returning'
+  >('unknown');
+  const [hasExplicitRefLink, setHasExplicitRefLink] = useState(false);
+  const [showReferralInput, setShowReferralInput] = useState(false);
+  const [referralCodeInput, setReferralCodeInput] = useState('');
+  const [referralStatus, setReferralStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>(
+    'idle',
+  );
+  const [verifiedReferral, setVerifiedReferral] = useState<VerifiedReferralInfo | null>(null);
+  const [referralError, setReferralError] = useState<string | null>(null);
 
   const router = useRouter();
   const { toast } = useToast();
+
+  const resolveReferralInput = async (rawCode: string): Promise<VerifiedReferralInfo | null> => {
+    const clean = normalizeReferralInput(rawCode);
+    if (!clean) {
+      setReferralStatus('idle');
+      setVerifiedReferral(null);
+      setReferralError(null);
+      persistReferralSelection(null);
+      return null;
+    }
+    if (clean.length < 5) {
+      setReferralStatus('invalid');
+      setVerifiedReferral(null);
+      setReferralError('Referral code must be at least 5 letters/digits (e.g. GURVI3FA).');
+      return null;
+    }
+
+    setReferralStatus('checking');
+    setReferralError(null);
+    try {
+      const res = await fetch(`/api/v1/referral/resolve?code=${encodeURIComponent(clean)}`);
+      const json = await res.json().catch(() => null);
+      if (json?.success && json?.data?.valid && json?.data?.referrerUserId) {
+        const info: VerifiedReferralInfo = {
+          code: String(json.data.code || clean),
+          referrerName: String(json.data.referrerName || 'A Boutique Friend'),
+          discountInr: Number(json.data.discountInr || 50),
+          minOrderInr: Number(json.data.minOrderInr || 499),
+        };
+        setVerifiedReferral(info);
+        setReferralCodeInput(info.code);
+        setReferralStatus('valid');
+        setReferralError(null);
+        persistReferralSelection(info.code);
+        return info;
+      }
+
+      setVerifiedReferral(null);
+      setReferralStatus('invalid');
+      setReferralError(
+        'Referral code not found. Please check spelling or Clear to sign in without a code.',
+      );
+      return null;
+    } catch {
+      setReferralStatus('invalid');
+      setReferralError('Could not verify referral code right now. Try again or clear.');
+      return null;
+    }
+  };
+
+  const handleClearReferral = () => {
+    setReferralCodeInput('');
+    setVerifiedReferral(null);
+    setReferralStatus('idle');
+    setReferralError(null);
+    setShowReferralInput(false);
+    persistReferralSelection(null);
+  };
 
   // Handle 60-second resend countdown timer
   useEffect(() => {
@@ -108,8 +209,68 @@ export function LoginForm({ initialUser }: LoginFormProps) {
         setStep('otp');
         setEmail(savedEmail);
       }
+
+      const cookieRefMatch = document.cookie.match(/jiivaa_referral_code=([^;]+)/);
+      const urlRefParam = params.get('ref');
+      const prefilledRef = normalizeReferralInput(
+        urlRefParam ||
+          localStorage.getItem('jiivaa_referral_code') ||
+          sessionStorage.getItem('jiivaa_referral_code') ||
+          (cookieRefMatch && cookieRefMatch[1] ? decodeURIComponent(cookieRefMatch[1]) : ''),
+      );
+      if (prefilledRef) {
+        setHasExplicitRefLink(true);
+        setShowReferralInput(true);
+        setReferralCodeInput(prefilledRef);
+        void resolveReferralInput(prefilledRef);
+      }
     }
   }, [activeUser]);
+
+  // Check whether entered email is a first-time login (show referral button ONLY on 1st-time login)
+  useEffect(() => {
+    const cleaned = email.trim().toLowerCase();
+    const isValidFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned);
+    if (!cleaned || !isValidFormat) {
+      setEmailEligibility('unknown');
+      return;
+    }
+
+    let cancelled = false;
+    setEmailEligibility('checking');
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/v1/auth/referral-eligibility', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleaned }),
+        });
+        const json = await res.json().catch(() => null);
+        if (cancelled) return;
+        if (res.ok && json?.success && typeof json?.data?.isFirstTimeUser === 'boolean') {
+          if (json.data.isFirstTimeUser) {
+            setEmailEligibility('first_time');
+          } else {
+            setEmailEligibility('returning');
+            setShowReferralInput(false);
+            setReferralCodeInput('');
+            setVerifiedReferral(null);
+            setReferralStatus('idle');
+            setReferralError(null);
+          }
+        } else {
+          setEmailEligibility('unknown');
+        }
+      } catch {
+        if (!cancelled) setEmailEligibility('unknown');
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [email]);
 
   const handleSendOtp = async (e?: React.SyntheticEvent) => {
     if (e) {
@@ -132,6 +293,48 @@ export function LoginForm({ initialUser }: LoginFormProps) {
         toast('Please enter a valid email address.', 'error');
       } catch {}
       return;
+    }
+
+    let resolvedEligibility = emailEligibility;
+    if (resolvedEligibility === 'unknown' || resolvedEligibility === 'checking') {
+      try {
+        const eligRes = await fetch('/api/v1/auth/referral-eligibility', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanedEmail }),
+        });
+        const eligJson = await eligRes.json().catch(() => null);
+        if (
+          eligRes.ok &&
+          eligJson?.success &&
+          typeof eligJson?.data?.isFirstTimeUser === 'boolean'
+        ) {
+          resolvedEligibility = eligJson.data.isFirstTimeUser ? 'first_time' : 'returning';
+          setEmailEligibility(resolvedEligibility);
+        }
+      } catch {}
+    }
+
+    if (resolvedEligibility === 'returning') {
+      setShowReferralInput(false);
+      setReferralCodeInput('');
+      setVerifiedReferral(null);
+      setReferralStatus('idle');
+      setReferralError(null);
+    } else {
+      const cleanedRef = normalizeReferralInput(referralCodeInput);
+      if (cleanedRef && (!verifiedReferral || verifiedReferral.code !== cleanedRef)) {
+        const resolved = await resolveReferralInput(cleanedRef);
+        if (!resolved) {
+          try {
+            toast(
+              'Entered referral code is invalid. Fix it or click Clear to sign in normally.',
+              'error',
+            );
+          } catch {}
+          return;
+        }
+      }
     }
 
     setIsSubmitting(true);
@@ -217,12 +420,16 @@ export function LoginForm({ initialUser }: LoginFormProps) {
     setOtpError(false);
     setOtpErrorMessage(null);
 
-    const storedReferral =
-      typeof window !== 'undefined'
-        ? localStorage.getItem('jiivaa_referral_code') ||
-          sessionStorage.getItem('jiivaa_referral_code') ||
-          new URLSearchParams(window.location.search).get('ref')
-        : null;
+    const isReturningUser = emailEligibility === 'returning';
+    const storedReferral = isReturningUser
+      ? null
+      : verifiedReferral?.code ||
+        normalizeReferralInput(referralCodeInput) ||
+        (typeof window !== 'undefined'
+          ? localStorage.getItem('jiivaa_referral_code') ||
+            sessionStorage.getItem('jiivaa_referral_code') ||
+            new URLSearchParams(window.location.search).get('ref')
+          : null);
 
     try {
       const res = await fetch('/api/v1/auth/verify-otp', {
@@ -241,13 +448,25 @@ export function LoginForm({ initialUser }: LoginFormProps) {
         if (typeof window !== 'undefined') {
           sessionStorage.removeItem('navya_login_step');
           sessionStorage.removeItem('navya_login_email');
-          if (json.isNewUser) {
+          if (json.referralLinked && storedReferral) {
+            const cleanLinked = normalizeReferralInput(storedReferral);
+            persistReferralSelection(cleanLinked);
+            sessionStorage.removeItem('jiivaa_just_signed_up');
+            localStorage.removeItem('jiivaa_show_referral_prompt');
+            sessionStorage.setItem(`jiivaa_referee_welcomed_${cleanLinked}`, 'true');
+          } else if (json.isNewUser) {
             sessionStorage.setItem('jiivaa_just_signed_up', 'true');
             localStorage.setItem('jiivaa_show_referral_prompt', 'true');
           }
         }
         try {
-          toast('Verification successful! Welcome to JiivaaKart.', 'success');
+          if (json.referralLinked && json.referralMessage) {
+            toast(json.referralMessage, 'success');
+          } else if (json.referralMessage && !json.referralLinked) {
+            toast(json.referralMessage, 'info');
+          } else {
+            toast('Verification successful! Welcome to JiivaaKart.', 'success');
+          }
         } catch {}
         if (json.user) {
           useAuthStore.getState().setUser(json.user);
@@ -385,11 +604,20 @@ export function LoginForm({ initialUser }: LoginFormProps) {
         </p>
 
         {step === 'otp' && (
-          <div className="mt-3 flex items-center justify-center">
+          <div className="mt-3 flex flex-col items-center justify-center gap-2">
             <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/80 px-4 py-1.5 text-xs font-semibold text-navy max-w-full overflow-hidden shadow-xs">
               <Mail className="h-4 w-4 text-navy shrink-0" />
               <span className="truncate max-w-full font-semibold">{maskEmail(email)}</span>
             </div>
+            {verifiedReferral && (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-800">
+                <Gift className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  Referral Active: <strong className="font-mono">{verifiedReferral.code}</strong> (₹
+                  {verifiedReferral.discountInr} OFF 1st order)
+                </span>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -424,6 +652,95 @@ export function LoginForm({ initialUser }: LoginFormProps) {
             <p className="mt-2 text-[11px] font-medium text-slate-500">
               Enter your registered email to receive a 6-digit verification code.
             </p>
+
+            {/* Optional Referral Code Input: Shown strictly for first-time login emails (or active invite links until a returning email is entered) */}
+            {(emailEligibility === 'first_time' ||
+              (hasExplicitRefLink && emailEligibility !== 'returning')) && (
+              <div className="mt-4">
+                {!showReferralInput ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowReferralInput(true)}
+                    className="w-full flex items-center justify-between rounded-2xl border border-dashed border-orange/40 bg-orange/5 hover:bg-orange/10 px-3.5 py-2.5 text-xs font-bold text-navy transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Gift className="w-4 h-4 text-orange shrink-0" />
+                      <span>Have a Referral Code? Get Flat ₹50 OFF</span>
+                    </span>
+                    <span className="text-[11px] font-extrabold text-orange uppercase tracking-wider">
+                      + Add Code
+                    </span>
+                  </button>
+                ) : (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                        <Gift className="w-3.5 h-3.5 text-orange" /> Referral Code (Optional)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleClearReferral}
+                        className="text-[11px] font-bold text-slate-400 hover:text-rose-600 inline-flex items-center gap-0.5 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" /> Clear
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={referralCodeInput}
+                        onChange={(e) => {
+                          const val = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+                          setReferralCodeInput(val);
+                          if (referralStatus !== 'idle') {
+                            setReferralStatus('idle');
+                            setVerifiedReferral(null);
+                            setReferralError(null);
+                          }
+                        }}
+                        placeholder="e.g. GURVI3FA"
+                        maxLength={24}
+                        className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-mono font-bold tracking-wider uppercase text-navy focus:border-navy focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          referralStatus === 'checking' ||
+                          !normalizeReferralInput(referralCodeInput)
+                        }
+                        onClick={() => void resolveReferralInput(referralCodeInput)}
+                        className="px-3.5 py-2 rounded-xl bg-navy hover:bg-navy-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shrink-0 transition-colors"
+                      >
+                        {referralStatus === 'checking'
+                          ? 'Checking...'
+                          : referralStatus === 'valid'
+                            ? 'Applied'
+                            : 'Apply'}
+                      </button>
+                    </div>
+
+                    {referralStatus === 'valid' && verifiedReferral && (
+                      <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>
+                          Invited by <strong>{verifiedReferral.referrerName}</strong> • Flat ₹
+                          {verifiedReferral.discountInr} OFF on 1st order (₹
+                          {verifiedReferral.minOrderInr}+)
+                        </span>
+                      </div>
+                    )}
+
+                    {referralStatus === 'invalid' && referralError && (
+                      <div className="flex items-start gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{referralError}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Anti-Bot Honeypot Field (Invisible to human users) */}
             <div className="hidden" aria-hidden="true" style={{ display: 'none' }}>
@@ -467,11 +784,30 @@ export function LoginForm({ initialUser }: LoginFormProps) {
           </div>
 
           <a
-            href={
-              redirectUrl && redirectUrl !== '/' && redirectUrl !== '/login'
-                ? `/api/v1/auth/google?redirect=${encodeURIComponent(redirectUrl)}`
-                : '/api/v1/auth/google'
-            }
+            href={(() => {
+              const googleParams = new URLSearchParams();
+              if (redirectUrl && redirectUrl !== '/' && redirectUrl !== '/login') {
+                googleParams.set('redirect', redirectUrl);
+              }
+              const activeRef =
+                emailEligibility === 'returning'
+                  ? ''
+                  : verifiedReferral?.code || normalizeReferralInput(referralCodeInput);
+              if (activeRef && activeRef.length >= 5) {
+                googleParams.set('ref', activeRef);
+              }
+              const qs = googleParams.toString();
+              return qs ? `/api/v1/auth/google?${qs}` : '/api/v1/auth/google';
+            })()}
+            onClick={() => {
+              const activeRef =
+                emailEligibility === 'returning'
+                  ? ''
+                  : verifiedReferral?.code || normalizeReferralInput(referralCodeInput);
+              if (activeRef && activeRef.length >= 5) {
+                persistReferralSelection(activeRef);
+              }
+            }}
             className="w-full h-12 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50/80 text-slate-700 font-bold text-xs tracking-wider uppercase py-3 px-4 shadow-xs transition-all flex items-center justify-center gap-3 cursor-pointer active:scale-[0.98]"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">

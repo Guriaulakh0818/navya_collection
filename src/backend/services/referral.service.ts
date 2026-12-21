@@ -465,6 +465,41 @@ export class ReferralService {
   }
 
   /**
+   * Attempts to link an incoming referral code during OTP or Google sign-in.
+   * Works for both brand-new signups and existing zero-order accounts while keeping
+   * login unblocked if the account is ineligible.
+   */
+  public static async tryAttributeOnSignIn(params: {
+    rawCode?: string | null;
+    userId: string;
+    userName?: string | null;
+  }): Promise<{ linked: boolean; code?: string; message?: string }> {
+    const clean = (params.rawCode || '')
+      .trim()
+      .toUpperCase()
+      .replace(/^JIIVAA-/, '');
+    if (!clean || !this.isValidReferralCode(clean) || !params.userId) {
+      return { linked: false };
+    }
+
+    const res = await this.recordFriendJoined({
+      code: clean,
+      friendName: params.userName || 'Friend',
+      friendUserId: params.userId,
+    }).catch(() => null);
+
+    if (!res) {
+      return { linked: false };
+    }
+
+    return {
+      linked: Boolean(res.success),
+      code: res.success ? clean : undefined,
+      message: res.message,
+    };
+  }
+
+  /**
    * Complete referral rewards when referee's order is DELIVERED.
    * Reads live AdminRewardsService settings and supports attribution either via referral_events
    * OR directly from Order.couponCode (if friend applied referrer's code at checkout without /claim).

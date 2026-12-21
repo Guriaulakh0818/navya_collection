@@ -64,6 +64,7 @@ import {
   RankedCategoryCandidate,
   SpotlightCurationItem,
 } from '@/shared/utils/auto-categorizer';
+import { resolveRecommendedProductGst } from '@/shared/utils/product-gst';
 import {
   buildSingleProductVariants,
   deriveVariantStateFromExisting,
@@ -239,7 +240,8 @@ function getDefaultFormData(init?: any) {
     price: init?.price ? Number(init.price) : 0,
     compareAtPrice: init?.compareAtPrice ? Number(init.compareAtPrice) : 0,
     costPrice: init?.costPrice ? Number(init.costPrice) : 0,
-    taxGstRate: init?.taxGstRate ? Number(init.taxGstRate) : 5,
+    taxGstRate:
+      init?.taxGstRate !== undefined && init?.taxGstRate !== null ? Number(init.taxGstRate) : 5,
     hsnCode: init?.hsnCode || '6204',
     stock: init?.stock ? Number(init.stock) : 10,
     lowStockThreshold: init?.lowStockThreshold ? Number(init.lowStockThreshold) : 5,
@@ -337,7 +339,10 @@ export function SellerProductForm({
           slug: initialData.shop.slug || '',
           city: initialData.shop.city || '',
           state: initialData.shop.state || '',
-          hasGst: Boolean(initialData.shop.gstin),
+          hasGst:
+            typeof initialData.shop.hasGst === 'boolean'
+              ? initialData.shop.hasGst
+              : Boolean(initialData.shop.gstin),
           status: initialData.shop.status,
         }
       : null,
@@ -363,6 +368,20 @@ export function SellerProductForm({
   const resolvedTargetShop =
     lockedProductShop || adminShops.find((s) => s.id === targetShopId) || null;
   const resolvedTargetShopId = resolvedTargetShop?.id || targetShopId;
+
+  const [sellerOwnShop, setSellerOwnShop] = useState<{
+    hasGst: boolean;
+    hasEnrollmentId: boolean;
+    name?: string;
+    state?: string;
+  } | null>(null);
+
+  const effectiveShopHasGst: boolean | null =
+    resolvedTargetShop && typeof resolvedTargetShop.hasGst === 'boolean'
+      ? resolvedTargetShop.hasGst
+      : sellerOwnShop
+        ? sellerOwnShop.hasGst
+        : null;
 
   // Auto-Save Draft Storage State (isolated per shopId in Admin mode so drafts never leak across shops)
   const DRAFT_STORAGE_KEY = productId
@@ -701,11 +720,12 @@ export function SellerProductForm({
       price: Number(initialData.price || 0),
       compareAtPrice: initialData.compareAtPrice ? Number(initialData.compareAtPrice) : 0,
       costPrice: initialData.costPrice ? Number(initialData.costPrice) : 0,
-      taxGstRate: initialData.taxGstRate
-        ? Number(initialData.taxGstRate)
-        : initialData.taxRate
-          ? Number(initialData.taxRate)
-          : 5,
+      taxGstRate:
+        initialData.taxGstRate !== undefined && initialData.taxGstRate !== null
+          ? Number(initialData.taxGstRate)
+          : initialData.taxRate !== undefined && initialData.taxRate !== null
+            ? Number(initialData.taxRate)
+            : 5,
       hsnCode: initialData.hsnCode || '6204',
       stock: Number(initialData.stock || 0),
       lowStockThreshold: Number(initialData.lowStockThreshold || 5),
@@ -788,6 +808,48 @@ export function SellerProductForm({
     setIsLoadingProduct(false);
   }, [initialData]);
 
+  // Fetch current seller shop GST status when listing in Seller mode
+  useEffect(() => {
+    if (adminShopMode) return;
+    let active = true;
+    fetch('/api/v1/seller/shop', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success || !json.data) return;
+        setSellerOwnShop({
+          hasGst: Boolean(json.data.hasGst),
+          hasEnrollmentId: Boolean(json.data.hasEnrollmentId),
+          name: json.data.shop?.name,
+          state: json.data.shop?.state,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [adminShopMode]);
+
+  // Enforce 0% GST in UI state whenever shop is confirmed Non-GST (Enrolment ID)
+  useEffect(() => {
+    if (effectiveShopHasGst === false) {
+      setFormData((prev) => (prev.taxGstRate === 0 ? prev : { ...prev, taxGstRate: 0 }));
+    } else if (effectiveShopHasGst === true && !productId) {
+      setFormData((prev) => {
+        if (prev.taxGstRate > 0) return prev;
+        const rec = resolveRecommendedProductGst({
+          name: prev.name,
+          productType: prev.productType,
+          price: prev.price,
+        });
+        return {
+          ...prev,
+          taxGstRate: rec.gstRate,
+          hsnCode: prev.hsnCode || rec.hsnCode,
+        };
+      });
+    }
+  }, [effectiveShopHasGst, productId]);
+
   // Load Approved Shops when operating in Admin Shop-Locked Mode (Create new product for seller)
   useEffect(() => {
     if (!adminShopMode) return;
@@ -831,7 +893,8 @@ export function SellerProductForm({
               slug: prod.shop.slug || '',
               city: prod.shop.city || '',
               state: prod.shop.state || '',
-              hasGst: Boolean(prod.shop.gstin),
+              hasGst:
+                typeof prod.shop.hasGst === 'boolean' ? prod.shop.hasGst : Boolean(prod.shop.gstin),
               status: prod.shop.status,
             });
             setTargetShopId(prod.shop.id);
@@ -865,11 +928,12 @@ export function SellerProductForm({
             price: Number(prod.price || 0),
             compareAtPrice: prod.compareAtPrice ? Number(prod.compareAtPrice) : 0,
             costPrice: prod.costPrice ? Number(prod.costPrice) : 0,
-            taxGstRate: prod.taxGstRate
-              ? Number(prod.taxGstRate)
-              : prod.taxRate
-                ? Number(prod.taxRate)
-                : 5,
+            taxGstRate:
+              prod.taxGstRate !== undefined && prod.taxGstRate !== null
+                ? Number(prod.taxGstRate)
+                : prod.taxRate !== undefined && prod.taxRate !== null
+                  ? Number(prod.taxRate)
+                  : 5,
             hsnCode: prod.hsnCode || '6204',
             stock: Number(prod.stock || 0),
             lowStockThreshold: Number(prod.lowStockThreshold || 5),
@@ -1391,9 +1455,12 @@ export function SellerProductForm({
       fabric: extractedAttributes.fabric || prev.fabric,
       pattern: extractedAttributes.pattern || prev.pattern,
       sleeve: extractedAttributes.sleeve || prev.sleeve,
-      taxGstRate: extractedAttributes.suggestedGstRate
-        ? extractedAttributes.suggestedGstRate
-        : prev.taxGstRate,
+      taxGstRate:
+        effectiveShopHasGst === false
+          ? 0
+          : extractedAttributes.suggestedGstRate
+            ? extractedAttributes.suggestedGstRate
+            : prev.taxGstRate,
       hsnCode: extractedAttributes.suggestedHsnCode || prev.hsnCode,
     }));
     showToast('✓ Auto-filled fabric, pattern & tax details from title!', 'success');
@@ -2391,6 +2458,7 @@ export function SellerProductForm({
 
       const payload = {
         ...formData,
+        taxGstRate: effectiveShopHasGst === false ? 0 : Number(formData.taxGstRate),
         ...(adminShopMode && resolvedTargetShopId ? { shopId: resolvedTargetShopId } : {}),
         color: resolvedProductColor,
         images: sanitizedImages,
@@ -3779,33 +3847,68 @@ export function SellerProductForm({
             <p className="text-[10px] text-slate-400">Used for your profit calculations</p>
           </div>
 
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1">
+          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1.5">
             <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px]">
               GST Rate & HSN Code
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={formData.taxGstRate}
-                onChange={(e) => setFormData({ ...formData, taxGstRate: Number(e.target.value) })}
-                className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-slate-800 font-bold focus:outline-none"
-              >
-                <option value={0}>0% GST</option>
-                <option value={5}>5% GST (Apparel)</option>
-                <option value={12}>12% GST</option>
-                <option value={18}>18% GST</option>
-                <option value={28}>28% GST</option>
-              </select>
-              <input
-                type="text"
-                maxLength={8}
-                placeholder="HSN (6204)"
-                value={formData.hsnCode}
-                onChange={(e) =>
-                  setFormData({ ...formData, hsnCode: e.target.value.replace(/\D/g, '') })
-                }
-                className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-slate-800 font-mono text-xs focus:outline-none"
-              />
-            </div>
+            {effectiveShopHasGst === false ? (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="w-full bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-2 text-amber-900 font-bold text-xs flex items-center">
+                    0% GST (Non-GST)
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={8}
+                    placeholder="HSN (Optional)"
+                    value={formData.hsnCode}
+                    onChange={(e) =>
+                      setFormData({ ...formData, hsnCode: e.target.value.replace(/\D/g, '') })
+                    }
+                    className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-slate-800 font-mono text-xs focus:outline-none"
+                  />
+                </div>
+                <p className="text-[10px] text-amber-700 font-medium leading-tight">
+                  Enrolment ID (Non-GST) seller: Buyer se GST nahi liya jayega (Bill of Supply,
+                  same-state delivery).
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={formData.taxGstRate}
+                    onChange={(e) =>
+                      setFormData({ ...formData, taxGstRate: Number(e.target.value) })
+                    }
+                    className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-slate-800 font-bold focus:outline-none"
+                  >
+                    {effectiveShopHasGst === null && <option value={0}>0% GST (Exempt)</option>}
+                    <option value={3}>3% GST (Jewellery)</option>
+                    <option value={5}>5% GST (Apparel &lt;₹1000)</option>
+                    <option value={12}>12% GST (Apparel/Shoes ≥₹1000)</option>
+                    <option value={18}>18% GST (Bags/Purse/Accessories)</option>
+                    <option value={28}>28% GST</option>
+                  </select>
+                  <input
+                    type="text"
+                    maxLength={8}
+                    placeholder="HSN (e.g. 4202 / 6204)"
+                    value={formData.hsnCode}
+                    onChange={(e) =>
+                      setFormData({ ...formData, hsnCode: e.target.value.replace(/\D/g, '') })
+                    }
+                    className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-slate-800 font-mono text-xs focus:outline-none"
+                  />
+                </div>
+                <p className="text-[10px] text-emerald-700 font-medium leading-tight">
+                  Selling price is Without GST — {formData.taxGstRate}% GST checkout par add hogi
+                  {formData.price > 0
+                    ? ` (Buyer total before shipping: ₹${(formData.price * (1 + formData.taxGstRate / 100)).toFixed(2)})`
+                    : '.'}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1 sm:col-span-2">

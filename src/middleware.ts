@@ -96,6 +96,7 @@ const PROTECTED_API_PREFIXES = [
 const PUBLIC_API_EXCEPTIONS = [
   '/api/v1/auth/send-otp',
   '/api/v1/auth/verify-otp',
+  '/api/v1/auth/referral-eligibility',
   '/api/v1/auth/google',
   '/api/v1/admin/auth/login',
   '/api/v1/admin/auth/set-password',

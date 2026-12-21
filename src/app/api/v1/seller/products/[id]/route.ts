@@ -8,6 +8,8 @@ import { ADMIN_SESSION_COOKIE_NAME, SESSION_COOKIE_NAME } from '@/backend/lib/se
 import { generateVariantSku } from '@/backend/lib/sku-generator';
 import { NotificationService } from '@/backend/services/notification.service';
 import { prisma } from '@/lib/prisma';
+import { isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { resolveRecommendedProductGst } from '@/shared/utils/product-gst';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
   enforceReturnPolicy,
@@ -86,6 +88,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             state: true,
             status: true,
             gstin: true,
+            enrollmentId: true,
+            sellerProfile: { select: { gstin: true } },
           },
         },
       },
@@ -100,14 +104,32 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const firstVariant = product.variants?.[0];
     const variantAttrs = (firstVariant?.attributes as any) || {};
+    const shopHasGst = isShopGstRegistered(product.shop);
+    const resolvedDisplayTaxRate = shopHasGst
+      ? product.taxRate !== null && product.taxRate !== undefined && Number(product.taxRate) > 0
+        ? Number(product.taxRate)
+        : resolveRecommendedProductGst({
+            name: product.name,
+            productType: variantAttrs.productType,
+            categoryName: product.category?.name,
+            categorySlug: product.category?.slug,
+            price: Number(product.price),
+          }).gstRate
+      : 0;
 
     const mappedProduct = {
       ...product,
+      shop: product.shop
+        ? {
+            ...product.shop,
+            hasGst: shopHasGst,
+          }
+        : product.shop,
       price: Number(product.price),
       compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : 0,
       costPrice: product.costPrice ? Number(product.costPrice) : 0,
-      taxRate: product.taxRate ? Number(product.taxRate) : 5,
-      taxGstRate: product.taxRate ? Number(product.taxRate) : 5,
+      taxRate: resolvedDisplayTaxRate,
+      taxGstRate: resolvedDisplayTaxRate,
       stock: Number(product.stock),
       lowStockThreshold: Number(product.lowStockThreshold || 5),
       paymentMode: product.paymentMode || 'BOTH',
@@ -180,6 +202,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         shop: {
           include: {
             owner: { select: { name: true, email: true, mobile: true } },
+            sellerProfile: { select: { gstin: true } },
           },
         },
       },
@@ -256,6 +279,19 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const result = await prisma.$transaction(async (tx) => {
       // 1. Update Product (keep permanent parent SKU intact)
       const policy = enforceReturnPolicy(data.returnPolicyType);
+      const shopHasGst = isShopGstRegistered(shop);
+      const recommendedTax = resolveRecommendedProductGst({
+        name: data.name,
+        productType: data.productType,
+        price: data.price,
+      });
+      const persistedTaxRate = shopHasGst
+        ? data.taxGstRate && Number(data.taxGstRate) > 0
+          ? Number(data.taxGstRate)
+          : recommendedTax.gstRate
+        : 0;
+      const persistedHsnCode = data.hsnCode?.trim() || recommendedTax.hsnCode || null;
+
       const updatedProduct = await tx.product.update({
         where: { id },
         data: {
@@ -266,6 +302,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           price: data.price,
           compareAtPrice: data.compareAtPrice || null,
           costPrice: data.costPrice || null,
+          taxRate: persistedTaxRate,
+          hsnCode: persistedHsnCode,
           stock: totalStock,
           lowStockThreshold: data.lowStockThreshold || 5,
           categoryId: validCategoryId,

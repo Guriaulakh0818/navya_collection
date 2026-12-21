@@ -238,8 +238,15 @@ function OrderSummary() {
   // Validate that server taxData matches current subtotal to prevent stale calculations
   const isTaxDataValid = taxData && taxData.subtotal === subtotal;
 
-  const taxRate = isTaxDataValid ? (taxData.taxBreakdown?.gst ?? 0) : 0;
   const taxAmount = isTaxDataValid ? (taxData.tax ?? 0) : 0;
+  const taxType = isTaxDataValid ? taxData.taxBreakdown?.taxType : undefined;
+  const isMixedTaxRate = Boolean(isTaxDataValid && taxData.taxBreakdown?.isMixedRate);
+  const taxRate = isTaxDataValid
+    ? (taxData.taxBreakdown?.effectiveRate ??
+      taxData.taxBreakdown?.gstRate ??
+      (taxAmount > 0 && subtotal > 0 ? Math.round((taxAmount / subtotal) * 1000) / 10 : 0))
+    : 0;
+  const isExemptTax = isTaxDataValid && (taxType === 'EXEMPT' || taxAmount === 0);
 
   const isCod = paymentMethod?.id?.toLowerCase() === 'cod';
   const codFeeBase = isCod ? Math.max(0, netSubtotal + shippingCharge + taxAmount) : 0;
@@ -325,11 +332,24 @@ function OrderSummary() {
 
         <div className="flex justify-between items-center text-slate-600">
           <span className="flex items-center gap-1.5 font-medium">
-            GST ({taxRate}%)
-            {taxData?.taxBreakdown?.taxType && (
-              <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-navy border border-slate-200">
-                {taxData.taxBreakdown.taxType === 'CGST_SGST' ? 'CGST + SGST' : 'IGST'}
-              </span>
+            {!isTaxDataValid ? (
+              'GST (Calculating...)'
+            ) : isExemptTax ? (
+              <>
+                GST (0%)
+                <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                  Bill of Supply
+                </span>
+              </>
+            ) : (
+              <>
+                GST ({isMixedTaxRate ? 'Mixed' : `${taxRate}%`})
+                {taxType && (
+                  <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-navy border border-slate-200">
+                    {taxType === 'CGST_SGST' ? 'CGST + SGST' : 'IGST'}
+                  </span>
+                )}
+              </>
             )}
           </span>
           <span className="font-bold text-navy">

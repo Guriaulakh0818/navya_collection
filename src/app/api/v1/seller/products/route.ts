@@ -9,7 +9,8 @@ import { generateParentSku, generateVariantSku } from '@/backend/lib/sku-generat
 import { NotificationService } from '@/backend/services/notification.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 import { prisma } from '@/lib/prisma';
-import { doIndianNamesMatch } from '@/shared/utils/gst-eligibility';
+import { doIndianNamesMatch, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { resolveRecommendedProductGst } from '@/shared/utils/product-gst';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
   enforceReturnPolicy,
@@ -255,6 +256,7 @@ export async function POST(request: NextRequest) {
         select: {
           legalName: true,
           panNumber: true,
+          gstin: true,
           bankAccountHolder: true,
           bankAccountNumber: true,
         },
@@ -397,6 +399,18 @@ export async function POST(request: NextRequest) {
 
       // 1. Create Product with Enforced Return/Replacement Policy (Section 3)
       const policy = enforceReturnPolicy(data.returnPolicyType);
+      const shopHasGst = isShopGstRegistered(shop);
+      const recommendedTax = resolveRecommendedProductGst({
+        name: data.name,
+        productType: data.productType,
+        price: data.price,
+      });
+      const persistedTaxRate = shopHasGst
+        ? data.taxGstRate && Number(data.taxGstRate) > 0
+          ? Number(data.taxGstRate)
+          : recommendedTax.gstRate
+        : 0;
+      const persistedHsnCode = data.hsnCode?.trim() || recommendedTax.hsnCode || null;
 
       const product = await tx.product.create({
         data: {
@@ -409,6 +423,8 @@ export async function POST(request: NextRequest) {
           price: data.price,
           compareAtPrice: data.compareAtPrice || null,
           costPrice: data.costPrice || null,
+          taxRate: persistedTaxRate,
+          hsnCode: persistedHsnCode,
           stock: totalStock,
           lowStockThreshold: data.lowStockThreshold || 5,
           categoryId: validCategoryId,

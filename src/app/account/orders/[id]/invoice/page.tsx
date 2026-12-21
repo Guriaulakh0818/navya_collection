@@ -190,23 +190,37 @@ export default function OrderInvoicePage() {
   const isInterState = customerStateCode !== sellerStateCode;
 
   const itemRows = (order.items || []).map((item: any) => {
-    const itemGross = Number(item.total || item.price * item.quantity);
-    const ratePct = isGstSeller ? Number(item.taxRate ?? 5) : 0;
-    const rateFrac = ratePct / 100;
-    const itemTaxable = isGstSeller
-      ? Math.round((itemGross / (1 + rateFrac)) * 100) / 100
-      : itemGross;
-    const itemTax = isGstSeller ? Math.round((itemGross - itemTaxable) * 100) / 100 : 0;
+    const itemTaxable = Number(item.total || item.price * item.quantity);
+    const ratePct = isGstSeller
+      ? item.taxRate !== undefined && item.taxRate !== null
+        ? Number(item.taxRate)
+        : 0
+      : 0;
+    const itemTax = isGstSeller
+      ? item.taxAmount !== undefined && item.taxAmount !== null && Number(item.taxAmount) > 0
+        ? Math.round(Number(item.taxAmount) * 100) / 100
+        : Math.round(((itemTaxable * ratePct) / 100) * 100) / 100
+      : 0;
+    const itemLineTotal = Math.round((itemTaxable + itemTax) * 100) / 100;
     const itemCgst = isInterState || !isGstSeller ? 0 : Math.round((itemTax / 2) * 100) / 100;
-    const itemSgst = isInterState || !isGstSeller ? 0 : Math.round((itemTax / 2) * 100) / 100;
+    const itemSgst =
+      isInterState || !isGstSeller ? 0 : Math.round((itemTax - itemCgst) * 100) / 100;
     const itemIgst = isInterState && isGstSeller ? itemTax : 0;
-    const hsnCode = item.hsnCode || '6204';
-    return { item, itemGross, ratePct, itemTaxable, itemCgst, itemSgst, itemIgst, hsnCode };
+    const hsnCode = item.hsnCode || (isGstSeller ? '6204' : '—');
+    return {
+      item,
+      itemTaxable,
+      itemLineTotal,
+      ratePct,
+      itemCgst,
+      itemSgst,
+      itemIgst,
+      hsnCode,
+    };
   });
 
-  const taxableAmount = isGstSeller
-    ? Math.round(itemRows.reduce((s: number, r: any) => s + r.itemTaxable, 0) * 100) / 100
-    : Number(order.subtotal || 0);
+  const taxableAmount =
+    Math.round(itemRows.reduce((s: number, r: any) => s + r.itemTaxable, 0) * 100) / 100;
   const cgstAmount = isGstSeller
     ? Math.round(itemRows.reduce((s: number, r: any) => s + r.itemCgst, 0) * 100) / 100
     : 0;
@@ -370,10 +384,9 @@ export default function OrderInvoicePage() {
                   <th className="py-2.5 px-3">Description of Goods</th>
                   <th className="py-2.5 px-3 text-center">HSN</th>
                   <th className="py-2.5 px-3 text-center">Qty</th>
-                  <th className="py-2.5 px-3 text-right">Gross (₹)</th>
+                  <th className="py-2.5 px-3 text-right">Taxable (₹)</th>
                   {isGstSeller ? (
                     <>
-                      <th className="py-2.5 px-3 text-right">Taxable (₹)</th>
                       {isInterState ? (
                         <th className="py-2.5 px-3 text-right">IGST (₹)</th>
                       ) : (
@@ -393,7 +406,7 @@ export default function OrderInvoicePage() {
                 {itemRows.map((row: any, idx: number) => {
                   const {
                     item,
-                    itemGross,
+                    itemLineTotal,
                     ratePct,
                     itemTaxable,
                     itemCgst,
@@ -408,19 +421,16 @@ export default function OrderInvoicePage() {
                       <td className="py-3 px-3">
                         <p className="font-bold text-slate-900">{item.name}</p>
                         <p className="text-[10px] text-slate-500 font-mono">
-                          Unit Price: ₹{item.price}
+                          Unit Price (Excl. GST): ₹{item.price}
                         </p>
                       </td>
                       <td className="py-3 px-3 text-center font-mono text-slate-600">{hsnCode}</td>
                       <td className="py-3 px-3 text-center font-bold">{item.quantity}</td>
                       <td className="py-3 px-3 text-right font-semibold">
-                        ₹{itemGross.toFixed(2)}
+                        ₹{itemTaxable.toFixed(2)}
                       </td>
                       {isGstSeller ? (
                         <>
-                          <td className="py-3 px-3 text-right font-semibold">
-                            ₹{itemTaxable.toFixed(2)}
-                          </td>
                           {isInterState ? (
                             <td className="py-3 px-3 text-right font-mono text-slate-700">
                               ₹{itemIgst.toFixed(2)} ({ratePct}%)
@@ -428,10 +438,10 @@ export default function OrderInvoicePage() {
                           ) : (
                             <>
                               <td className="py-3 px-3 text-right font-mono text-slate-700">
-                                ₹{itemCgst.toFixed(2)}
+                                ₹{itemCgst.toFixed(2)} ({ratePct / 2}%)
                               </td>
                               <td className="py-3 px-3 text-right font-mono text-slate-700">
-                                ₹{itemSgst.toFixed(2)}
+                                ₹{itemSgst.toFixed(2)} ({ratePct / 2}%)
                               </td>
                             </>
                           )}
@@ -440,7 +450,7 @@ export default function OrderInvoicePage() {
                         <td className="py-3 px-3 text-right font-mono text-slate-500">Exempt</td>
                       )}
                       <td className="py-3 px-3 text-right font-bold text-navy">
-                        ₹{itemGross.toFixed(2)}
+                        ₹{itemLineTotal.toFixed(2)}
                       </td>
                     </tr>
                   );
@@ -476,7 +486,7 @@ export default function OrderInvoicePage() {
 
             <div className="w-full sm:w-72 space-y-2 text-xs">
               <div className="flex justify-between text-slate-600">
-                <span>Subtotal (Gross):</span>
+                <span>Subtotal (Without GST):</span>
                 <span className="font-semibold">₹{order.subtotal.toFixed(2)}</span>
               </div>
               {isGstSeller ? (

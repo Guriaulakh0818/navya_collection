@@ -31,6 +31,13 @@ export class CartRepository {
                 name: true,
                 slug: true,
                 logo: true,
+                gstin: true,
+                state: true,
+                sellerProfile: {
+                  select: {
+                    gstin: true,
+                  },
+                },
               },
             },
           },

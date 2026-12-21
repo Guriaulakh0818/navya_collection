@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { getCurrentUser } from '@/backend/lib/session';
 import { OrderRepository } from '@/features/orders/repositories/order.repository';
+import { isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { resolveEffectiveProductTaxRate } from '@/shared/utils/product-gst';
 
 /**
  * GET /api/v1/orders/[id]
@@ -65,34 +67,59 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                 : 'Processing',
       total: Number(order.finalAmount),
       subtotal: Number(order.totalAmount),
+      tax: Number(order.taxAmount || 0),
+      discount: Number(order.discountAmount || 0),
       shipping: Number(order.shippingAmount),
+      codFee: Number((order as any).codFee || 0),
       paymentMethod:
         order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment (Razorpay)',
       paymentStatus: order.paymentStatus,
-      items: order.items.map((item: any) => ({
-        id: item.id,
-        productId: item.productId,
-        shopId: item.shopId || null,
-        name: item.name,
-        hsnCode: item.product?.hsnCode || null,
-        taxRate: item.taxRate
-          ? Number(item.taxRate)
-          : item.product?.taxRate
-            ? Number(item.product.taxRate)
-            : 5,
-        price: Number(item.price),
-        quantity: item.quantity,
-        total: Number(item.total),
-        policyType: item.policyType || 'RETURN_AND_REPLACEMENT',
-        returnAllowed: item.returnAllowed ?? true,
-        returnWindowDays: item.returnWindowDays ?? 3,
-        replacementAllowed: item.replacementAllowed ?? true,
-        replacementWindowDays: item.replacementWindowDays ?? 7,
-        deliveredAt: item.deliveredAt?.toISOString() || null,
-        image:
-          item.product?.images?.[0]?.imageUrl ||
-          'https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800',
-      })),
+      items: order.items.map((item: any) => {
+        const matchedVendorShop = (order.vendorOrders || []).find(
+          (vo: any) => vo.shopId === item.shopId,
+        )?.shop;
+        const itemSellerHasGst =
+          item.sellerGstStatus === 'REGISTERED' || isShopGstRegistered(matchedVendorShop);
+        const resolvedTaxRate = resolveEffectiveProductTaxRate({
+          sellerHasGst: itemSellerHasGst,
+          storedTaxRate:
+            item.taxRate !== null && item.taxRate !== undefined && Number(item.taxRate) > 0
+              ? Number(item.taxRate)
+              : item.product?.taxRate,
+          name: item.name,
+          price: Number(item.price),
+        });
+        const resolvedTaxAmount =
+          item.taxAmount !== null && item.taxAmount !== undefined && Number(item.taxAmount) > 0
+            ? Number(item.taxAmount)
+            : itemSellerHasGst
+              ? Math.round(((Number(item.total) * resolvedTaxRate) / 100) * 100) / 100
+              : 0;
+
+        return {
+          id: item.id,
+          productId: item.productId,
+          shopId: item.shopId || null,
+          name: item.name,
+          hsnCode: item.product?.hsnCode || null,
+          taxRate: resolvedTaxRate,
+          taxAmount: resolvedTaxAmount,
+          sellerGstStatus:
+            item.sellerGstStatus || (itemSellerHasGst ? 'REGISTERED' : 'UNREGISTERED'),
+          price: Number(item.price),
+          quantity: item.quantity,
+          total: Number(item.total),
+          policyType: item.policyType || 'RETURN_AND_REPLACEMENT',
+          returnAllowed: item.returnAllowed ?? true,
+          returnWindowDays: item.returnWindowDays ?? 3,
+          replacementAllowed: item.replacementAllowed ?? true,
+          replacementWindowDays: item.replacementWindowDays ?? 7,
+          deliveredAt: item.deliveredAt?.toISOString() || null,
+          image:
+            item.product?.images?.[0]?.imageUrl ||
+            'https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=800',
+        };
+      }),
       sellers: (order.vendorOrders || [])
         .map((vo: any) => vo.shop)
         .filter(Boolean)

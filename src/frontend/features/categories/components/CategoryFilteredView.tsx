@@ -916,12 +916,21 @@ export function CategoryFilteredView({
           if (type === 'bags')
             return (
               text.includes('handbag') ||
+              text.includes('purse') ||
               text.includes('tote') ||
               text.includes('shoulder bag') ||
+              text.includes('duffel') ||
+              text.includes('duffle') ||
+              text.includes('tuffle') ||
               text.includes('women-bags')
             );
           if (type === 'clutches')
-            return text.includes('clutch') || text.includes('potli') || text.includes('sling');
+            return (
+              text.includes('clutch') ||
+              text.includes('potli') ||
+              text.includes('sling') ||
+              text.includes('purse')
+            );
           if (type === 'jewellery')
             return (
               text.includes('jewellery') ||
@@ -932,14 +941,19 @@ export function CategoryFilteredView({
               text.includes('bangle')
             );
           if (type === 'watches') return text.includes('watch');
-          if (type === 'wallets') return text.includes('wallet') || text.includes('cardholder');
+          if (type === 'wallets')
+            return text.includes('wallet') || text.includes('cardholder') || text.includes('purse');
           if (type === 'belts') return text.includes('belt') || text.includes('kamarbandh');
           if (type === 'sunglasses') return text.includes('sunglass') || text.includes('eyewear');
           if (type === 'scarves')
             return text.includes('scarf') || text.includes('stole') || text.includes('dupatta');
           if (type === 'backpacks')
             return (
-              text.includes('backpack') || text.includes('duffle') || text.includes('travel bag')
+              text.includes('backpack') ||
+              text.includes('duffle') ||
+              text.includes('duffel') ||
+              text.includes('tuffle') ||
+              text.includes('travel bag')
             );
           if (type === 'hair_caps')
             return (

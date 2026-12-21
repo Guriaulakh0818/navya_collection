@@ -527,16 +527,16 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories', 'cat_women_bags'],
     primaryTerms: [
       {
-        term: /\b(handbag|handbags|tote\s*bag|satchel|shoulder\s*bag)\b/i,
+        term: /\b(handbag|handbags|purse|purses|hand\s*purse|wristlet|tote\s*bag|satchel|shoulder\s*bag)\b/i,
         weight: 95,
-        reason: 'Matched Handbag',
+        reason: 'Matched Handbag / Purse',
       },
     ],
     contextTerms: [
       {
-        term: /\b(women|ladies|leather|zipper|compartment|purse)\b/i,
+        term: /\b(women|ladies|leather|zipper|compartment|duffel|duffle|tuffle)\b/i,
         weight: 20,
-        reason: 'Handbag Context',
+        reason: 'Handbag / Purse Context',
       },
     ],
     negativeTerms: [/\b(men|mens|boys)\b/i],
@@ -833,7 +833,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories'],
     primaryTerms: [
       {
-        term: /\b(travel\s*bag|duffle|duffel|gym\s*bag|weekender)\b/i,
+        term: /\b(travel\s*bag|duffle|duffel|tuffle|gym\s*bag|weekender)\b/i,
         weight: 95,
         reason: 'Matched Travel Bag',
       },
@@ -2394,7 +2394,7 @@ function extractAttributesFromText(text: string, price: number): ExtractedAttrib
     result.suggestedHsnCode = '6404'; // Footwear
     result.suggestedGstRate = price <= 1000 ? 5 : 12;
   } else if (
-    /\b(bag|bags|handbag|handbags|tote|sling|backpack|backpacks|wallet|wallets|purse|cardholder)\b/i.test(
+    /\b(bag|bags|handbag|handbags|tote|sling|backpack|backpacks|wallet|wallets|purse|purses|duffel|duffle|tuffle|cardholder)\b/i.test(
       text,
     )
   ) {

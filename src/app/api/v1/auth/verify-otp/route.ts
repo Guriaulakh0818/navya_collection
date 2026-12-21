@@ -37,7 +37,10 @@ export async function POST(request: Request) {
     const result = await OtpService.verifyOtp(email, otp, otpTicket);
 
     if (result.status === 'SUCCESS' && result.user) {
-      // Register new user's own referral code & auto-claim any incoming referral attribution
+      let attribution: { linked: boolean; code?: string; message?: string } = { linked: false };
+      const explicitRawCode = validation.data.referralCode || body?.referralCode || body?.ref;
+
+      // Register new user's own referral code & allow referral attribution ONLY on first-time login
       if (result.isNewUser) {
         const ownCode = ReferralService.generateCode(
           result.user.id,
@@ -49,21 +52,12 @@ export async function POST(request: Request) {
           result.user.name || result.user.email || 'Jiivaa Shopper',
         ).catch(() => {});
 
-        const rawCode =
-          body?.referralCode || body?.ref || cookieStore.get('jiivaa_referral_code')?.value;
-        const referralCode = rawCode
-          ? String(rawCode)
-              .trim()
-              .toUpperCase()
-              .replace(/^JIIVAA-/, '')
-          : null;
-        if (referralCode && ReferralService.isValidReferralCode(referralCode)) {
-          await ReferralService.recordFriendJoined({
-            code: referralCode,
-            friendName: result.user.name || result.user.email || 'Friend',
-            friendUserId: result.user.id,
-          }).catch((err) => console.warn('[AUTO_REFERRAL_CLAIM_ERROR]', err));
-        }
+        const incomingRawCode = explicitRawCode || cookieStore.get('jiivaa_referral_code')?.value;
+        attribution = await ReferralService.tryAttributeOnSignIn({
+          rawCode: incomingRawCode,
+          userId: result.user.id,
+          userName: result.user.name || result.user.email,
+        });
       }
 
       // 1. Generate session token for authenticated user
@@ -76,10 +70,22 @@ export async function POST(request: Request) {
           message: result.message,
           user: result.user,
           isNewUser: Boolean(result.isNewUser),
+          referralLinked: attribution.linked,
+          referralMessage: explicitRawCode ? attribution.message : undefined,
           token: sessionResult?.token,
         },
         { status: 200 },
       );
+
+      if (attribution.linked && attribution.code) {
+        response.cookies.set('jiivaa_referral_code', attribution.code, {
+          httpOnly: false,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          path: '/',
+          maxAge: 30 * 24 * 60 * 60,
+        });
+      }
 
       // Clear the temporary OTP ticket cookie
       response.cookies.set('navya_otp_ticket', '', {

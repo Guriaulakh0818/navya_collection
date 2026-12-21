@@ -14,7 +14,8 @@ import { ensureUserExists } from '@/lib/ensure-user';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { calculateMaxSpendableCoins, REWARDS_CONFIG } from '@/shared/config/rewards.config';
-import { hasValidGst } from '@/shared/utils/gst-eligibility';
+import { hasValidGst, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { resolveEffectiveProductTaxRate } from '@/shared/utils/product-gst';
 import {
   evaluateCartPaymentModes,
   normalizeProductPaymentMode,
@@ -101,12 +102,23 @@ export class OrderPreviewService {
               variants: {
                 where: { deletedAt: null },
               },
+              category: {
+                select: {
+                  name: true,
+                  slug: true,
+                },
+              },
               shop: {
                 select: {
                   id: true,
                   name: true,
                   state: true,
                   gstin: true,
+                  sellerProfile: {
+                    select: {
+                      gstin: true,
+                    },
+                  },
                 },
               },
             },
@@ -254,7 +266,16 @@ export class OrderPreviewService {
 
           const quantity = Math.max(1, Number(i.quantity || 1));
           const itemSubtotal = price * quantity;
-          const taxRate = dbProduct?.taxRate ? Number(dbProduct.taxRate) : 5;
+          const sellerHasGst = isShopGstRegistered(dbProduct?.shop);
+          const taxRate = resolveEffectiveProductTaxRate({
+            sellerHasGst,
+            storedTaxRate: dbProduct?.taxRate,
+            name: baseProductName,
+            productType: (dbVariant?.attributes as any)?.productType,
+            categoryName: dbProduct?.category?.name,
+            categorySlug: dbProduct?.category?.slug,
+            price,
+          });
 
           // Live database availability and stock check
           let isAvailable = true;
@@ -334,7 +355,9 @@ export class OrderPreviewService {
             image,
             subtotal: itemSubtotal,
             taxRate,
-            taxAmount: CommissionService.roundMoney((itemSubtotal * taxRate) / (100 + taxRate)),
+            taxAmount: sellerHasGst
+              ? CommissionService.roundMoney((itemSubtotal * taxRate) / 100)
+              : 0,
             paymentMode: normalizeProductPaymentMode((dbProduct as any)?.paymentMode),
           };
         });

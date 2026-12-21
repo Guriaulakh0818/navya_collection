@@ -3,6 +3,9 @@ import { AddressRepository } from '@/features/addresses/repositories/address.rep
 import { CartService } from '@/features/cart/services/cart.service';
 import { CouponService } from '@/features/coupons/services/coupon.service';
 import { ShippingService } from '@/features/shipping/services/shipping.service';
+import { prisma } from '@/lib/prisma';
+import { normalizeIndianState } from '@/shared/utils/gst-eligibility';
+import { resolveRecommendedProductGst } from '@/shared/utils/product-gst';
 
 import { TaxRepository } from '../repositories/tax.repository';
 import { CalculateTaxInput } from '../schemas/tax.schema';
@@ -22,7 +25,8 @@ export interface ItemTaxDetail {
   price: number;
   quantity: number;
   subtotal: number;
-  taxRate: number; // Percentage, e.g. 0, 5, 12, 18
+  taxRate: number; // Percentage, e.g. 0, 3, 5, 12, 18
+  hsnCode?: string | null;
   taxAmount: number;
   sellerGstStatus: 'REGISTERED' | 'UNREGISTERED';
   sellerGstAmount: number;
@@ -74,6 +78,10 @@ export class TaxService {
     sellerState?: string | null;
     customerState?: string | null;
     isTaxInclusive?: boolean;
+    name?: string | null;
+    productType?: string | null;
+    categoryName?: string | null;
+    categorySlug?: string | null;
   }): {
     taxRate: number;
     taxAmount: number;
@@ -91,15 +99,19 @@ export class TaxService {
       explicitTaxRate,
       sellerState,
       customerState,
+      name,
+      productType,
+      categoryName,
+      categorySlug,
     } = params;
 
     const qty = Math.max(1, Number(quantity) || 1);
     const itemSubtotal = this.roundMoney(Number(price) * qty);
 
-    // Rule: Unregistered seller -> GST is not applicable (₹0)
+    // Rule: Unregistered / Non-GST Enrolment seller -> GST is not applicable (₹0)
     const isRegistered = sellerGstStatus
       ? sellerGstStatus.toUpperCase().trim() === 'REGISTERED'
-      : true; // Default to registered if unspecified unless explicitly unregistered
+      : false;
 
     if (!isRegistered) {
       return {
@@ -114,15 +126,23 @@ export class TaxService {
       };
     }
 
-    // Determine applicable GST rate dynamically
+    // Determine applicable GST rate dynamically for GST-registered seller
     let rate = 0;
     if (
       explicitTaxRate !== undefined &&
       explicitTaxRate !== null &&
       !isNaN(Number(explicitTaxRate)) &&
-      Number(explicitTaxRate) >= 0
+      Number(explicitTaxRate) > 0
     ) {
       rate = Number(explicitTaxRate);
+    } else if (name || productType || categoryName || categorySlug) {
+      rate = resolveRecommendedProductGst({
+        name,
+        productType,
+        categoryName,
+        categorySlug,
+        price,
+      }).gstRate;
     } else {
       // Dynamic statutory apparel GST rules from authoritative MARKETPLACE_CONFIG.TAX
       const sub1000Rate = Math.round(MARKETPLACE_CONFIG.TAX.APPAREL_SUB_1000_GST_RATE * 100);
@@ -132,14 +152,14 @@ export class TaxService {
       rate = price < 1000 ? sub1000Rate : atOrAbove1000Rate;
     }
 
-    // Dynamic tax calculation: Applicable GST added on top of selling price
+    // Dynamic tax calculation: Applicable GST added on top of selling price (tax-exclusive)
     const rawTax = (itemSubtotal * rate) / 100;
     const taxAmount = this.roundMoney(rawTax);
 
     // Determine Intra-state vs Inter-state
-    const sState = (sellerState || 'Haryana').trim().toLowerCase();
-    const cState = (customerState || '').trim().toLowerCase();
-    const isIntraState = Boolean(cState) && sState === cState;
+    const sState = normalizeIndianState(sellerState || 'Haryana');
+    const cState = normalizeIndianState(customerState || '');
+    const isIntraState = Boolean(cState) && Boolean(sState) && sState === cState;
 
     let cgst = 0;
     let sgst = 0;
@@ -227,11 +247,46 @@ export class TaxService {
       }
       shipping = this.roundMoney(shipping);
 
-      // 5. Resolve Seller Profiles for Multi-Seller dynamic GST
-      const shopIds = Array.from(new Set(items.map((i) => i.shopId).filter(Boolean))) as string[];
+      // 5. Enrich items from DB for authoritative shopId, taxRate, hsnCode, and category
+      const productIds = Array.from(
+        new Set(items.map((i) => i.productId || i.id).filter(Boolean)),
+      ) as string[];
+      const dbProductMap = new Map<string, any>();
+      if (productIds.length > 0) {
+        try {
+          const dbProducts = await prisma.product.findMany({
+            where: { id: { in: productIds } },
+            select: {
+              id: true,
+              name: true,
+              shopId: true,
+              taxRate: true,
+              hsnCode: true,
+              category: { select: { name: true, slug: true } },
+            },
+          });
+          for (const p of dbProducts) {
+            dbProductMap.set(p.id, p);
+          }
+        } catch (dbErr) {
+          console.warn('[TAX_SERVICE_PRODUCT_LOOKUP_WARN]', dbErr);
+        }
+      }
+
+      // 6. Resolve Seller Profiles for Multi-Seller dynamic GST
+      const shopIds = Array.from(
+        new Set(
+          items
+            .map((i) => {
+              const dbProd = dbProductMap.get(i.productId || i.id);
+              return dbProd?.shopId || i.shopId;
+            })
+            .filter(Boolean),
+        ),
+      ) as string[];
       const sellerProfileMap = await TaxRepository.getSellerTaxProfiles(shopIds);
 
-      // 6. Calculate Per-Item Dynamic GST
+      // 7. Calculate Per-Item Dynamic GST
       const itemTaxDetails: ItemTaxDetail[] = [];
       const sellerAggregates = new Map<string, SellerTaxDetail>();
 
@@ -241,32 +296,51 @@ export class TaxService {
       let totalIgst = 0;
 
       for (const item of items) {
-        const shopId = item.shopId || null;
+        const dbProd = dbProductMap.get(item.productId || item.id);
+        const shopId = dbProd?.shopId || item.shopId || null;
         const sellerProfile = shopId ? sellerProfileMap.get(shopId) : null;
-        const sellerGstStatus = item.sellerGstStatus || sellerProfile?.gstStatus || 'REGISTERED';
+        const sellerGstStatus = sellerProfile
+          ? sellerProfile.gstStatus
+          : item.sellerGstStatus || 'UNREGISTERED';
         const sellerState = sellerProfile?.state || TaxRepository.getStoreHomeState();
         const price = Number(item.price || 0);
         const quantity = Math.max(1, Number(item.quantity || 1));
         const itemSubtotal = this.roundMoney(price * quantity);
 
+        const resolvedExplicitTaxRate =
+          dbProd?.taxRate !== undefined && dbProd?.taxRate !== null
+            ? Number(dbProd.taxRate)
+            : item.taxRate;
+
         const calc = this.calculateItemDynamicTax({
           price,
           quantity,
           sellerGstStatus,
-          explicitTaxRate: item.taxRate,
+          explicitTaxRate: resolvedExplicitTaxRate,
           sellerState,
           customerState,
+          name: dbProd?.name || item.name || item.productName,
+          categoryName: dbProd?.category?.name,
+          categorySlug: dbProd?.category?.slug,
+        });
+
+        const recTax = resolveRecommendedProductGst({
+          name: dbProd?.name || item.name || item.productName,
+          categoryName: dbProd?.category?.name,
+          categorySlug: dbProd?.category?.slug,
+          price,
         });
 
         const detail: ItemTaxDetail = {
           productId: item.productId || item.id,
           variantId: item.variantId || null,
-          name: item.name || item.productName,
+          name: dbProd?.name || item.name || item.productName,
           shopId,
           price,
           quantity,
           subtotal: itemSubtotal,
           taxRate: calc.taxRate,
+          hsnCode: dbProd?.hsnCode || item.hsnCode || recTax.hsnCode,
           taxAmount: calc.taxAmount,
           sellerGstStatus: calc.sellerGstStatus,
           sellerGstAmount: calc.sellerGstAmount,
@@ -317,6 +391,16 @@ export class TaxService {
 
       const sellers = Array.from(sellerAggregates.values());
       const primaryTaxType = totalIgst > 0 ? 'IGST' : totalCgst > 0 ? 'CGST_SGST' : 'EXEMPT';
+      const positiveRates = Array.from(
+        new Set(itemTaxDetails.map((d) => d.taxRate).filter((r) => r > 0)),
+      );
+      const isMixedRate = positiveRates.length > 1;
+      const effectiveRate =
+        positiveRates.length === 1
+          ? positiveRates[0]
+          : subtotal > 0 && totalTax > 0
+            ? Math.round((totalTax / subtotal) * 1000) / 10
+            : 0;
 
       return {
         success: true,
@@ -333,6 +417,9 @@ export class TaxService {
           sellers,
           taxBreakdown: {
             gst: totalTax,
+            gstRate: effectiveRate,
+            effectiveRate,
+            isMixedRate,
             cgst: totalCgst,
             sgst: totalSgst,
             igst: totalIgst,

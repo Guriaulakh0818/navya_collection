@@ -82,12 +82,16 @@ export async function GET(request: NextRequest) {
   let redirectTarget = '/';
   let receivedNonce: string | null = null;
   let isMobile = false;
+  let stateRef = '';
   if (state) {
     try {
       const decodedState = JSON.parse(Buffer.from(state, 'base64url').toString('utf8'));
       receivedNonce = decodedState?.nonce || null;
       redirectTarget = sanitizeRedirectTarget(decodedState?.redirect);
       isMobile = Boolean(decodedState?.isMobile);
+      if (typeof decodedState?.ref === 'string') {
+        stateRef = decodedState.ref;
+      }
     } catch {
       redirectTarget = '/';
     }
@@ -218,7 +222,10 @@ export async function GET(request: NextRequest) {
 
     console.log(`✅ [GOOGLE_OAUTH] Synchronized record in accounts table for user ${user.id}`);
 
-    // Ensure new Google user gets their own referral code persisted & attributes any incoming referral code
+    // Register new Google user's own referral code & allow incoming referral attribution ONLY on first-time login
+    let referralAttribution: { linked: boolean; code?: string; message?: string } = {
+      linked: false,
+    };
     if (isNewGoogleUser) {
       const ownCode = ReferralService.generateCode(user.id, user.name || user.email || undefined);
       await ReferralService.registerUserCode(
@@ -227,20 +234,12 @@ export async function GET(request: NextRequest) {
         user.name || user.email || 'Jiivaa Shopper',
       ).catch(() => {});
 
-      const incomingRef = request.cookies.get('jiivaa_referral_code')?.value;
-      const cleanIncomingRef = incomingRef
-        ? String(incomingRef)
-            .trim()
-            .toUpperCase()
-            .replace(/^JIIVAA-/, '')
-        : null;
-      if (cleanIncomingRef && ReferralService.isValidReferralCode(cleanIncomingRef)) {
-        await ReferralService.recordFriendJoined({
-          code: cleanIncomingRef,
-          friendName: user.name || user.email || 'Friend',
-          friendUserId: user.id,
-        }).catch((err) => console.warn('[GOOGLE_OAUTH_REFERRAL_CLAIM_WARN]', err));
-      }
+      const incomingRef = stateRef || request.cookies.get('jiivaa_referral_code')?.value;
+      referralAttribution = await ReferralService.tryAttributeOnSignIn({
+        rawCode: incomingRef,
+        userId: user.id,
+        userName: user.name || user.email,
+      });
     }
 
     // 5. Establish user session (UserSession in DB + secure HTTP-only cookie)
@@ -367,11 +366,19 @@ export async function GET(request: NextRequest) {
 
     console.log(`✅ [GOOGLE_OAUTH] Successfully logged in ${email}, redirecting to ${destination}`);
     const successRedirect = NextResponse.redirect(new URL(destination, baseUrl));
-    if (isNewGoogleUser) {
+    if (isNewGoogleUser && !referralAttribution.linked) {
       successRedirect.cookies.set('jiivaa_just_signed_up', 'true', {
         maxAge: 300,
         path: '/',
         httpOnly: false,
+      });
+    }
+    if (referralAttribution.linked && referralAttribution.code) {
+      successRedirect.cookies.set('jiivaa_referral_code', referralAttribution.code, {
+        maxAge: 30 * 24 * 60 * 60,
+        path: '/',
+        httpOnly: false,
+        sameSite: 'lax',
       });
     }
     successRedirect.cookies.set('oauth_state_nonce', '', { maxAge: 0, path: '/' });

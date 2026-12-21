@@ -10,6 +10,9 @@ export interface TaxCalculationData {
   grandTotal: number;
   taxBreakdown: {
     gst: number;
+    gstRate?: number;
+    effectiveRate?: number;
+    isMixedRate?: boolean;
     cgst: number;
     sgst: number;
     igst: number;

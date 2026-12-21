@@ -3593,7 +3593,7 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
         productTypes: [
           {
             id: 'women_handbags',
-            name: 'Handbags',
+            name: 'Handbags & Purses',
             sizeSystemId: 'ACCESSORIES_ONE_SIZE',
             attributes: [
               {
@@ -3601,11 +3601,19 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Bag Type',
                 type: 'select',
                 options: [
+                  'Purse',
+                  'Duffel / Tuffle Bag',
                   'Shoulder Tote Bag',
                   'Satchel',
                   'Structured Handbag',
                   'Hobo Bag',
                   'Laptop Handbag',
+                  'Sling / Crossbody Bag',
+                  'Clutch / Party Purse',
+                  'Potli / Ethnic Purse',
+                  'Wristlet Purse',
+                  'Wallet Purse',
+                  'Backpack Purse',
                 ],
                 required: true,
                 group: 'Specifications',
@@ -3615,19 +3623,50 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Material',
                 type: 'select',
                 options: [
-                  'Genuine Leather',
                   'Premium Vegan Leather / PU',
+                  'Genuine Leather',
+                  'Faux Leather / Rexine',
+                  'Quilted PU / Leatherette',
                   'Canvas',
                   'Jute Handcrafted',
+                  'Suede',
+                  'Velvet',
+                  'Silk / Satin',
+                  'Sequined / Embroidered',
+                  'Nylon / Waterproof Polyester',
+                  'Denim',
+                  'Beaded / Pearl',
                 ],
                 required: true,
                 group: 'Fabric & Material',
               },
               {
+                id: 'pattern',
+                label: 'Pattern / Finish',
+                type: 'select',
+                options: [
+                  'Solid / Matte',
+                  'Quilted',
+                  'Croc / Textured',
+                  'Printed / Floral',
+                  'Embroidered / Zari',
+                  'Colorblock',
+                  'Metallic / Shimmer',
+                  'Studded / Embellished',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
                 id: 'size',
                 label: 'Size',
                 type: 'select',
-                options: ['Large (Fits 14" Laptop)', 'Medium Everyday', 'Compact'],
+                options: [
+                  'Mini / Micro Purse',
+                  'Small (Fits Phone & Essentials)',
+                  'Medium Everyday',
+                  'Large (Fits 14" Laptop)',
+                  'Extra Large / Travel Duffel',
+                ],
                 group: 'Specifications',
               },
               {
@@ -3635,9 +3674,11 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 label: 'Number of Compartments',
                 type: 'select',
                 options: [
+                  '1 Spacious Compartment',
+                  '1 Main + Card Slots',
                   '2 Main Compartments',
                   '3 Compartments with Center Zip',
-                  '1 Spacious Compartment',
+                  '4+ Multi-Compartment Organizer',
                 ],
                 group: 'Specifications',
               },
@@ -3645,14 +3686,38 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'numberOfPockets',
                 label: 'Number of Pockets',
                 type: 'select',
-                options: ['2 Inner Slip Pockets + 1 Zipper Pocket', 'Exterior Back Pocket Detail'],
+                options: [
+                  '2 Inner Slip Pockets + 1 Zipper Pocket',
+                  '2 Inner Pockets + 1 Zip + Back Zip Pocket',
+                  'Coin Pocket + Card Holder',
+                  'Exterior Back Pocket Detail',
+                  '1 Inner Zip Pocket',
+                  'No Extra Pockets (Clean Interior)',
+                ],
+                group: 'Specifications',
+              },
+              {
+                id: 'cardSlots',
+                label: 'Card & Coin Organizer',
+                type: 'select',
+                options: ['No Card Slots', '3-5 Card Slots', '6-8 Card Slots + Coin Zip'],
                 group: 'Specifications',
               },
               {
                 id: 'closure',
                 label: 'Closure',
                 type: 'select',
-                options: ['Top Zipper Closure', 'Magnetic Snap', 'Flap Twist Lock'],
+                options: [
+                  'Top Zipper Closure',
+                  'Magnetic Snap',
+                  'Flap Twist Lock',
+                  'Clasp / Kiss Lock',
+                  'Push Lock / Metal Clasp',
+                  'Button / Snap Flap',
+                  'Zip Around',
+                  'Drawstring',
+                  'Open Top (No Closure)',
+                ],
                 group: 'Styling & Fit',
               },
               {
@@ -3662,6 +3727,12 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 options: [
                   'Double Handbag Straps + Detachable Crossbody Strap',
                   'Wide Shoulder Strap',
+                  'Gold / Metal Chain Strap',
+                  'Adjustable Crossbody / Sling Strap',
+                  'Single Top Handle',
+                  'Wristlet Loop Strap',
+                  'Handheld Only (No Strap)',
+                  'Padded Luggage / Duffel Strap',
                 ],
                 group: 'Specifications',
               },
@@ -3669,14 +3740,42 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'adjustableStrap',
                 label: 'Adjustable Strap',
                 type: 'select',
-                options: ['Yes (Detachable & Adjustable)', 'Fixed Length'],
+                options: [
+                  'Yes (Detachable & Adjustable)',
+                  'Yes (Adjustable)',
+                  'Fixed Length',
+                  'No Strap (Handheld)',
+                ],
                 group: 'Specifications',
+              },
+              {
+                id: 'innerLining',
+                label: 'Inner Lining',
+                type: 'select',
+                options: ['Soft Polyester / Satin', 'Cotton Canvas', 'Suede Feel', 'Unlined'],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'waterResistance',
+                label: 'Water Resistance',
+                type: 'select',
+                options: ['Water Resistant', 'Splash Proof', 'Non-Waterproof'],
+                group: 'Care & Details',
               },
               {
                 id: 'occasion',
                 label: 'Occasion',
                 type: 'select',
-                options: ['Work & Office', 'Casual Everyday', 'Shopping', 'Travel'],
+                options: [
+                  'Casual Everyday',
+                  'Work & Office',
+                  'Party & Evening',
+                  'Wedding & Bridal',
+                  'Festive & Ethnic',
+                  'Shopping',
+                  'Travel',
+                  'College & Daily',
+                ],
                 group: 'Care & Details',
               },
             ],
@@ -5208,6 +5307,7 @@ export function resolveAttributeTemplate(
   if (
     normalized.includes('handbag') ||
     normalized.includes('tote') ||
+    normalized.includes('purse') ||
     normalized.includes('sling') ||
     normalized.includes('clutch') ||
     normalized.includes('potli') ||
@@ -5224,6 +5324,8 @@ export function resolveAttributeTemplate(
     normalized.includes('travel_bag') ||
     normalized.includes('travel-bag') ||
     normalized.includes('duffle') ||
+    normalized.includes('duffel') ||
+    normalized.includes('tuffle') ||
     normalized.includes('laptop_bag') ||
     normalized.includes('laptop-bag') ||
     normalized === 'cat_men_bags_backpacks' ||
@@ -5377,7 +5479,16 @@ export function resolveAttributeTemplate(
   ) {
     return resolveAttributeTemplate(undefined, 'women_sleepwear');
   }
-  if (normalized.includes('handbag') || normalized.includes('tote')) {
+  if (
+    normalized.includes('handbag') ||
+    normalized.includes('tote') ||
+    normalized.includes('purse') ||
+    normalized.includes('clutch') ||
+    normalized.includes('potli') ||
+    normalized.includes('duffel') ||
+    normalized.includes('duffle') ||
+    normalized.includes('tuffle')
+  ) {
     return resolveAttributeTemplate(undefined, 'women_handbags');
   }
   if (normalized.includes('sling')) {

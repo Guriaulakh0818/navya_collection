@@ -7,6 +7,8 @@ import { OrderEmailNotificationService } from '@/backend/services/order-email.se
 import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
+import { isShopGstRegistered, resolveShopEffectiveGstin } from '@/shared/utils/gst-eligibility';
+import { resolveEffectiveProductTaxRate } from '@/shared/utils/product-gst';
 
 export interface CreateOrderInput {
   userId: string;
@@ -222,6 +224,9 @@ export class OrderRepository {
         stock: true,
         name: true,
         sku: true,
+        taxRate: true,
+        hsnCode: true,
+        category: { select: { name: true, slug: true } },
       },
     });
 
@@ -231,7 +236,15 @@ export class OrderRepository {
     const defaultShop = await prisma.shop.findFirst({
       where: { deletedAt: null },
       orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
-      select: { id: true, slug: true, shopCode: true, ownerId: true },
+      select: {
+        id: true,
+        slug: true,
+        shopCode: true,
+        ownerId: true,
+        gstin: true,
+        state: true,
+        sellerProfile: { select: { gstin: true } },
+      },
     });
 
     // Collect candidate shop keys from items & products
@@ -265,11 +278,19 @@ export class OrderRepository {
                 { shopCode: { in: candidateShopKeys } },
               ],
             },
-            select: { id: true, slug: true, shopCode: true, ownerId: true },
+            select: {
+              id: true,
+              slug: true,
+              shopCode: true,
+              ownerId: true,
+              gstin: true,
+              state: true,
+              sellerProfile: { select: { gstin: true } },
+            },
           })
         : [];
 
-    const shopLookup = new Map<string, { id: string; ownerId: string }>();
+    const shopLookup = new Map<string, any>();
     for (const s of dbShops) {
       if (s.id) shopLookup.set(s.id, s);
       if (s.slug) shopLookup.set(s.slug, s);
@@ -284,6 +305,24 @@ export class OrderRepository {
         : null;
       const canonicalShop = matchedShop || defaultShop;
       const resolvedShopId = canonicalShop?.id || candidateKey || 'DEFAULT_SHOP';
+      const itemHasGst = isShopGstRegistered(canonicalShop);
+      const itemTaxRate = resolveEffectiveProductTaxRate({
+        sellerHasGst: itemHasGst,
+        storedTaxRate:
+          prod?.taxRate !== undefined && prod?.taxRate !== null
+            ? Number(prod.taxRate)
+            : item.taxRate,
+        name: item.name || prod?.name,
+        categoryName: prod?.category?.name,
+        categorySlug: prod?.category?.slug,
+        price: item.price,
+      });
+      const lineTotal = CommissionService.roundMoney(
+        Number(item.total ?? Number(item.price) * Number(item.quantity)),
+      );
+      const itemTaxAmount = itemHasGst
+        ? CommissionService.roundMoney((lineTotal * itemTaxRate) / 100)
+        : 0;
 
       return {
         ...item,
@@ -292,11 +331,15 @@ export class OrderRepository {
         name: item.name || prod?.name || 'Fashion Item',
         sku: item.sku || prod?.sku || 'SKU-ITEM',
         compareAtPrice: item.compareAtPrice ?? (prod as any)?.compareAtPrice ?? item.price,
+        taxRate: itemTaxRate,
+        taxAmount: itemTaxAmount,
+        sellerHasGst: itemHasGst,
+        sellerGstin: resolveShopEffectiveGstin(canonicalShop),
       };
     });
 
     // 1b. Map resolved shops for vendor order creation
-    const shopMap = new Map<string, { id: string; ownerId: string }>();
+    const shopMap = new Map<string, any>();
     if (defaultShop) {
       shopMap.set(defaultShop.id, defaultShop);
     }
@@ -429,7 +472,12 @@ export class OrderRepository {
       shippingCostBearer = shippingCalc.sellers[0]?.costBearer || null;
     }
 
-    const authoritativeTax = Number(input.taxAmount || 0);
+    const authoritativeTax =
+      input.taxAmount !== undefined
+        ? Number(input.taxAmount || 0)
+        : CommissionService.roundMoney(
+            preparedItems.reduce((sum, i) => sum + Number(i.taxAmount || 0), 0),
+          );
     let authoritativeCodFee = Number(input.codFee ?? 0);
     let authoritativeCodFeeTax = Number(input.codFeeTax ?? 0);
 
@@ -602,6 +650,8 @@ export class OrderRepository {
           let totalMrp = 0;
 
           // Pre-calculate commercial values for all items in this shop
+          const shopHasGst = isShopGstRegistered(shopRecord);
+          const shopGstin = resolveShopEffectiveGstin(shopRecord);
           const itemCalculations = sItems.map((item) => {
             const itemMrp = (item as any).compareAtPrice || item.price;
             totalMrp += Number(itemMrp) * item.quantity;
@@ -609,6 +659,10 @@ export class OrderRepository {
               mrp: itemMrp,
               sellingPrice: item.price,
               quantity: item.quantity,
+              taxRate: item.taxRate,
+              taxAmount: item.taxAmount,
+              sellerGstStatus: shopHasGst ? 'REGISTERED' : 'UNREGISTERED',
+              sellerGstin: shopGstin,
             });
             shopCommission = CommissionService.roundMoney(
               shopCommission + commRes.commissionAmount,
@@ -694,8 +748,13 @@ export class OrderRepository {
                 sellerGstAmount: commRes.sellerGstAmount,
                 sellerTotalPayout: commRes.sellerTotalPayout,
                 sellerGstStatus: commRes.sellerGstStatus,
-                taxRate: item.taxRate ? Number(item.taxRate) : undefined,
-                taxAmount: item.taxAmount ? Number(item.taxAmount) : undefined,
+                sellerGstin: commRes.sellerGstin,
+                taxRate:
+                  item.taxRate !== undefined && item.taxRate !== null ? Number(item.taxRate) : 0,
+                taxAmount:
+                  item.taxAmount !== undefined && item.taxAmount !== null
+                    ? Number(item.taxAmount)
+                    : 0,
                 couponId: resolvedCoupon?.id || null,
                 navyaCouponAmount: itmAlloc ? itmAlloc.navyaCouponAmount : 0,
                 sellerCouponAmount: itmAlloc ? itmAlloc.sellerCouponAmount : 0,

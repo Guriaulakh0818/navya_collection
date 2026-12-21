@@ -63,8 +63,8 @@ export const sellerProductSchema = z
     costPrice: z.number().optional().nullable(),
     taxGstRate: z
       .number()
-      .refine((v) => [0, 5, 12, 18, 28].includes(v), {
-        message: 'GST rate must be a standard GST slab (0%, 5%, 12%, 18%, or 28%)',
+      .refine((v) => [0, 3, 5, 12, 18, 28].includes(v), {
+        message: 'GST rate must be a standard GST slab (0%, 3%, 5%, 12%, 18%, or 28%)',
       })
       .optional()
       .nullable(),

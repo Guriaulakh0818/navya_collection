@@ -46,6 +46,12 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url);
   const redirectTarget = sanitizeRedirectTarget(searchParams.get('redirect'));
+  const rawIncomingRef = (searchParams.get('ref') || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^JIIVAA-/, '');
+  const cleanRef =
+    rawIncomingRef.length >= 5 && /^[A-Z0-9]+$/.test(rawIncomingRef) ? rawIncomingRef : '';
   const isMobile =
     searchParams.get('mobile') === 'true' ||
     searchParams.get('platform') === 'mobile' ||
@@ -58,10 +64,15 @@ export async function GET(request: NextRequest) {
   // Cryptographic nonce for CSRF mitigation
   const nonce = crypto.randomUUID();
 
-  // Encode state with nonce & sanitized redirect target & mobile flag
-  const state = Buffer.from(JSON.stringify({ nonce, redirect: redirectTarget, isMobile })).toString(
-    'base64url',
-  );
+  // Encode state with nonce & sanitized redirect target & mobile flag & optional referral code
+  const state = Buffer.from(
+    JSON.stringify({
+      nonce,
+      redirect: redirectTarget,
+      isMobile,
+      ...(cleanRef ? { ref: cleanRef } : {}),
+    }),
+  ).toString('base64url');
 
   const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   googleAuthUrl.searchParams.set('client_id', clientId);
@@ -82,6 +93,16 @@ export async function GET(request: NextRequest) {
     path: '/',
     maxAge: 10 * 60, // 10 minutes
   });
+
+  if (cleanRef) {
+    response.cookies.set('jiivaa_referral_code', cleanRef, {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60,
+    });
+  }
 
   return response;
 }
