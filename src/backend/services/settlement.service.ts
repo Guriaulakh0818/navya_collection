@@ -66,6 +66,7 @@ export class SettlementService {
     otherDeductions?: number | string | Prisma.Decimal;
     adjustments?: number | string | Prisma.Decimal;
     isFullyRefunded?: boolean;
+    isTaxInclusive?: boolean;
   }): SettlementFinancialBreakdown {
     const grossProductValue = CommissionService.roundMoney(Number(params.grossProductValue || 0));
     const totalMrp =
@@ -102,11 +103,17 @@ export class SettlementService {
         : 'UNREGISTERED';
     const sellerGstRate = Number(params.sellerGstRate ?? 0);
 
+    const isTaxInclusive = Boolean(params.isTaxInclusive);
     const sellerGstAmount =
       params.sellerGstAmount !== undefined
         ? CommissionService.roundMoney(Number(params.sellerGstAmount))
         : sellerGstStatus === 'REGISTERED'
-          ? CommissionService.roundMoney(grossProductValue * (sellerGstRate / 100))
+          ? isTaxInclusive
+            ? CommissionService.roundMoney(
+                grossProductValue -
+                  CommissionService.roundMoney((grossProductValue * 100) / (100 + sellerGstRate)),
+              )
+            : CommissionService.roundMoney(grossProductValue * (sellerGstRate / 100))
           : 0;
 
     const refundedGstAmount =
@@ -127,14 +134,22 @@ export class SettlementService {
     // Commission retained by Navya (100% reversed on returned products)
     const retainedCommission = Math.max(0, commissionAmount - commissionReversal);
 
-    // BM-03: Seller Base Payout = Selling Price - Commission
-    const sellerBasePayout = Math.max(0, activeProductValue - retainedCommission);
     // Retained GST component
     const retainedGstAmount =
       sellerGstStatus === 'REGISTERED' ? Math.max(0, sellerGstAmount - refundedGstAmount) : 0;
 
-    // BM-03: Seller Total Payout = Seller Base Payout + Applicable GST
-    const sellerTotalPayout = CommissionService.roundMoney(sellerBasePayout + retainedGstAmount);
+    // BM-03:
+    // - If activeProductValue is GST-inclusive: Seller Total Payout = Active Selling Price - Retained Commission
+    //   (Customer GST stays included inside sellerTotalPayout; sellerBasePayout = sellerTotalPayout - retainedGstAmount)
+    // - Legacy exclusive unit mode: Seller Base Payout = Active Selling Price - Retained Commission; Total = Base + GST
+    const sellerTotalPayout = isTaxInclusive
+      ? CommissionService.roundMoney(Math.max(0, activeProductValue - retainedCommission))
+      : CommissionService.roundMoney(
+          Math.max(0, activeProductValue - retainedCommission) + retainedGstAmount,
+        );
+    const sellerBasePayout = isTaxInclusive
+      ? CommissionService.roundMoney(Math.max(0, sellerTotalPayout - retainedGstAmount))
+      : Math.max(0, activeProductValue - retainedCommission);
 
     const forwardShippingActual = CommissionService.roundMoney(
       Number(params.forwardShippingActual || 0),
@@ -260,6 +275,18 @@ export class SettlementService {
           ? CommissionService.roundMoney(Number(vo.allocatedCouponAmount || 0))
           : 0;
 
+        const isInclusiveVendorOrder =
+          vo.sellerBasePayout !== null &&
+          vo.sellerBasePayout !== undefined &&
+          CommissionService.roundMoney(
+            Number(vo.sellerBasePayout) + Number(vo.sellerGstAmount || 0),
+          ) === CommissionService.roundMoney(Number(vo.vendorPayoutAmount || 0))
+            ? Number(vo.vendorPayoutAmount || 0) <=
+              CommissionService.roundMoney(
+                Math.max(0, Number(vo.totalAmount || 0) - Number(vo.commissionAmount || 0)),
+              )
+            : true;
+
         const calc = this.computeSettlementBreakdown({
           grossProductValue: vo.totalAmount,
           totalMrp: vo.totalMrp ? Number(vo.totalMrp) : undefined,
@@ -267,6 +294,7 @@ export class SettlementService {
           sellerGstStatus: vo.sellerGstStatus,
           sellerGstAmount: vo.sellerGstAmount ? Number(vo.sellerGstAmount) : undefined,
           sellerDiscounts: sellerCouponDiscount,
+          isTaxInclusive: isInclusiveVendorOrder,
         });
 
         const shop = await prisma.shop.findUnique({

@@ -647,6 +647,8 @@ export class OrderRepository {
           const vendorOrderNumber = `${orderNumber}-${shopSuffix}`;
 
           let shopCommission = 0;
+          let shopBasePayout = 0;
+          let shopGstAmount = 0;
           let shopPayout = 0;
           let totalMrp = 0;
 
@@ -669,6 +671,10 @@ export class OrderRepository {
             shopCommission = CommissionService.roundMoney(
               shopCommission + commRes.commissionAmount,
             );
+            shopBasePayout = CommissionService.roundMoney(
+              shopBasePayout + commRes.sellerBasePayout,
+            );
+            shopGstAmount = CommissionService.roundMoney(shopGstAmount + commRes.sellerGstAmount);
             shopPayout = CommissionService.roundMoney(shopPayout + commRes.sellerTotalPayout);
             return { item, commRes };
           });
@@ -692,6 +698,9 @@ export class OrderRepository {
               totalAmount: sSubtotal,
               totalMrp,
               commissionAmount: shopCommission,
+              sellerBasePayout: shopBasePayout,
+              sellerGstAmount: shopGstAmount,
+              sellerGstStatus: shopHasGst ? 'REGISTERED' : 'UNREGISTERED',
               vendorPayoutAmount: adjustedShopPayout,
               allocatedCouponAmount: sCouponDiscount,
               couponFundingType: sCouponDiscount > 0 ? couponFundingType : null,
