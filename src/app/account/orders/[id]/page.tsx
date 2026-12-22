@@ -62,6 +62,9 @@ export default function OrderDetailPage() {
   const [returnRequests, setReturnRequests] = useState<ReturnRequestItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [trackingByShipment, setTrackingByShipment] = useState<Record<string, any>>({});
+  const [trackingLoading, setTrackingLoading] = useState<Record<string, boolean>>({});
+  const [expandedScans, setExpandedScans] = useState<Record<string, boolean>>({});
 
   // Return / Replacement Modal State
   const [returnModalOpen, setReturnModalOpen] = useState(false);
@@ -100,6 +103,19 @@ export default function OrderDetailPage() {
         const orderJson = await orderRes.json();
         if (orderJson.success && orderJson.data) {
           setOrder(orderJson.data);
+          const shps = orderJson.data.shipments || [];
+          shps.forEach((shp: any) => {
+            if (shp?.id) {
+              fetch(`/api/v1/shipping/track/${shp.id}`)
+                .then((r) => r.json())
+                .then((tj) => {
+                  if (tj?.success && tj?.data) {
+                    setTrackingByShipment((prev) => ({ ...prev, [shp.id]: tj.data }));
+                  }
+                })
+                .catch(() => {});
+            }
+          });
         } else {
           setOrder(null);
         }
@@ -561,21 +577,180 @@ export default function OrderDetailPage() {
                               : shipment.status}
                     </span>
                     {shipment.awbCode && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setTrackingLoading((prev) => ({ ...prev, [shipment.id]: true }));
+                          try {
+                            const res = await fetch(
+                              `/api/v1/shipping/track/${shipment.id}?refresh=true`,
+                            );
+                            const json = await res.json();
+                            if (json?.success && json?.data) {
+                              setTrackingByShipment((prev) => ({
+                                ...prev,
+                                [shipment.id]: json.data,
+                              }));
+                            }
+                          } finally {
+                            setTrackingLoading((prev) => ({ ...prev, [shipment.id]: false }));
+                          }
+                        }}
+                        className="px-3 py-1.5 bg-orange/10 hover:bg-orange/20 text-orange rounded-xl transition-colors inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${trackingLoading[shipment.id] ? 'animate-spin' : ''}`}
+                        />
+                        {trackingLoading[shipment.id] ? 'Refreshing...' : 'Live Track'}
+                      </button>
+                    )}
+                    {shipment.logisticsProvider === 'SHIPROCKET' && shipment.trackingUrl && (
                       <a
-                        href={
-                          shipment.trackingUrl ||
-                          `https://shiprocket.co/tracking/${shipment.awbCode}`
-                        }
+                        href={shipment.trackingUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors inline-flex items-center gap-1 text-xs font-bold"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        Track
+                        Courier Link
                       </a>
                     )}
                   </div>
                 </div>
+
+                {/* Live Parcel Tracking Stepper & Hub Checkpoints */}
+                {(() => {
+                  const liveTrack = trackingByShipment[shipment.id];
+                  const timeline = liveTrack?.timeline || [];
+                  const checkpoints = liveTrack?.checkpoints || [];
+                  const liveStatusLabel = liveTrack?.rawShiprocketStatus || shipment.status;
+                  const etdText = liveTrack?.etd;
+                  const isScansOpen = Boolean(expandedScans[shipment.id]);
+
+                  return (
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-extrabold text-navy">
+                            <Truck className="w-3.5 h-3.5 text-orange" />
+                            {liveTrack?.courierName ||
+                              shipment.courierName ||
+                              'Courier Assigned Soon'}
+                          </span>
+                          {(liveTrack?.awbCode && liveTrack.awbCode !== 'N/A') ||
+                          shipment.awbCode ? (
+                            <span className="rounded-lg bg-white border border-slate-200 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                              AWB:{' '}
+                              {liveTrack?.awbCode && liveTrack.awbCode !== 'N/A'
+                                ? liveTrack.awbCode
+                                : shipment.awbCode}
+                            </span>
+                          ) : (
+                            <span className="rounded-lg bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                              AWB assigned upon courier dispatch
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                          {etdText && (
+                            <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                              <Calendar className="w-3 h-3" />
+                              Est. Delivery: {etdText}
+                            </span>
+                          )}
+                          <span className="text-slate-500 font-semibold">
+                            Status: <strong className="text-navy">{liveStatusLabel}</strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      {timeline.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
+                          {timeline.map((step: any, sIdx: number) => (
+                            <div
+                              key={`${step.status}-${sIdx}`}
+                              className={`rounded-xl border p-2.5 transition-all ${
+                                step.isCurrent
+                                  ? 'border-orange bg-white shadow-xs'
+                                  : step.isCompleted
+                                    ? 'border-emerald-200 bg-emerald-50/50'
+                                    : 'border-slate-200/70 bg-white/60 opacity-60'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 mb-1">
+                                {step.isCompleted ? (
+                                  <CheckCircle2
+                                    className={`w-3.5 h-3.5 shrink-0 ${step.isCurrent ? 'text-orange' : 'text-emerald-600'}`}
+                                  />
+                                ) : (
+                                  <Clock className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                                )}
+                                <span className="text-[11px] font-extrabold text-navy leading-tight">
+                                  {step.label}
+                                </span>
+                              </div>
+                              {step.timestamp && (
+                                <p className="text-[10px] text-slate-500 font-medium pl-5">
+                                  {new Date(step.timestamp).toLocaleDateString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {checkpoints.length > 0 && (
+                        <div className="pt-1 border-t border-slate-200/70">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedScans((prev) => ({
+                                ...prev,
+                                [shipment.id]: !isScansOpen,
+                              }))
+                            }
+                            className="text-[11px] font-extrabold text-orange hover:underline cursor-pointer"
+                          >
+                            {isScansOpen
+                              ? `Hide Live Scan Updates (${checkpoints.length})`
+                              : `View Live Hub Scan Updates (${checkpoints.length}) →`}
+                          </button>
+
+                          {isScansOpen && (
+                            <div className="mt-3 space-y-2.5 pl-3 border-l-2 border-orange/30">
+                              {checkpoints.map((cp: any, cpIdx: number) => (
+                                <div key={cpIdx} className="text-[11px] space-y-0.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-bold text-navy">
+                                      {cp.activity || cp.status}
+                                    </span>
+                                    {cp.date && (
+                                      <span className="text-[10px] font-mono text-slate-500">
+                                        {cp.date}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {cp.location && (
+                                    <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                                      <MapPin className="w-3 h-3 text-slate-400" />
+                                      {cp.location}
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Shipment Items List with Return / Replacement CTAs (Section 4, 17) */}
                 <div className="divide-y divide-slate-100">

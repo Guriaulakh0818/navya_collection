@@ -112,7 +112,11 @@ export class ShippingService {
       const rules = matchedZone.rules || [];
       const selectedPaymentMethod = (input.paymentMethod || 'PREPAID').toUpperCase().trim();
       const isCod = selectedPaymentMethod === 'COD';
-      const selectedMethodCode = (input.shippingMethodCode || 'STANDARD').toUpperCase().trim();
+      const rawMethodCode = (input.shippingMethodCode || 'STANDARD')
+        .toUpperCase()
+        .trim()
+        .replace('_', '-');
+      const selectedMethodCode = rawMethodCode === 'EXPRESS' ? 'EXPRESS' : 'STANDARD';
 
       // 5. Evaluate First-Order / Promotional Free Delivery Offer
       const { CustomerShippingService } =
@@ -124,42 +128,144 @@ export class ShippingService {
         CustomerShippingService.STANDARD_SHIPPING_CHARGE,
       );
 
-      // 6. Calculate Authoritative Seller-Level Shipping via CustomerShippingService (BM-05 Engine)
-      const shippingCalc = CustomerShippingService.calculateCustomerShipping({
-        items: resolvedItems,
-        shippingMethodCode: selectedMethodCode,
-        paymentMethod: selectedPaymentMethod,
-        isFirstOrder: offerEvaluation.isFreeDelivery,
-        destinationPincode: pincode,
-      });
-
-      // 7. Build Available Shipping Methods Array for UI Selection
-      const availableMethods = rules.map((r: any) => {
-        const altCalc = CustomerShippingService.calculateCustomerShipping({
-          items: resolvedItems,
-          shippingMethodCode: r.methodCode,
+      // 6. Calculate Authoritative Live BharatShip + Policy Seller-Level Shipping
+      const shippingCalc = await CustomerShippingService.calculateMultiSellerShipping(
+        userId,
+        resolvedItems,
+        {
+          customerAddressId: input.addressId,
+          destinationPincode: pincode,
+          shippingMethodCode: selectedMethodCode,
           paymentMethod: selectedPaymentMethod,
           isFirstOrder: offerEvaluation.isFreeDelivery,
-          destinationPincode: pincode,
-        });
+        },
+      );
 
+      if (shippingCalc.isServiceable === false) {
         return {
-          id: r.id || r.methodCode.toLowerCase(),
-          code: r.methodCode,
-          name: r.methodName,
-          description: `Delivery in ${r.estimatedDeliveryDays}`,
-          price: altCalc.finalShippingAmount,
-          originalPrice: altCalc.sellers.reduce((sum, s) => sum + s.baseShippingCharge, 0),
-          isFree: altCalc.isAllFreeShipping,
-          estimatedDays: r.estimatedDeliveryDays,
-          isCodAvailable: r.isCodAvailable ?? true,
+          success: true,
+          message: 'Delivery is currently unavailable to this pincode.',
+          statusCode: 200,
+          data: {
+            isServiceable: false,
+            pincode,
+            state,
+            shippingCharge: 0,
+            deliveryDays: 'Currently Unserviceable',
+            isFreeShipping: false,
+            shippingMethod: 'N/A',
+            availableMethods: [],
+            restrictionReason: 'Our courier partners currently do not service this pincode.',
+          },
         };
-      });
+      }
+
+      // 7. Build Available Shipping Methods Array (STANDARD & EXPRESS only — no Same-Day)
+      const standardRule = rules.find(
+        (r: any) => (r.methodCode || '').toUpperCase() === 'STANDARD',
+      );
+      const expressRule = rules.find((r: any) => (r.methodCode || '').toUpperCase() === 'EXPRESS');
+
+      const stdFallbackCalc =
+        shippingCalc.liveStandardOption || selectedMethodCode === 'STANDARD'
+          ? null
+          : CustomerShippingService.calculateCustomerShipping({
+              items: resolvedItems,
+              shippingMethodCode: 'STANDARD',
+              paymentMethod: selectedPaymentMethod,
+              isFirstOrder: offerEvaluation.isFreeDelivery,
+              destinationPincode: pincode,
+            });
+
+      const expFallbackCalc =
+        shippingCalc.liveExpressOption || selectedMethodCode === 'EXPRESS'
+          ? null
+          : CustomerShippingService.calculateCustomerShipping({
+              items: resolvedItems,
+              shippingMethodCode: 'EXPRESS',
+              paymentMethod: selectedPaymentMethod,
+              isFirstOrder: offerEvaluation.isFreeDelivery,
+              destinationPincode: pincode,
+            });
+
+      const stdPrice = Math.ceil(
+        Number(
+          shippingCalc.liveStandardOption?.price ??
+            (selectedMethodCode === 'STANDARD'
+              ? shippingCalc.finalShippingAmount
+              : (stdFallbackCalc?.finalShippingAmount ?? 49)),
+        ),
+      );
+      const stdDays =
+        shippingCalc.liveStandardOption?.estimatedDays ||
+        (selectedMethodCode === 'STANDARD' ? shippingCalc.estimatedDeliveryDays : '') ||
+        standardRule?.estimatedDeliveryDays ||
+        '4-6 days';
+      const stdOrigPrice = Math.max(
+        stdPrice,
+        Math.ceil(
+          Number(
+            shippingCalc.sellers?.reduce(
+              (sum, s) =>
+                sum + (s.baseShippingCharge || CustomerShippingService.STANDARD_SHIPPING_CHARGE),
+              0,
+            ) || CustomerShippingService.STANDARD_SHIPPING_CHARGE,
+          ),
+        ),
+      );
+
+      const expPrice = Math.ceil(
+        Number(
+          shippingCalc.liveExpressOption?.price ??
+            (selectedMethodCode === 'EXPRESS'
+              ? shippingCalc.finalShippingAmount
+              : (expFallbackCalc?.finalShippingAmount ?? 99)),
+        ),
+      );
+      const expDays =
+        shippingCalc.liveExpressOption?.estimatedDays ||
+        (selectedMethodCode === 'EXPRESS' ? shippingCalc.estimatedDeliveryDays : '') ||
+        expressRule?.estimatedDeliveryDays ||
+        '2-3 days';
+
+      const availableMethods = [
+        {
+          id: 'standard',
+          code: 'STANDARD',
+          name: 'Standard Delivery',
+          description: shippingCalc.liveStandardOption?.courierName
+            ? `Est. delivery in ${stdDays} via ${shippingCalc.liveStandardOption.courierName}`
+            : `Est. delivery in ${stdDays}`,
+          price: stdPrice,
+          originalPrice: stdOrigPrice,
+          isFree: stdPrice === 0,
+          estimatedDays: stdDays,
+          courierName: shippingCalc.liveStandardOption?.courierName,
+          codCharge: Math.ceil(Number(shippingCalc.liveStandardOption?.codCharge ?? 0)),
+          isCodAvailable: standardRule?.isCodAvailable ?? true,
+        },
+        {
+          id: 'express',
+          code: 'EXPRESS',
+          name: 'Express Delivery',
+          description: shippingCalc.liveExpressOption?.courierName
+            ? `Priority air delivery in ${expDays} via ${shippingCalc.liveExpressOption.courierName}`
+            : `Priority delivery in ${expDays}`,
+          price: expPrice,
+          originalPrice: expPrice,
+          isFree: expPrice === 0,
+          estimatedDays: expDays,
+          courierName: shippingCalc.liveExpressOption?.courierName,
+          codCharge: Math.ceil(Number(shippingCalc.liveExpressOption?.codCharge ?? 0)),
+          isCodAvailable: expressRule?.isCodAvailable ?? true,
+        },
+      ];
 
       const threshold = isCod
         ? CustomerShippingService.COD_FREE_SHIPPING_THRESHOLD
         : CustomerShippingService.PREPAID_FREE_SHIPPING_THRESHOLD;
       const savedShipping = shippingCalc.savedShippingAmount;
+      const roundedFinalShipping = Math.ceil(Number(shippingCalc.finalShippingAmount || 0));
 
       return {
         success: true,
@@ -169,11 +275,13 @@ export class ShippingService {
           isServiceable: true,
           pincode,
           state,
-          shippingCharge: shippingCalc.finalShippingAmount,
-          totalCustomerShipping: shippingCalc.totalCustomerShipping,
-          totalShippingTax: shippingCalc.totalShippingTax,
-          finalShippingAmount: shippingCalc.finalShippingAmount,
+          shippingCharge: roundedFinalShipping,
+          totalCustomerShipping: Math.ceil(Number(shippingCalc.totalCustomerShipping || 0)),
+          totalShippingTax: Math.ceil(Number(shippingCalc.totalShippingTax || 0)),
+          finalShippingAmount: roundedFinalShipping,
           deliveryDays: shippingCalc.estimatedDeliveryDays,
+          estimatedDeliveryDateText:
+            (shippingCalc as any).estimatedDeliveryDateText || shippingCalc.estimatedDeliveryDays,
           isFreeShipping: shippingCalc.isAllFreeShipping,
           freeShippingThreshold: threshold,
           freeShippingRemaining: shippingCalc.sellers.reduce(
@@ -185,6 +293,7 @@ export class ShippingService {
           shippingMethodCode: shippingCalc.shippingMethodCode,
           paymentMethod: isCod ? 'COD' : 'PREPAID',
           isCodAvailable: true,
+          bharatshipCodCharge: Math.ceil(Number(shippingCalc.liveCodChargesTotal || 0)),
           isFirstOrderFreeDelivery:
             offerEvaluation.isFreeDelivery && selectedMethodCode === 'STANDARD',
           offerTitle: offerEvaluation.message || null,

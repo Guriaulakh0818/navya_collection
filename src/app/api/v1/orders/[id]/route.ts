@@ -151,36 +151,44 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             pincode: order.address.pincode,
           }
         : null,
-      shipments: (order.shipments || []).map((shp: any) => ({
-        id: shp.id,
-        shipmentNumber: shp.shipmentNumber,
-        shopName: shp.shop?.name || 'Jiivaa Boutique',
-        shopCode: shp.shop?.shopCode || null,
-        status: shp.status,
-        trackingStatus: shp.trackingStatus,
-        courierName: shp.courierName || 'Standard Courier',
-        awbCode: shp.awbCode || null,
-        trackingUrl: shp.awbCode ? `https://shiprocket.co/tracking/${shp.awbCode}` : null,
-        pickupCity: (shp.pickupAddressSnapshot as any)?.city || shp.shop?.city || 'Jaipur Hub',
-        itemCount: shp.itemCount,
-        items: (shp.items || []).map((itm: any) => ({
-          id: itm.id,
-          name: itm.name,
-          sku: itm.sku,
-          size: itm.size,
-          color: itm.color,
-          price: Number(itm.price),
-          quantity: itm.quantity,
-          total: Number(itm.total),
-        })),
-        trackingEvents: (shp.trackingEvents || []).map((te: any) => ({
-          id: te.id,
-          status: te.status,
-          activity: te.activity,
-          location: te.location,
-          timestamp: te.eventTimestamp.toISOString(),
-        })),
-      })),
+      shipments: (order.shipments || []).map((shp: any) => {
+        const provider = shp.logisticsProvider || 'BHARATSHIP';
+        return {
+          id: shp.id,
+          shipmentNumber: shp.shipmentNumber,
+          shopName: shp.shop?.name || 'Jiivaa Boutique',
+          shopCode: shp.shop?.shopCode || null,
+          status: shp.status,
+          trackingStatus: shp.trackingStatus,
+          courierName: shp.courierName || 'Standard Courier',
+          awbCode: shp.awbCode || null,
+          logisticsProvider: provider,
+          bharatshipOrderId: shp.bharatshipOrderId || null,
+          trackingUrl:
+            provider === 'SHIPROCKET' && shp.awbCode
+              ? `https://shiprocket.co/tracking/${shp.awbCode}`
+              : null,
+          pickupCity: (shp.pickupAddressSnapshot as any)?.city || shp.shop?.city || 'Jaipur Hub',
+          itemCount: shp.itemCount,
+          items: (shp.items || []).map((itm: any) => ({
+            id: itm.id,
+            name: itm.name,
+            sku: itm.sku,
+            size: itm.size,
+            color: itm.color,
+            price: Number(itm.price),
+            quantity: itm.quantity,
+            total: Number(itm.total),
+          })),
+          trackingEvents: (shp.trackingEvents || []).map((te: any) => ({
+            id: te.id,
+            status: te.status,
+            activity: te.activity,
+            location: te.location,
+            timestamp: te.eventTimestamp.toISOString(),
+          })),
+        };
+      }),
       trackingEvents: [
         {
           id: 't1',

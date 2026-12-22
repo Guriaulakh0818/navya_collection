@@ -524,7 +524,7 @@ export class OrderRepository {
         }
 
         const sCodBase = Math.max(0, CommissionService.roundMoney(sSubtotal - sCoupon));
-        const sCodFee = CommissionService.roundMoney(sCodBase * 0.015);
+        const sCodFee = Math.ceil(sCodBase * 0.015);
         const sCodTaxRes = await TaxService.calculateCodFeeTax({
           codFee: sCodFee,
           customerState: address?.state,

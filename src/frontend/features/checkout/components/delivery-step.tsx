@@ -23,48 +23,44 @@ export function DeliveryStep() {
     sellerSubtotals.set(sId, (sellerSubtotals.get(sId) || 0) + item.price * item.quantity);
   }
 
-  let standardCharge = 0;
-  let expressCharge = 0;
-  let sameDayCharge = 0;
-  for (const [, sTotal] of sellerSubtotals.entries()) {
-    if (sTotal < 999) {
-      standardCharge += 49;
-      expressCharge += 99;
+  const defaultStandardPrice = shippingData?.availableMethods?.find(
+    (m) => m.code === 'STANDARD',
+  )?.price;
+  const standardFallback = (() => {
+    if (items.length === 0 || isFirstOrderFree) return 0;
+    let total = 0;
+    for (const [, sTotal] of sellerSubtotals.entries()) {
+      if (sTotal < 999) total += 49;
     }
-    if (sTotal < 1999) {
-      sameDayCharge += 149;
-    }
-  }
-  if (items.length === 0 || isFirstOrderFree) {
-    standardCharge = 0;
-    expressCharge = 0;
-    sameDayCharge = 0;
-  }
+    return total;
+  })();
 
-  const methodsToRender: (DeliveryMethod & { originalPrice: number })[] = [
+  const expressFallback = (() => {
+    if (items.length === 0) return 0;
+    return Math.max(99, sellerSubtotals.size * 99);
+  })();
+
+  const liveStd = shippingData?.availableMethods?.find((m) => m.code === 'STANDARD');
+  const liveExp = shippingData?.availableMethods?.find((m) => m.code === 'EXPRESS');
+
+  const methodsToRender: (DeliveryMethod & { originalPrice: number; courierName?: string })[] = [
     {
       id: 'standard',
-      name: 'Standard Delivery',
-      description: 'Delivered within 5-7 business days',
-      originalPrice: 49,
-      price: standardCharge,
-      estimatedDays: '5-7 business days',
+      name: liveStd?.name || 'Standard Delivery',
+      description: liveStd?.description || 'Delivered within 4-6 days',
+      originalPrice: liveStd?.originalPrice ?? Math.max(defaultStandardPrice ?? 49, 49),
+      price: Math.ceil(liveStd ? liveStd.price : standardFallback),
+      estimatedDays: liveStd?.estimatedDays || '4-6 days',
+      courierName: liveStd?.courierName,
     },
     {
       id: 'express',
-      name: 'Express Delivery',
-      description: 'Delivered within 2-3 business days',
-      originalPrice: 99,
-      price: expressCharge,
-      estimatedDays: '2-3 business days',
-    },
-    {
-      id: 'same-day',
-      name: 'Same Day Delivery',
-      description: 'Order before 2 PM for same day delivery',
-      originalPrice: 149,
-      price: sameDayCharge,
-      estimatedDays: 'Same day',
+      name: liveExp?.name || 'Express Delivery',
+      description: liveExp?.description || 'Priority air delivery within 2-3 days',
+      originalPrice: liveExp?.originalPrice ?? expressFallback,
+      price: Math.ceil(liveExp ? liveExp.price : expressFallback),
+      estimatedDays: liveExp?.estimatedDays || '2-3 days',
+      courierName: liveExp?.courierName,
     },
   ];
 
@@ -78,13 +74,25 @@ export function DeliveryStep() {
       setSelectedId(defaultMethod.id);
     } else {
       const current = methodsToRender.find((m) => m.id === deliveryMethod.id) || defaultMethod;
-      if (current.price !== deliveryMethod.price || current.name !== deliveryMethod.name) {
+      if (
+        current.price !== deliveryMethod.price ||
+        current.name !== deliveryMethod.name ||
+        current.estimatedDays !== deliveryMethod.estimatedDays
+      ) {
         setDeliveryMethod(current);
       }
       setSelectedId(current.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subtotal, deliveryMethod?.id, isFirstOrderFree]);
+  }, [
+    subtotal,
+    deliveryMethod?.id,
+    isFirstOrderFree,
+    liveStd?.price,
+    liveStd?.estimatedDays,
+    liveExp?.price,
+    liveExp?.estimatedDays,
+  ]);
 
   const handleSelect = (method: DeliveryMethod) => {
     setSelectedId(method.id);
@@ -98,7 +106,7 @@ export function DeliveryStep() {
           Select Delivery Method
         </h2>
         <p className="text-xs text-slate-500 mt-1">
-          Choose standard, express, or same day delivery speed for your order.
+          Choose Standard or Express delivery speed with live courier delivery estimates.
         </p>
       </div>
 
@@ -137,10 +145,7 @@ export function DeliveryStep() {
       {isFirstOrderFree && (
         <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs sm:text-sm font-extrabold flex items-center gap-2.5 shadow-xs">
           <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
-            {shippingData?.offerTitle ||
-              'First order — Free delivery applied on all delivery options!'}
-          </span>
+          <span>{shippingData?.offerTitle || 'First order — Free Standard delivery applied!'}</span>
         </div>
       )}
 
@@ -148,6 +153,8 @@ export function DeliveryStep() {
         {methodsToRender.map((method) => {
           const isSelected = selectedId === method.id;
           const isThisMethodFree = method.price === 0;
+          const showFirstOrderBadge =
+            isFirstOrderFree && method.id === 'standard' && isThisMethodFree;
 
           return (
             <label
@@ -176,7 +183,7 @@ export function DeliveryStep() {
                       <span className="font-extrabold text-navy text-xs sm:text-base block leading-tight">
                         {method.name}
                       </span>
-                      {isFirstOrderFree ? (
+                      {showFirstOrderBadge ? (
                         <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 inline-block mt-0.5">
                           ⭐ First Order — Free Delivery
                         </span>

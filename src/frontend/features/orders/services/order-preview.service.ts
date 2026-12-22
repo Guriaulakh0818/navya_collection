@@ -549,8 +549,19 @@ export class OrderPreviewService {
       let estimatedDelivery = '3-5 business days';
       let isServiceable = true;
 
-      let shipRes: any = { finalShippingAmount: 0, sellerBreakdown: [] };
+      let shipRes: any = { finalShippingAmount: 0, sellerBreakdown: [], liveCodChargesTotal: 0 };
       if (availableItems.length > 0) {
+        const { OfferService } = await import('@/backend/services/offer.service');
+        const offerEvaluation = await OfferService.evaluateShippingOffer(
+          userId,
+          subtotal,
+          CustomerShippingService.STANDARD_SHIPPING_CHARGE,
+        );
+        const normalizedMethodCode =
+          (input.shippingMethodCode || 'STANDARD').toUpperCase().trim() === 'EXPRESS'
+            ? 'EXPRESS'
+            : 'STANDARD';
+
         shipRes = await CustomerShippingService.calculateMultiSellerShipping(
           userId,
           availableItems.map((i: any) => ({
@@ -561,13 +572,17 @@ export class OrderPreviewService {
           })),
           {
             customerAddressId: address?.id,
-            shippingMethodCode: input.shippingMethodCode || 'STANDARD',
+            destinationPincode: address?.pincode,
+            shippingMethodCode: normalizedMethodCode,
             paymentMethod: input.paymentMethod || 'PREPAID',
+            isFirstOrder: offerEvaluation.isFreeDelivery,
           },
         );
 
-        shipping = shipRes.finalShippingAmount;
-        estimatedDelivery = '3-5 business days';
+        shipping = Math.ceil(Number(shipRes.finalShippingAmount || 0));
+        estimatedDelivery =
+          shipRes.estimatedDeliveryDays ||
+          (normalizedMethodCode === 'EXPRESS' ? '2-3 days' : '4-6 days');
         isServiceable = shipRes.isServiceable ?? true;
       } else {
         shipping = 0;
@@ -768,7 +783,15 @@ export class OrderPreviewService {
         let sellerCodFeeTax = 0;
 
         if (input.paymentMethod === 'COD' && isCodEligible) {
-          sellerCodFee = CommissionService.roundMoney(sellerCodFeeBase * 0.015);
+          const pctCodFee = Math.ceil(sellerCodFeeBase * 0.015);
+          const bharatshipSellerCodFee = Math.ceil(
+            Number(
+              sellerShipmentData?.liveCodCharge ??
+                (shopEntries.length === 1 ? shipRes.liveCodChargesTotal : 0) ??
+                0,
+            ),
+          );
+          sellerCodFee = Math.max(pctCodFee, bharatshipSellerCodFee);
           const taxResCod = await TaxService.calculateCodFeeTax({
             codFee: sellerCodFee,
             customerState: address?.state,
@@ -846,7 +869,7 @@ export class OrderPreviewService {
           code: 'COD',
           name: 'Cash on Delivery (COD)',
           description: isCodEligible
-            ? 'Pay cash upon package arrival at your doorstep (1.5% COD handling fee applies)'
+            ? 'Pay cash on delivery (COD fee: higher of 1.5% or courier COD charge applies)'
             : paymentPolicy.conflictReason ||
               paymentPolicy.codBlockedReason ||
               (isHighRtoRisk
@@ -854,7 +877,7 @@ export class OrderPreviewService {
                 : 'Cash on Delivery is unavailable for orders with product value exceeding ₹5,000'),
           isAvailable: isCodEligible,
           badge: isCodEligible
-            ? 'PAY ON DELIVERY (1.5% FEE)'
+            ? 'PAY ON DELIVERY'
             : paymentPolicy.hasPrepaidOnlyItems
               ? 'PREPAID ONLY'
               : 'UNAVAILABLE ABOVE ₹5,000',
@@ -880,6 +903,7 @@ export class OrderPreviewService {
           tax,
           codFee,
           codFeeTax,
+          bharatshipCodCharge: Math.ceil(Number(shipRes.liveCodChargesTotal || 0)),
           grandTotal,
           isCodEligible,
           sellerCodAllocations,

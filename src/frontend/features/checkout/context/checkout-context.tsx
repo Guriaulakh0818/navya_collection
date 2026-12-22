@@ -30,11 +30,10 @@ const calculateInstantShippingData = (
   deliveryMethodId?: string | null,
   paymentMethodCode?: string | null,
 ): ShippingCalculationData => {
-  const isSameDay = deliveryMethodId === 'same-day';
   const isExpress = deliveryMethodId === 'express';
   const isCod = paymentMethodCode === 'COD';
   const threshold = isCod ? 1999 : 999;
-  const rate = isSameDay ? 149 : isExpress ? 99 : 49;
+  const rate = isExpress ? 99 : 49;
 
   // Group items by seller/shop
   const sellerSubtotals = new Map<string, number>();
@@ -53,13 +52,13 @@ const calculateInstantShippingData = (
   const breakdown: any[] = [];
 
   for (const [sId, subtotal] of sellerSubtotals.entries()) {
-    // Under BM-05: Express & Same-Day are paid; Standard is free when subtotal >= threshold
-    const isFree = !isSameDay && !isExpress && subtotal >= threshold;
+    // Express is always paid; Standard is free when seller subtotal >= threshold
+    const isFree = !isExpress && subtotal >= threshold;
     const charge = isFree ? 0 : rate;
     totalShipping += charge;
     if (!isFree) {
       allFree = false;
-      if (!isSameDay && !isExpress) {
+      if (!isExpress) {
         maxRemaining = Math.max(maxRemaining, threshold - subtotal);
       }
     }
@@ -68,31 +67,26 @@ const calculateInstantShippingData = (
       subtotal,
       shippingCharge: charge,
       freeShipping: isFree,
-      reason: isSameDay
-        ? 'Same-Day delivery is a paid service (₹149)'
-        : isExpress
-          ? 'Express delivery is a paid service (₹99)'
-          : isFree
-            ? `Seller shipment >= ₹${threshold}`
-            : `Seller shipment < ₹${threshold}`,
+      reason: isExpress
+        ? 'Express air shipping'
+        : isFree
+          ? `Seller shipment >= ₹${threshold}`
+          : `Seller shipment < ₹${threshold}`,
     });
   }
 
   return {
     isServiceable: true,
     pincode: pincode || null,
-    shippingCharge: totalShipping,
-    deliveryDays: isSameDay ? 'Same day' : isExpress ? '2-3 business days' : '5-7 business days',
+    shippingCharge: Math.ceil(totalShipping),
+    deliveryDays: isExpress ? '2-3 days' : '4-6 days',
     isFreeShipping: allFree,
     freeShippingThreshold: threshold,
     freeShippingRemaining: maxRemaining,
     savedShippingAmount: 0,
-    shippingMethod: isSameDay
-      ? 'Same Day Delivery'
-      : isExpress
-        ? 'Express Delivery'
-        : 'Standard Delivery',
-    shippingMethodCode: isSameDay ? 'SAME-DAY' : isExpress ? 'EXPRESS' : 'STANDARD',
+    shippingMethod: isExpress ? 'Express Delivery' : 'Standard Delivery',
+    shippingMethodCode: isExpress ? 'EXPRESS' : 'STANDARD',
+    bharatshipCodCharge: 0,
     sellerBreakdown: breakdown,
   };
 };
@@ -142,9 +136,33 @@ export const CheckoutProvider: React.FC<{
     async (targetAddress?: Address | null) => {
       const activeAddr = targetAddress !== undefined ? targetAddress : address;
       const cartAmount = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      const activePaymentCode = paymentMethod?.id ? paymentMethod.id.toUpperCase() : 'PREPAID';
+      const activeMethodCode =
+        deliveryMethod?.id && deliveryMethod.id !== 'same-day'
+          ? deliveryMethod.id.toUpperCase()
+          : 'STANDARD';
 
-      // Instant 0ms local update so free shipping box appears immediately!
-      setShippingData(calculateInstantShippingData(items, activeAddr?.pincode, deliveryMethod?.id));
+      // Preserve existing live BharatShip methods while refreshing
+      setShippingData((prev) => {
+        const instant = calculateInstantShippingData(
+          items,
+          activeAddr?.pincode,
+          deliveryMethod?.id,
+          activePaymentCode,
+        );
+        if (!prev?.availableMethods?.length) return instant;
+        const matched = prev.availableMethods.find((m) => m.code === activeMethodCode);
+        return {
+          ...prev,
+          pincode: activeAddr?.pincode || prev.pincode,
+          shippingCharge: matched ? matched.price : instant.shippingCharge,
+          deliveryDays: matched ? matched.estimatedDays : prev.deliveryDays,
+          shippingMethod: matched ? matched.name : prev.shippingMethod,
+          shippingMethodCode: activeMethodCode,
+          paymentMethod: activePaymentCode,
+          bharatshipCodCharge: matched?.codCharge ?? prev.bharatshipCodCharge,
+        };
+      });
 
       setIsShippingLoading(true);
       try {
@@ -156,7 +174,8 @@ export const CheckoutProvider: React.FC<{
             pincode: activeAddr?.pincode || undefined,
             state: activeAddr?.state || undefined,
             cartAmount,
-            shippingMethodCode: deliveryMethod?.id ? deliveryMethod.id.toUpperCase() : 'STANDARD',
+            shippingMethodCode: activeMethodCode,
+            paymentMethod: activePaymentCode,
             items: items.map((i) => ({
               productId: i.productId,
               price: i.price,
@@ -176,7 +195,7 @@ export const CheckoutProvider: React.FC<{
         setIsShippingLoading(false);
       }
     },
-    [address, items, deliveryMethod],
+    [address, items, deliveryMethod, paymentMethod],
   );
 
   const recalculateTax = useCallback(
@@ -231,11 +250,34 @@ export const CheckoutProvider: React.FC<{
     recalculateShipping();
     recalculateTax();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [address?.id, itemsKey, appliedCoupon?.code, deliveryMethod?.id]);
+  }, [address?.id, itemsKey, appliedCoupon?.code, deliveryMethod?.id, paymentMethod?.id]);
 
   const handleSetDeliveryMethod = (newMethod: DeliveryMethod | null) => {
     setDeliveryMethod(newMethod);
-    setShippingData(calculateInstantShippingData(items, address?.pincode, newMethod?.id));
+    const activePaymentCode = paymentMethod?.id ? paymentMethod.id.toUpperCase() : 'PREPAID';
+    const targetCode = newMethod?.id ? newMethod.id.toUpperCase() : 'STANDARD';
+    setShippingData((prev) => {
+      const matched = prev?.availableMethods?.find(
+        (m) => m.code === targetCode || m.id === newMethod?.id,
+      );
+      if (prev && matched) {
+        return {
+          ...prev,
+          shippingCharge: matched.price,
+          deliveryDays: matched.estimatedDays,
+          isFreeShipping: matched.isFree,
+          shippingMethod: matched.name,
+          shippingMethodCode: matched.code,
+          bharatshipCodCharge: matched.codCharge ?? prev.bharatshipCodCharge,
+        };
+      }
+      return calculateInstantShippingData(
+        items,
+        address?.pincode,
+        newMethod?.id,
+        activePaymentCode,
+      );
+    });
   };
 
   const handleSetAddress = (newAddress: Address | null) => {

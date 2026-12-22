@@ -75,6 +75,10 @@ export interface SellerShippingBreakdown {
   isSellerFunded?: boolean;
   sellerFundedShippingCost?: number;
   promotionId?: string;
+  liveCourierCode?: string | null;
+  liveCourierName?: string | null;
+  liveEstimatedDays?: number | null;
+  liveCodCharge?: number;
 }
 
 export interface CustomerShippingResult {
@@ -92,10 +96,29 @@ export interface CustomerShippingResult {
   shippingMethodCode: 'STANDARD' | 'EXPRESS' | 'SAME-DAY';
   shippingMethodName: string;
   estimatedDeliveryDays: string;
+  estimatedDeliveryDateText?: string;
   isFirstOrderFreeDelivery: boolean;
   promotionalDiscount: number;
   paymentMethod: 'PREPAID' | 'COD';
   totalSellerFundedShippingCost: number;
+  liveCodChargesTotal?: number;
+  liveExpressAvailable?: boolean;
+  liveStandardOption?: {
+    price: number;
+    estimatedDays: string;
+    courierName?: string;
+    courierCode?: string;
+    codCharge: number;
+    isFree: boolean;
+  };
+  liveExpressOption?: {
+    price: number;
+    estimatedDays: string;
+    courierName?: string;
+    courierCode?: string;
+    codCharge: number;
+    isFree: boolean;
+  } | null;
 }
 
 export interface WeightNormalizationResult {
@@ -381,21 +404,337 @@ export class CustomerShippingService {
     items: CustomerShippingItemInput[],
     options?: {
       customerAddressId?: string | null;
+      destinationPincode?: string | null;
       shippingMethodCode?: string | null;
       paymentMethod?: string | null;
       isFirstOrder?: boolean;
     },
   ): Promise<CustomerShippingResult & { isServiceable?: boolean }> {
-    const res = this.calculateCustomerShipping({
+    const methodCodeUpper = (options?.shippingMethodCode || 'STANDARD')
+      .toUpperCase()
+      .trim()
+      .replace('_', '-');
+    const paymentUpper = (options?.paymentMethod || 'PREPAID').toUpperCase().trim();
+    const isCod = paymentUpper === 'COD';
+
+    const baseRes = this.calculateCustomerShipping({
       items,
-      shippingMethodCode: options?.shippingMethodCode || undefined,
-      paymentMethod: options?.paymentMethod || undefined,
+      shippingMethodCode: methodCodeUpper,
+      paymentMethod: paymentUpper,
       isFirstOrder: options?.isFirstOrder,
     });
-    return {
-      ...res,
-      isServiceable: true,
-    };
+    const standardBaseRes =
+      methodCodeUpper === 'STANDARD'
+        ? baseRes
+        : this.calculateCustomerShipping({
+            items,
+            shippingMethodCode: 'STANDARD',
+            paymentMethod: paymentUpper,
+            isFirstOrder: options?.isFirstOrder,
+          });
+
+    // Resolve destination pincode from addressId or explicit destinationPincode
+    let destPin = String(options?.destinationPincode || '')
+      .replace(/\D/g, '')
+      .slice(0, 6);
+    try {
+      const { prisma } = await import('@/lib/prisma');
+      if (!/^\d{6}$/.test(destPin) && options?.customerAddressId) {
+        const addr = await prisma.address.findUnique({
+          where: { id: options.customerAddressId },
+          select: { pincode: true },
+        });
+        if (addr?.pincode) {
+          destPin = String(addr.pincode).replace(/\D/g, '').slice(0, 6);
+        }
+      }
+
+      if (!/^\d{6}$/.test(destPin) || items.length === 0) {
+        return {
+          ...baseRes,
+          isServiceable: true,
+          liveCodChargesTotal: 0,
+          liveExpressAvailable: true,
+        };
+      }
+
+      const productIds = Array.from(new Set(items.map((i) => i.productId).filter(Boolean)));
+      const dbProducts = productIds.length
+        ? await prisma.product.findMany({
+            where: { id: { in: productIds } },
+            select: {
+              id: true,
+              shopId: true,
+              variants: { where: { deletedAt: null }, select: { weight: true }, take: 1 },
+              pickupLocation: { select: { pincode: true } },
+              shop: {
+                select: {
+                  id: true,
+                  pincode: true,
+                  pickupLocations: {
+                    where: { isPrimary: true },
+                    select: { pincode: true },
+                    take: 1,
+                  },
+                },
+              },
+            },
+          })
+        : [];
+      const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+      const shopIds = Array.from(
+        new Set(
+          items
+            .map((i) => prodMap.get(i.productId)?.shopId || i.shopId)
+            .filter((x): x is string => Boolean(x && x !== 'default-shop' && x !== 'DEFAULT_SHOP')),
+        ),
+      );
+      const dbShops = shopIds.length
+        ? await prisma.shop.findMany({
+            where: { id: { in: shopIds } },
+            select: {
+              id: true,
+              pincode: true,
+              pickupLocations: {
+                where: { isPrimary: true },
+                select: { pincode: true },
+                take: 1,
+              },
+            },
+          })
+        : [];
+      const shopMap = new Map(dbShops.map((s) => [s.id, s]));
+
+      const { BharatShipRateService, formatBharatShipDeliveryWindow } =
+        await import('./bharatship-rate.service');
+
+      // Group items by shopId for live per-seller BharatShip quote
+      const shopGroups = new Map<string, CustomerShippingItemInput[]>();
+      for (const itm of items) {
+        const sId = prodMap.get(itm.productId)?.shopId || itm.shopId || 'default-shop';
+        if (!shopGroups.has(sId)) shopGroups.set(sId, []);
+        shopGroups.get(sId)!.push(itm);
+      }
+
+      let liveStandardTotal = 0;
+      let liveExpressTotal = 0;
+      let liveExpressCodTotal = 0;
+      let liveStandardCodTotal = 0;
+      let maxStandardDays = 4;
+      let maxExpressDays = 2;
+      let hasAnyLiveStandard = false;
+      let hasAnyLiveExpress = false;
+      let isLaneServiceable = true;
+      let standardCourierName: string | undefined;
+      let standardCourierCode: string | undefined;
+      let expressCourierName: string | undefined;
+      let expressCourierCode: string | undefined;
+
+      const updatedSellers = [...baseRes.sellers];
+
+      for (const [sId, sItems] of Array.from(shopGroups.entries())) {
+        const firstProd = prodMap.get(sItems[0]?.productId);
+        const shopInfo = shopMap.get(sId) || firstProd?.shop;
+        const sourcePinRaw =
+          firstProd?.pickupLocation?.pincode ||
+          shopInfo?.pickupLocations?.[0]?.pincode ||
+          shopInfo?.pincode ||
+          process.env.SHIPROCKET_PICKUP_PINCODE ||
+          '125050';
+        const sourcePin = String(sourcePinRaw).replace(/\D/g, '').slice(0, 6);
+
+        const totalWeightKg = Math.max(
+          0.5,
+          sItems.reduce((wSum, itm) => {
+            const qty = Math.max(1, Number(itm.quantity || 1));
+            const dbW = prodMap.get(itm.productId)?.variants?.[0]?.weight;
+            const norm = this.normalizeWeight(itm.weight ?? dbW ?? 500, itm.weightUnit);
+            return wSum + norm.weightKg * qty;
+          }, 0),
+        );
+
+        const sellerSubtotal = sItems.reduce(
+          (sum, itm) => sum + Number(itm.price || 0) * Math.max(1, Number(itm.quantity || 1)),
+          0,
+        );
+
+        const [surfaceRes, airRes] = await Promise.allSettled([
+          BharatShipRateService.calculateRates({
+            sourcePincode: sourcePin,
+            destinationPincode: destPin,
+            paymentMode: isCod ? 'COD' : 'PPD',
+            invoiceAmount: Math.max(1, Math.round(sellerSubtotal)),
+            codAmount: isCod ? Math.max(1, Math.round(sellerSubtotal)) : 0,
+            express: 'surface',
+            boxes: [{ noBox: 1, length: 28, width: 22, height: 10, weight: totalWeightKg }],
+          }),
+          BharatShipRateService.calculateRates({
+            sourcePincode: sourcePin,
+            destinationPincode: destPin,
+            paymentMode: isCod ? 'COD' : 'PPD',
+            invoiceAmount: Math.max(1, Math.round(sellerSubtotal)),
+            codAmount: isCod ? Math.max(1, Math.round(sellerSubtotal)) : 0,
+            express: 'air',
+            boxes: [{ noBox: 1, length: 28, width: 22, height: 10, weight: totalWeightKg }],
+          }),
+        ]);
+
+        const surfaceCouriers =
+          surfaceRes.status === 'fulfilled' && surfaceRes.value.success
+            ? surfaceRes.value.couriers.filter((c) => !isCod || c.codAvailable !== false)
+            : [];
+        const airCouriers =
+          airRes.status === 'fulfilled' && airRes.value.success
+            ? airRes.value.couriers.filter((c) => !isCod || c.codAvailable !== false)
+            : [];
+
+        const pickCheapest = (list: any[]) =>
+          [...list].sort(
+            (a, b) =>
+              Number(a.freightCharge || a.rate || 9999) - Number(b.freightCharge || b.rate || 9999),
+          )[0];
+
+        const bestSurface = surfaceCouriers.length > 0 ? pickCheapest(surfaceCouriers) : null;
+        const bestAir = airCouriers.length > 0 ? pickCheapest(airCouriers) : null;
+
+        // If BharatShip returned a definitive response for this lane with 0 couriers on both surface & air
+        if (
+          surfaceRes.status === 'fulfilled' &&
+          !surfaceRes.value.success &&
+          surfaceRes.value.message?.toLowerCase().includes('no serviceable') &&
+          airCouriers.length === 0
+        ) {
+          isLaneServiceable = false;
+        }
+
+        const sellerIdx = updatedSellers.findIndex(
+          (sb) => sb.shopId === sId || sb.sellerId === sId,
+        );
+        const sellerEntry = sellerIdx >= 0 ? updatedSellers[sellerIdx] : null;
+        const stdSellerEntry = standardBaseRes.sellers.find(
+          (sb) => sb.shopId === sId || sb.sellerId === sId,
+        );
+        const isStandardFreeForSeller = Boolean(stdSellerEntry?.isFreeShipping);
+
+        if (bestSurface) {
+          hasAnyLiveStandard = true;
+          const freightCeil = Math.ceil(
+            Math.max(0, Number(bestSurface.freightCharge || bestSurface.rate || 49)),
+          );
+          const codCeil = isCod ? Math.ceil(Math.max(0, Number(bestSurface.codCharges || 0))) : 0;
+          liveStandardCodTotal += codCeil;
+          maxStandardDays = Math.max(
+            maxStandardDays,
+            Number(bestSurface.estimatedDeliveryDays || 4),
+          );
+          standardCourierName = standardCourierName || bestSurface.name;
+          standardCourierCode = standardCourierCode || bestSurface.courierCode;
+
+          if (!isStandardFreeForSeller) {
+            liveStandardTotal += freightCeil;
+          }
+          if (sellerEntry && methodCodeUpper === 'STANDARD') {
+            sellerEntry.shippingCharge = isStandardFreeForSeller ? 0 : freightCeil;
+            sellerEntry.baseShippingCharge = freightCeil;
+            sellerEntry.totalShippingAmount = isStandardFreeForSeller ? 0 : freightCeil;
+            sellerEntry.liveCourierCode = bestSurface.courierCode;
+            sellerEntry.liveCourierName = bestSurface.name;
+            sellerEntry.liveEstimatedDays = bestSurface.estimatedDeliveryDays;
+            sellerEntry.liveCodCharge = codCeil;
+          }
+        } else if (!isStandardFreeForSeller) {
+          liveStandardTotal += Math.ceil(stdSellerEntry?.shippingCharge || 49);
+        }
+
+        if (bestAir) {
+          hasAnyLiveExpress = true;
+          const airFreightCeil = Math.ceil(
+            Math.max(0, Number(bestAir.freightCharge || bestAir.rate || 99)),
+          );
+          const airCodCeil = isCod ? Math.ceil(Math.max(0, Number(bestAir.codCharges || 0))) : 0;
+          liveExpressTotal += airFreightCeil;
+          liveExpressCodTotal += airCodCeil;
+          maxExpressDays = Math.min(
+            Math.max(1, Number(bestAir.estimatedDeliveryDays || 2)),
+            maxStandardDays,
+          );
+          expressCourierName = expressCourierName || bestAir.name;
+          expressCourierCode = expressCourierCode || bestAir.courierCode;
+
+          if (sellerEntry && methodCodeUpper === 'EXPRESS') {
+            sellerEntry.shippingCharge = airFreightCeil;
+            sellerEntry.baseShippingCharge = airFreightCeil;
+            sellerEntry.totalShippingAmount = airFreightCeil;
+            sellerEntry.liveCourierCode = bestAir.courierCode;
+            sellerEntry.liveCourierName = bestAir.name;
+            sellerEntry.liveEstimatedDays = bestAir.estimatedDeliveryDays;
+            sellerEntry.liveCodCharge = airCodCeil;
+          }
+        } else {
+          liveExpressTotal += 99;
+        }
+      }
+
+      const selectedMethodIsExpress = methodCodeUpper === 'EXPRESS';
+      const finalShipping = selectedMethodIsExpress
+        ? Math.ceil(liveExpressTotal)
+        : Math.ceil(liveStandardTotal);
+      const activeCodCharge = selectedMethodIsExpress
+        ? Math.ceil(liveExpressCodTotal)
+        : Math.ceil(liveStandardCodTotal);
+
+      const standardEtaText = hasAnyLiveStandard
+        ? formatBharatShipDeliveryWindow(maxStandardDays)
+        : '4-6 days';
+      const expressEtaText = hasAnyLiveExpress
+        ? formatBharatShipDeliveryWindow(maxExpressDays)
+        : '2-3 days';
+
+      const isStandardFree = Math.ceil(liveStandardTotal) === 0;
+
+      return {
+        ...baseRes,
+        sellers: updatedSellers,
+        sellerBreakdown: updatedSellers,
+        totalCustomerShipping: finalShipping,
+        finalShippingAmount: finalShipping,
+        isAllFreeShipping: finalShipping === 0,
+        isFreeShippingAcrossAllSellers: finalShipping === 0,
+        shippingMethodCode: selectedMethodIsExpress ? 'EXPRESS' : 'STANDARD',
+        shippingMethodName: selectedMethodIsExpress ? 'Express Delivery' : 'Standard Delivery',
+        estimatedDeliveryDays: selectedMethodIsExpress ? expressEtaText : standardEtaText,
+        estimatedDeliveryDateText: selectedMethodIsExpress ? expressEtaText : standardEtaText,
+        isFirstOrderFreeDelivery: Boolean(options?.isFirstOrder) && !selectedMethodIsExpress,
+        isServiceable: isLaneServiceable,
+        liveCodChargesTotal: activeCodCharge,
+        liveExpressAvailable: true,
+        liveStandardOption: {
+          price: Math.ceil(liveStandardTotal),
+          estimatedDays: standardEtaText,
+          courierName: standardCourierName,
+          courierCode: standardCourierCode,
+          codCharge: Math.ceil(liveStandardCodTotal),
+          isFree: isStandardFree,
+        },
+        liveExpressOption: {
+          price: Math.ceil(liveExpressTotal),
+          estimatedDays: expressEtaText,
+          courierName: expressCourierName,
+          courierCode: expressCourierCode,
+          codCharge: Math.ceil(liveExpressCodTotal),
+          isFree: false,
+        },
+      };
+    } catch (err) {
+      console.warn('[LIVE_BHARATSHIP_SHIPPING_FALLBACK]', err);
+      return {
+        ...baseRes,
+        isServiceable: true,
+        liveCodChargesTotal: 0,
+        liveExpressAvailable: true,
+      };
+    }
   }
 
   public static calculateCustomerShipping(params: {

@@ -225,15 +225,16 @@ function OrderSummary() {
 
   const netSubtotal = Math.max(0, subtotal - discountAmount - actualCoinDiscount);
 
-  // Dynamic Shipping & Tax Calculations
-  const shippingCharge =
-    deliveryMethod?.price !== undefined
-      ? deliveryMethod.price
-      : shippingData
-        ? shippingData.shippingCharge
-        : items.length === 0
-          ? 0
-          : 49;
+  // Dynamic Shipping & Tax Calculations (live BharatShip + Math.ceil)
+  const shippingCharge = (() => {
+    const matchedLive = shippingData?.availableMethods?.find(
+      (m) => m.code === (deliveryMethod?.id || '').toUpperCase() || m.id === deliveryMethod?.id,
+    );
+    if (matchedLive !== undefined) return Math.ceil(matchedLive.price);
+    if (shippingData?.shippingCharge !== undefined) return Math.ceil(shippingData.shippingCharge);
+    if (deliveryMethod?.price !== undefined) return Math.ceil(deliveryMethod.price);
+    return items.length === 0 ? 0 : 49;
+  })();
 
   // Validate that server taxData matches current subtotal to prevent stale calculations
   const isTaxDataValid = taxData && taxData.subtotal === subtotal;
@@ -250,7 +251,9 @@ function OrderSummary() {
 
   const isCod = paymentMethod?.id?.toLowerCase() === 'cod';
   const codFeeBase = isCod ? Math.max(0, netSubtotal + shippingCharge) : 0;
-  const codFee = isCod ? Math.round(codFeeBase * 0.015 * 100) / 100 : 0;
+  const pctCodFee = isCod ? Math.ceil(codFeeBase * 0.015) : 0;
+  const bharatshipCodCharge = isCod ? Math.ceil(Number(shippingData?.bharatshipCodCharge || 0)) : 0;
+  const codFee = isCod ? Math.max(pctCodFee, bharatshipCodCharge) : 0;
 
   const grandTotal = Math.round((netSubtotal + shippingCharge + codFee) * 100) / 100;
 
@@ -370,7 +373,7 @@ function OrderSummary() {
         {isCod && codFee > 0 && (
           <div className="flex justify-between items-center text-slate-600">
             <span className="flex items-center gap-1.5 font-medium">
-              COD Handling Fee (1.5%)
+              COD Handling Fee
               <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-orange/10 text-orange border border-orange/20">
                 Non-refundable
               </span>

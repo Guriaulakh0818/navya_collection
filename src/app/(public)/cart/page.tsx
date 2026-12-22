@@ -537,11 +537,11 @@ export default function MultiVendorCartPage() {
                     {shippingTotal === 0 ? 'FREE' : formatPrice(shippingTotal)}
                   </span>
                 </div>
-                {shopGroups.length > 1 && (
-                  <p className="text-[10px] text-slate-500 italic">
-                    Free shipping (₹999+) is calculated independently per seller shipment.
-                  </p>
-                )}
+                <p className="text-[10px] text-slate-500 italic">
+                  {shopGroups.length > 1
+                    ? 'Free shipping (₹999+) is checked per seller; exact courier rate & delivery days calculate at checkout by pincode.'
+                    : 'Exact courier charges and estimated delivery days calculate at checkout based on your delivery pincode.'}
+                </p>
 
                 <div className="flex justify-between text-sm sm:text-base font-extrabold text-navy pt-3 border-t border-slate-200">
                   <span>Grand Total</span>

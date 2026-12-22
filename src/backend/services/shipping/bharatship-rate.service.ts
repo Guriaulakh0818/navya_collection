@@ -38,6 +38,20 @@ function stableNumericIdFromCode(code: string, fallbackIndex: number): number {
   return hash > 0 ? hash : 900000 + fallbackIndex;
 }
 
+const RATE_CACHE_TTL_MS = 15 * 60 * 1000;
+const rateCache = new Map<string, { result: BharatShipRateResult; expiresAt: number }>();
+
+export function formatBharatShipDeliveryWindow(days: number): string {
+  const safeDays = Math.max(1, Math.min(21, Math.round(Number(days) || 3)));
+  const etaDate = new Date(Date.now() + safeDays * 86_400_000);
+  const formattedDate = etaDate.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  return `${safeDays} ${safeDays === 1 ? 'day' : 'days'} (Est. by ${formattedDate})`;
+}
+
 /**
  * BharatShip Rate Calculator Service (POST /api/v1/rate-calculator).
  */
@@ -63,6 +77,14 @@ export class BharatShipRateService {
       input.boxes && input.boxes.length > 0
         ? input.boxes
         : [{ noBox: 1, length: 10, width: 10, height: 10, weight: 0.5 }];
+
+    const totalWeightKey = boxes.reduce((s, b) => s + Math.max(0.1, Number(b.weight || 0.5)), 0);
+    const expressMode = input.express || 'surface';
+    const cacheKey = `${sourcePin}:${destPin}:${input.paymentMode}:${expressMode}:${Math.round(totalWeightKey * 100)}`;
+    const cached = rateCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.result;
+    }
 
     const invoiceAmount = Math.max(1, Math.round(Number(input.invoiceAmount || 500)));
     const codAmount =
@@ -92,6 +114,7 @@ export class BharatShipRateService {
       const response = await bharatshipClient.post(
         BHARATSHIP_CONFIG.endpoints.RATE_CALCULATOR,
         payload,
+        { timeout: 4500 },
       );
       const respData = response.data || {};
       const rawList: any[] = Array.isArray(respData)
@@ -168,7 +191,7 @@ export class BharatShipRateService {
         };
       });
 
-      return {
+      const finalRes: BharatShipRateResult = {
         success: couriers.length > 0,
         message:
           couriers.length > 0
@@ -177,6 +200,10 @@ export class BharatShipRateService {
         couriers,
         raw: respData,
       };
+      if (finalRes.success) {
+        rateCache.set(cacheKey, { result: finalRes, expiresAt: Date.now() + RATE_CACHE_TTL_MS });
+      }
+      return finalRes;
     } catch (error: any) {
       const errData = error?.response?.data || {};
       const msg =

@@ -76,11 +76,13 @@ export interface OrderPreviewData {
   tax: number;
   codFee?: number;
   codFeeTax?: number;
+  bharatshipCodCharge?: number;
   grandTotal: number;
   isCodEligible?: boolean;
   sellerCodAllocations?: any[];
   totalSavings: number;
   estimatedDelivery: string;
+  shippingData?: any;
   isServiceable?: boolean;
   hasStateRestrictedItems?: boolean;
   stateRestrictedItems?: {
@@ -654,23 +656,21 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
             <div className="min-w-0 flex-1 truncate">
               <span className="font-bold text-navy truncate">
                 {deliveryMethod?.name ||
-                  (previewData.shipping === 49 ? 'Standard Delivery' : 'Express Delivery')}
+                  previewData.shippingData?.shippingMethodName ||
+                  'Standard Delivery'}
               </span>
               <span className="text-slate-400 mx-1">•</span>
               <span className="text-slate-500 font-medium">
-                {deliveryMethod?.estimatedDays ||
-                  previewData.estimatedDelivery ||
-                  (previewData.shipping === 49 ? '5-7 business days' : '2-3 business days')}
+                {previewData.estimatedDelivery || deliveryMethod?.estimatedDays || '4-6 days'}
               </span>
             </div>
           </div>
           <span className="shrink-0 font-bold">
-            {(deliveryMethod?.price !== undefined ? deliveryMethod.price : previewData.shipping) ===
-            0 ? (
+            {Math.ceil(Number(previewData.shipping ?? 0)) === 0 ? (
               <span className="font-black text-emerald-600">FREE</span>
             ) : (
               <span className="font-black text-navy">
-                ₹{deliveryMethod?.price !== undefined ? deliveryMethod.price : previewData.shipping}
+                ₹{Math.ceil(Number(previewData.shipping ?? 0))}
               </span>
             )}
           </span>
