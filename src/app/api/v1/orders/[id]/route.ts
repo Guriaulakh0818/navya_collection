@@ -93,7 +93,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           item.taxAmount !== null && item.taxAmount !== undefined && Number(item.taxAmount) > 0
             ? Number(item.taxAmount)
             : itemSellerHasGst
-              ? Math.round(((Number(item.total) * resolvedTaxRate) / 100) * 100) / 100
+              ? Math.round(
+                  (Number(item.total) -
+                    Math.round(((Number(item.total) * 100) / (100 + resolvedTaxRate)) * 100) /
+                      100) *
+                    100,
+                ) / 100
               : 0;
 
         return {

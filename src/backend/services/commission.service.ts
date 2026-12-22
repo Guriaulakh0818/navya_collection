@@ -52,6 +52,7 @@ export interface ItemCommissionInput {
   customerShippingAmount?: number;
   sellerGstStatus?: 'REGISTERED' | 'UNREGISTERED' | string;
   sellerGstin?: string | null;
+  isTaxInclusive?: boolean;
 }
 
 export interface ItemCommissionResult {
@@ -470,22 +471,38 @@ export class CommissionService {
 
     const sellingSubtotal = this.roundMoney(sellingPrice * qty);
 
-    // BM-03: Seller Base Payout = Selling Price Subtotal - Navya Commission (MRP * 10%)
-    const sellerBasePayout = this.roundMoney(Math.max(0, sellingSubtotal - commissionAmount));
-
     const sellerGstStatus =
       input.sellerGstStatus || (input.sellerGstin ? 'REGISTERED' : 'UNREGISTERED');
     const isRegistered = sellerGstStatus === 'REGISTERED';
     const applicableGstRate = input.taxRate !== undefined ? Number(input.taxRate) : 0;
+    const isInclusive = Boolean(input.isTaxInclusive);
     const applicableGstAmount =
       input.taxAmount !== undefined
         ? this.roundMoney(input.taxAmount)
-        : this.roundMoney(sellingSubtotal * (applicableGstRate / 100));
+        : isInclusive
+          ? this.roundMoney(
+              sellingSubtotal -
+                this.roundMoney((sellingSubtotal * 100) / (100 + applicableGstRate)),
+            )
+          : this.roundMoney(sellingSubtotal * (applicableGstRate / 100));
 
-    // BM-03: If seller is GST registered: Seller Total Payout = Seller Base Payout + Applicable GST
-    // If seller is UNREGISTERED: Seller Total Payout = Seller Base Payout (No GST added)
+    // BM-03: If sellingSubtotal is GST-inclusive, applicable GST is already inside sellingSubtotal:
+    //   Seller Total Payout = Selling Price Subtotal - Navya Commission (MRP * 10%)
+    //   Seller Base Payout  = Seller Total Payout - Seller GST Portion
+    // If sellingSubtotal is tax-exclusive (legacy unit mode):
+    //   Seller Total Payout = Seller Base Payout + Seller GST Amount
     const sellerGstAmount = isRegistered ? applicableGstAmount : 0;
-    const sellerTotalPayout = this.roundMoney(sellerBasePayout + sellerGstAmount);
+    const sellerBasePayout = isInclusive
+      ? this.roundMoney(
+          Math.max(
+            0,
+            this.roundMoney(Math.max(0, sellingSubtotal - commissionAmount)) - sellerGstAmount,
+          ),
+        )
+      : this.roundMoney(Math.max(0, sellingSubtotal - commissionAmount));
+    const sellerTotalPayout = isInclusive
+      ? this.roundMoney(Math.max(0, sellingSubtotal - commissionAmount))
+      : this.roundMoney(sellerBasePayout + sellerGstAmount);
 
     return {
       productId: input.productId,

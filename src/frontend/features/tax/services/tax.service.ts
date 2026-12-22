@@ -99,6 +99,7 @@ export class TaxService {
       explicitTaxRate,
       sellerState,
       customerState,
+      isTaxInclusive = true,
       name,
       productType,
       categoryName,
@@ -152,9 +153,10 @@ export class TaxService {
       rate = price < 1000 ? sub1000Rate : atOrAbove1000Rate;
     }
 
-    // Dynamic tax calculation: Applicable GST added on top of selling price (tax-exclusive)
-    const rawTax = (itemSubtotal * rate) / 100;
-    const taxAmount = this.roundMoney(rawTax);
+    // Dynamic tax calculation: By default product selling price is GST-inclusive (reverse breakup)
+    const taxAmount = isTaxInclusive
+      ? this.roundMoney(itemSubtotal - this.roundMoney((itemSubtotal * 100) / (100 + rate)))
+      : this.roundMoney((itemSubtotal * rate) / 100);
 
     // Determine Intra-state vs Inter-state
     const sState = normalizeIndianState(sellerState || 'Haryana');
@@ -386,8 +388,10 @@ export class TaxService {
       totalSgst = this.roundMoney(totalSgst);
       totalIgst = this.roundMoney(totalIgst);
 
-      const netTaxableAmount = Math.max(0, this.roundMoney(subtotal - discount));
-      const grandTotal = this.roundMoney(netTaxableAmount + shipping + totalTax);
+      const netSubtotalAfterDiscount = Math.max(0, this.roundMoney(subtotal - discount));
+      const netTaxableAmount = Math.max(0, this.roundMoney(netSubtotalAfterDiscount - totalTax));
+      // Selling prices already include GST -> Grand Total does not add totalTax again on top
+      const grandTotal = this.roundMoney(netSubtotalAfterDiscount + shipping);
 
       const sellers = Array.from(sellerAggregates.values());
       const primaryTaxType = totalIgst > 0 ? 'IGST' : totalCgst > 0 ? 'CGST_SGST' : 'EXEMPT';
@@ -398,8 +402,8 @@ export class TaxService {
       const effectiveRate =
         positiveRates.length === 1
           ? positiveRates[0]
-          : subtotal > 0 && totalTax > 0
-            ? Math.round((totalTax / subtotal) * 1000) / 10
+          : subtotal - totalTax > 0 && totalTax > 0
+            ? Math.round((totalTax / (subtotal - totalTax)) * 1000) / 10
             : 0;
 
       return {
@@ -420,6 +424,7 @@ export class TaxService {
             gstRate: effectiveRate,
             effectiveRate,
             isMixedRate,
+            isTaxInclusive: true,
             cgst: totalCgst,
             sgst: totalSgst,
             igst: totalIgst,

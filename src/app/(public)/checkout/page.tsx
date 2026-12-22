@@ -249,12 +249,10 @@ function OrderSummary() {
   const isExemptTax = isTaxDataValid && (taxType === 'EXEMPT' || taxAmount === 0);
 
   const isCod = paymentMethod?.id?.toLowerCase() === 'cod';
-  const codFeeBase = isCod ? Math.max(0, netSubtotal + shippingCharge + taxAmount) : 0;
+  const codFeeBase = isCod ? Math.max(0, netSubtotal + shippingCharge) : 0;
   const codFee = isCod ? Math.round(codFeeBase * 0.015 * 100) / 100 : 0;
 
-  const grandTotal = isTaxDataValid
-    ? Math.round((netSubtotal + shippingCharge + taxData.tax + codFee) * 100) / 100
-    : Math.round((netSubtotal + shippingCharge + codFee) * 100) / 100;
+  const grandTotal = Math.round((netSubtotal + shippingCharge + codFee) * 100) / 100;
 
   return (
     <div className="space-y-4 text-sm text-slate-600">
@@ -262,6 +260,9 @@ function OrderSummary() {
         <div className="flex justify-between">
           <span>
             Subtotal ({totalQuantity} {totalQuantity === 1 ? 'item' : 'items'})
+            {!isExemptTax && isTaxDataValid && (
+              <span className="text-[11px] text-slate-400 ml-1">(incl. GST)</span>
+            )}
           </span>
           <span>₹{subtotal.toLocaleString('en-IN')}</span>
         </div>
@@ -343,7 +344,7 @@ function OrderSummary() {
               </>
             ) : (
               <>
-                GST ({isMixedTaxRate ? 'Mixed' : `${taxRate}%`})
+                GST Included ({isMixedTaxRate ? 'Mixed' : `${taxRate}%`})
                 {taxType && (
                   <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-navy border border-slate-200">
                     {taxType === 'CGST_SGST' ? 'CGST + SGST' : 'IGST'}

@@ -321,7 +321,10 @@ export class OrderRepository {
         Number(item.total ?? Number(item.price) * Number(item.quantity)),
       );
       const itemTaxAmount = itemHasGst
-        ? CommissionService.roundMoney((lineTotal * itemTaxRate) / 100)
+        ? CommissionService.roundMoney(
+            lineTotal -
+              CommissionService.roundMoney((lineTotal * itemTaxRate) / (100 + itemTaxRate)),
+          )
         : 0;
 
       return {
@@ -520,8 +523,7 @@ export class OrderRepository {
           }
         }
 
-        const sTax = sItems.reduce((sum, i) => sum + Number((i as any).taxAmount || 0), 0);
-        const sCodBase = Math.max(0, CommissionService.roundMoney(sSubtotal - sCoupon + sTax));
+        const sCodBase = Math.max(0, CommissionService.roundMoney(sSubtotal - sCoupon));
         const sCodFee = CommissionService.roundMoney(sCodBase * 0.015);
         const sCodTaxRes = await TaxService.calculateCodFeeTax({
           codFee: sCodFee,
@@ -545,7 +547,6 @@ export class OrderRepository {
                 authoritativeDiscount -
                 authoritativeCoinDiscount +
                 authoritativeShipping +
-                authoritativeTax +
                 authoritativeCodFee +
                 authoritativeCodFeeTax,
             ),
@@ -663,6 +664,7 @@ export class OrderRepository {
               taxAmount: item.taxAmount,
               sellerGstStatus: shopHasGst ? 'REGISTERED' : 'UNREGISTERED',
               sellerGstin: shopGstin,
+              isTaxInclusive: true,
             });
             shopCommission = CommissionService.roundMoney(
               shopCommission + commRes.commissionAmount,

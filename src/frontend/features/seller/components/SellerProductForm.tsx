@@ -3720,7 +3720,11 @@ export function SellerProductForm({
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
           <div className="bg-orange-50/30 p-3.5 rounded-2xl border border-orange/20 space-y-1">
             <label className="block font-bold text-navy uppercase tracking-wider text-[10px]">
-              {t('form.sellingPrice', 'Selling Price (₹)')} <span className="text-rose-500">*</span>
+              {t('form.sellingPrice', 'Selling Price (₹)')}{' '}
+              {effectiveShopHasGst !== false && (
+                <span className="text-emerald-700 font-extrabold">(With GST)</span>
+              )}{' '}
+              <span className="text-rose-500">*</span>
             </label>
             <input
               type="number"
@@ -3732,7 +3736,9 @@ export function SellerProductForm({
               className="w-full bg-white border border-slate-200 focus:border-orange rounded-xl px-3 py-2 text-navy font-mono font-extrabold text-base focus:outline-none transition-all"
             />
             <p className="text-[10px] text-slate-500">
-              {t('form.sellingPriceHint', 'Final price customer pays')}
+              {effectiveShopHasGst === false
+                ? t('form.sellingPriceHint', 'Final price customer pays (0% GST)')
+                : t('form.sellingPriceHint', 'Final price customer pays (GST included)')}
             </p>
           </div>
 
@@ -3902,11 +3908,28 @@ export function SellerProductForm({
                   />
                 </div>
                 <p className="text-[10px] text-emerald-700 font-medium leading-tight">
-                  Selling price is Without GST — {formData.taxGstRate}% GST checkout par add hogi
-                  {formData.price > 0
-                    ? ` (Buyer total before shipping: ₹${(formData.price * (1 + formData.taxGstRate / 100)).toFixed(2)})`
+                  Selling Price mein {formData.taxGstRate}% GST shamil hai
+                  {formData.price > 0 && formData.taxGstRate > 0
+                    ? ` (Taxable: ₹${((formData.price * 100) / (100 + formData.taxGstRate)).toFixed(2)} + GST: ₹${(formData.price - (formData.price * 100) / (100 + formData.taxGstRate)).toFixed(2)})`
                     : '.'}
                 </p>
+                {formData.price > 0 && formData.taxGstRate > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const withGst = Math.round(formData.price * (1 + formData.taxGstRate / 100));
+                      setFormData((prev) => ({ ...prev, price: withGst }));
+                      showToast(
+                        `✓ Added ${formData.taxGstRate}% GST & rounded selling price to ₹${withGst}`,
+                        'success',
+                      );
+                    }}
+                    className="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 underline cursor-pointer text-left block"
+                  >
+                    Without GST daala hai? +{formData.taxGstRate}% add karein (₹{formData.price} → ₹
+                    {Math.round(formData.price * (1 + formData.taxGstRate / 100))})
+                  </button>
+                )}
               </div>
             )}
           </div>

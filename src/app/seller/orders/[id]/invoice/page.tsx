@@ -190,19 +190,29 @@ export default function PrintableInvoicePage({ params }: InvoicePageProps) {
   const subtotal = Number(order.totalAmount || 0);
   const itemRows = items.map((item: any) => {
     const itemGross = Number(item.total || item.price * item.quantity);
-    const ratePct = isGstSeller ? Number(item.product?.taxRate ?? 5) : 0;
-    const rateFrac = ratePct / 100;
-    const itemTaxable = isGstSeller
-      ? Math.round((itemGross / (1 + rateFrac)) * 100) / 100
-      : itemGross;
-    const itemTax = isGstSeller ? Math.round((itemGross - itemTaxable) * 100) / 100 : 0;
+    const ratePct = isGstSeller
+      ? Number(
+          item.taxRate !== null && item.taxRate !== undefined && Number(item.taxRate) > 0
+            ? item.taxRate
+            : (item.product?.taxRate ?? 0),
+        )
+      : 0;
+    const itemTax = isGstSeller
+      ? item.taxAmount !== null && item.taxAmount !== undefined && Number(item.taxAmount) > 0
+        ? Math.round(Number(item.taxAmount) * 100) / 100
+        : Math.round(
+            (itemGross - Math.round(((itemGross * 100) / (100 + ratePct)) * 100) / 100) * 100,
+          ) / 100
+      : 0;
+    const itemTaxable = Math.round((itemGross - itemTax) * 100) / 100;
     const itemCgst = isInterState || !isGstSeller ? 0 : Math.round((itemTax / 2) * 100) / 100;
-    const itemSgst = isInterState || !isGstSeller ? 0 : Math.round((itemTax / 2) * 100) / 100;
+    const itemSgst =
+      isInterState || !isGstSeller ? 0 : Math.round((itemTax - itemCgst) * 100) / 100;
     const itemIgst = isInterState && isGstSeller ? itemTax : 0;
     const hsnCode =
       item.hsn ||
       item.product?.hsnCode ||
-      (item.name?.toLowerCase().includes('shirt') ? '6205' : '6204');
+      (isGstSeller ? (item.name?.toLowerCase().includes('shirt') ? '6205' : '6204') : '—');
     return {
       item,
       itemGross,
@@ -438,10 +448,10 @@ export default function PrintableInvoicePage({ params }: InvoicePageProps) {
                         ) : (
                           <>
                             <td className="py-3 px-3 text-right font-mono text-slate-700">
-                              ₹{itemCgst.toFixed(2)}
+                              ₹{itemCgst.toFixed(2)} ({ratePct / 2}%)
                             </td>
                             <td className="py-3 px-3 text-right font-mono text-slate-700">
-                              ₹{itemSgst.toFixed(2)}
+                              ₹{itemSgst.toFixed(2)} ({ratePct / 2}%)
                             </td>
                           </>
                         )}

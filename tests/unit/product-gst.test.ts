@@ -7,15 +7,22 @@ import {
   resolveRecommendedProductGst,
 } from '@/shared/utils/product-gst';
 
-describe('Product GST Resolution & Tax-Exclusive Calculation', () => {
-  it('infers 18% GST + HSN 4202 for handbags and purses', () => {
+describe('Product GST Resolution & Tax-Inclusive Calculation', () => {
+  it('infers 18% GST + HSN 4202 for handbags, purses, and duffel/tuffle bags', () => {
     const rec = resolveRecommendedProductGst({
       name: 'Trendy Handbag for Women | Luxury Stylish Shoulder Bag',
       categoryName: 'Handbags',
-      price: 275,
+      price: 325,
     });
     expect(rec.gstRate).toBe(18);
     expect(rec.hsnCode).toBe('4202');
+
+    const tuffleRec = resolveRecommendedProductGst({
+      name: 'Travel Tuffle Bag',
+      price: 799,
+    });
+    expect(tuffleRec.gstRate).toBe(18);
+    expect(tuffleRec.hsnCode).toBe('4202');
   });
 
   it('infers 5% (< ₹1000) and 12% (>= ₹1000) GST for footwear and apparel', () => {
@@ -41,7 +48,7 @@ describe('Product GST Resolution & Tax-Exclusive Calculation', () => {
       sellerHasGst: false,
       storedTaxRate: 18,
       name: 'Handbag',
-      price: 275,
+      price: 325,
     });
     expect(rate).toBe(0);
   });
@@ -52,14 +59,14 @@ describe('Product GST Resolution & Tax-Exclusive Calculation', () => {
       storedTaxRate: 0,
       name: 'Trendy Handbag for Women',
       categoryName: 'Handbags',
-      price: 275,
+      price: 325,
     });
     expect(rate).toBe(18);
   });
 
-  it('adds 18% GST on top of ₹275 selling price for GST seller (IGST inter-state)', () => {
+  it('extracts included 18% GST from ₹325 selling price for GST seller (IGST inter-state)', () => {
     const res = TaxService.calculateItemDynamicTax({
-      price: 275,
+      price: 325,
       quantity: 1,
       sellerGstStatus: 'REGISTERED',
       explicitTaxRate: 18,
@@ -67,17 +74,18 @@ describe('Product GST Resolution & Tax-Exclusive Calculation', () => {
       customerState: 'Haryana',
     });
 
+    // Taxable = 325 / 1.18 = 275.42; Included GST = 325 - 275.42 = 49.58
     expect(res.taxRate).toBe(18);
-    expect(res.taxAmount).toBe(49.5);
+    expect(res.taxAmount).toBe(49.58);
     expect(res.taxType).toBe('IGST');
-    expect(res.igst).toBe(49.5);
+    expect(res.igst).toBe(49.58);
     expect(res.cgst).toBe(0);
     expect(res.sgst).toBe(0);
   });
 
-  it('splits GST 50/50 into CGST + SGST for same-state GST seller orders', () => {
+  it('splits included GST 50/50 into CGST + SGST for same-state GST seller orders', () => {
     const res = TaxService.calculateItemDynamicTax({
-      price: 275,
+      price: 325,
       quantity: 1,
       sellerGstStatus: 'REGISTERED',
       explicitTaxRate: 18,
@@ -86,10 +94,10 @@ describe('Product GST Resolution & Tax-Exclusive Calculation', () => {
     });
 
     expect(res.taxRate).toBe(18);
-    expect(res.taxAmount).toBe(49.5);
+    expect(res.taxAmount).toBe(49.58);
     expect(res.taxType).toBe('CGST_SGST');
-    expect(res.cgst).toBe(24.75);
-    expect(res.sgst).toBe(24.75);
+    expect(res.cgst).toBe(24.79);
+    expect(res.sgst).toBe(24.79);
     expect(res.igst).toBe(0);
   });
 
@@ -109,31 +117,34 @@ describe('Product GST Resolution & Tax-Exclusive Calculation', () => {
     expect(res.sellerGstAmount).toBe(0);
   });
 
-  it('adds sellerGstAmount to GST seller payout and ₹0 to Unregistered seller payout in CommissionService', () => {
+  it('does not overpay seller GST when CommissionService calculates GST-inclusive payout', () => {
+    // Selling price ₹325 already includes ₹49.58 GST; MRP ₹599 -> 10% commission = ₹59.90
     const gstItem = CommissionService.calculateItemCommission({
-      mrp: 500,
-      sellingPrice: 275,
+      mrp: 599,
+      sellingPrice: 325,
       quantity: 1,
       taxRate: 18,
-      taxAmount: 49.5,
+      taxAmount: 49.58,
       sellerGstStatus: 'REGISTERED',
       sellerGstin: '09AZUPL0595L1ZG',
+      isTaxInclusive: true,
     });
-    expect(gstItem.commissionAmount).toBe(50);
-    expect(gstItem.sellerBasePayout).toBe(225);
-    expect(gstItem.sellerGstAmount).toBe(49.5);
-    expect(gstItem.sellerTotalPayout).toBe(274.5);
+    expect(gstItem.commissionAmount).toBe(59.9);
+    expect(gstItem.sellerTotalPayout).toBe(265.1); // 325 - 59.90 (never 325 - 59.90 + 49.58)
+    expect(gstItem.sellerGstAmount).toBe(49.58);
+    expect(gstItem.sellerBasePayout).toBe(215.52); // 265.10 - 49.58
 
     const nonGstItem = CommissionService.calculateItemCommission({
-      mrp: 500,
-      sellingPrice: 275,
+      mrp: 599,
+      sellingPrice: 325,
       quantity: 1,
       taxRate: 0,
       taxAmount: 0,
       sellerGstStatus: 'UNREGISTERED',
       sellerGstin: null,
+      isTaxInclusive: true,
     });
     expect(nonGstItem.sellerGstAmount).toBe(0);
-    expect(nonGstItem.sellerTotalPayout).toBe(225);
+    expect(nonGstItem.sellerTotalPayout).toBe(265.1);
   });
 });

@@ -356,7 +356,10 @@ export class OrderPreviewService {
             subtotal: itemSubtotal,
             taxRate,
             taxAmount: sellerHasGst
-              ? CommissionService.roundMoney((itemSubtotal * taxRate) / 100)
+              ? CommissionService.roundMoney(
+                  itemSubtotal -
+                    CommissionService.roundMoney((itemSubtotal * 100) / (100 + taxRate)),
+                )
               : 0,
             paymentMode: normalizeProductPaymentMode((dbProduct as any)?.paymentMode),
           };
@@ -638,7 +641,7 @@ export class OrderPreviewService {
         }
       }
 
-      let grandTotal = CommissionService.roundMoney(netSubtotal + shipping + tax);
+      let grandTotal = CommissionService.roundMoney(netSubtotal + shipping);
       const totalSavings = CommissionService.roundMoney(discount + coinDiscountInr);
 
       // 7. BM-07 Cash on Delivery (COD) Rules & Multi-Seller Fee Breakdown
@@ -750,15 +753,14 @@ export class OrderPreviewService {
         const sellerTaxData = taxRes.data?.sellers?.find((s: any) => s.shopId === sId);
         const sellerTax = Number(sellerTaxData?.taxAmount ?? 0);
 
-        // COD Fee Base = Product Selling Price - Allocated Coupon - Allocated Coin Discount + Shipping + Tax
+        // COD Fee Base = GST-inclusive Product Selling Price - Allocated Coupon - Allocated Coin Discount + Shipping
         const sellerCodFeeBase = Math.max(
           0,
           CommissionService.roundMoney(
             sellerSellingSubtotal -
               sellerAllocatedCoupon -
               sellerAllocatedCoinDiscount +
-              sellerShippingCharge +
-              sellerTax,
+              sellerShippingCharge,
           ),
         );
 
@@ -812,15 +814,13 @@ export class OrderPreviewService {
         } else {
           codFee = cumulativeCodFee;
           codFeeTax = cumulativeCodFeeTax;
-          grandTotal = CommissionService.roundMoney(
-            netSubtotal + shipping + tax + codFee + codFeeTax,
-          );
+          grandTotal = CommissionService.roundMoney(netSubtotal + shipping + codFee + codFeeTax);
         }
       } else {
         if (!isOnlineEligible && paymentPolicy.prepaidBlockedReason) {
           warnings.push(paymentPolicy.prepaidBlockedReason);
         }
-        grandTotal = CommissionService.roundMoney(netSubtotal + shipping + tax);
+        grandTotal = CommissionService.roundMoney(netSubtotal + shipping);
       }
 
       // 8. Payment Methods Preparation
