@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getCurrentUser } from '@/backend/lib/session';
+import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 
 export const dynamic = 'force-dynamic';
@@ -58,11 +59,15 @@ async function handleCadence(request: NextRequest) {
     }
 
     const result = await PushNotificationService.dispatchCadence();
+    const sellerReminders = await OrderEmailNotificationService.notifyPendingSellerShippingDates();
 
     return NextResponse.json({
       success: result.success,
       message: result.message,
-      data: result,
+      data: {
+        ...result,
+        sellerShippingDateReminders: sellerReminders,
+      },
     });
   } catch (error: any) {
     console.error('[API_NOTIFICATIONS_CADENCE_ERROR]', error);

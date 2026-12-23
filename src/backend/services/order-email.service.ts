@@ -2,6 +2,7 @@ import { OrderStatus } from '@prisma/client';
 import axios from 'axios';
 
 import { NOTIFICATION_CONSTANTS } from '@/frontend/features/notifications/constants/notification.constants';
+import { SmsService } from '@/frontend/features/notifications/services/sms.service';
 import { prisma } from '@/lib/prisma';
 
 export interface SendEmailPayload {
@@ -333,7 +334,9 @@ export class OrderEmailNotificationService {
         {
           shopName: string;
           shopEmail: string;
+          shopPhone: string;
           sellerName: string;
+          vendorOrderId?: string;
           vendorOrderNumber?: string;
           vendorPayout?: number;
           items: typeof order.items;
@@ -345,6 +348,7 @@ export class OrderEmailNotificationService {
         const shopId = targetShop?.id || item.shopId || 'DEFAULT_SHOP';
         const shopName = targetShop?.name || 'JiivaaKart Boutique';
         const shopEmail = targetShop?.email || targetShop?.owner?.email || '';
+        const shopPhone = targetShop?.phone || targetShop?.owner?.mobile || '';
         const sellerName = targetShop?.owner?.name || targetShop?.name || 'Boutique Partner';
 
         const vo = order.vendorOrders.find((v) => v.shopId === shopId);
@@ -353,7 +357,9 @@ export class OrderEmailNotificationService {
           shopItemsGroup.set(shopId, {
             shopName,
             shopEmail,
+            shopPhone,
             sellerName,
+            vendorOrderId: vo?.id,
             vendorOrderNumber: vo?.vendorOrderNumber || `${orderNumber}-V1`,
             vendorPayout: vo ? Number(vo.vendorPayoutAmount) : undefined,
             items: [],
@@ -363,9 +369,9 @@ export class OrderEmailNotificationService {
       }
 
       for (const [shopId, sData] of Array.from(shopItemsGroup.entries())) {
-        if (!sData.shopEmail) {
+        if (!sData.shopEmail && !sData.shopPhone) {
           console.warn(
-            `[SELLER_EMAIL_SKIP] No email found for shop "${sData.shopName}" (${shopId})`,
+            `[SELLER_EMAIL_SKIP] No email or phone found for shop "${sData.shopName}" (${shopId})`,
           );
           continue;
         }
@@ -496,15 +502,21 @@ export class OrderEmailNotificationService {
                 </div>
 
                 <!-- Shipping Destination Summary -->
-                <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 28px; font-size: 13px;">
+                <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 16px; font-size: 13px;">
                   <strong style="color: #0f172a; display: block; margin-bottom: 4px;">📦 Ship To Destination:</strong>
                   <span style="color: #475569;">${order.address?.city || 'Customer City'}, ${order.address?.state || ''} - Pincode: <strong>${order.address?.pincode || ''}</strong></span>
+                </div>
+
+                <!-- Pickup Date Prompt -->
+                <div style="background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 14px 16px; margin-bottom: 24px; font-size: 13px;">
+                  <strong style="color: #c2410c; display: block; margin-bottom: 4px;">📅 Action Required: Set Shipping / Pickup Date</strong>
+                  <span style="color: #7c2d12;">Please log in to your Seller Dashboard → Orders and select the exact <strong>Shipping / Pickup Date</strong> so our logistics partner can arrange pickup from your store on time.</span>
                 </div>
 
                 <!-- Seller CTA -->
                 <div style="text-align: center; margin: 28px 0 12px 0;">
                   <a href="${sellerBaseUrl}/orders" style="background-color: #183A73; color: #ffffff; text-decoration: none; padding: 15px 36px; font-size: 14px; font-weight: 800; border-radius: 50px; display: inline-block; box-shadow: 0 4px 14px rgba(241, 90, 37, 0.3);">
-                    Open Seller Dashboard to Fulfill →
+                    Open Orders &amp; Set Pickup Date →
                   </a>
                 </div>
               </div>
@@ -519,17 +531,42 @@ export class OrderEmailNotificationService {
           </html>
         `;
 
-        emailPromises.push(
-          this.sendBrevoEmail({
-            toEmail: sData.shopEmail,
-            toName: sData.sellerName,
-            subject: `🛍️ New Order Received! Order #${orderNumber} - ${sData.shopName}`,
-            htmlContent: sellerHtml,
-          }).catch((err) => {
-            console.error('[SELLER_ORDER_EMAIL_ERR]', err);
-            return false;
-          }),
-        );
+        if (sData.shopEmail) {
+          emailPromises.push(
+            this.sendBrevoEmail({
+              toEmail: sData.shopEmail,
+              toName: sData.sellerName,
+              subject: `🛍️ New Order Received! Order #${orderNumber} - ${sData.shopName}`,
+              htmlContent: sellerHtml,
+            }).catch((err) => {
+              console.error('[SELLER_ORDER_EMAIL_ERR]', err);
+              return false;
+            }),
+          );
+        }
+
+        const cleanSellerPhone = (sData.shopPhone || '').replace(/\D/g, '');
+        if (cleanSellerPhone.length >= 10) {
+          const itemSummary = sData.items
+            .slice(0, 2)
+            .map((i) => `${i.name} x${i.quantity}`)
+            .join(', ');
+          emailPromises.push(
+            SmsService.sendSMS({
+              type: 'SYSTEM',
+              recipientMobile: sData.shopPhone,
+              variables: {
+                customMessage: `New JiivaaKart order #${orderNumber} (${sData.vendorOrderNumber}) for ${sData.shopName}: ${itemSummary}. Please open Seller Dashboard > Orders to confirm your Shipping / Pickup Date.`,
+              },
+              correlationId: `seller_new_${sData.vendorOrderId || orderNumber}`,
+            })
+              .then((res) => Boolean(res?.success))
+              .catch((err) => {
+                console.warn('[SELLER_ORDER_SMS_WARN]', err?.message || err);
+                return false;
+              }),
+          );
+        }
       }
 
       // =========================================================================
@@ -855,6 +892,185 @@ export class OrderEmailNotificationService {
       }
     } catch (err: any) {
       console.error('[NOTIFY_ORDER_STATUS_CHANGED_ERR]', err?.message || err);
+    }
+  }
+
+  /**
+   * Dispatches Email + SMS reminder to the seller to set their Shipping / Pickup Date
+   * for an active VendorOrder so admin/logistics can schedule pickup.
+   */
+  static async sendSellerShippingDateReminder(
+    vendorOrderId: string,
+    options?: { sendEmail?: boolean; sendSms?: boolean },
+  ): Promise<{
+    success: boolean;
+    emailSent: boolean;
+    smsSent: boolean;
+    shopName?: string;
+    message?: string;
+  }> {
+    const sendEmail = options?.sendEmail !== false;
+    const sendSms = options?.sendSms !== false;
+
+    const vo = await prisma.vendorOrder.findUnique({
+      where: { id: vendorOrderId },
+      include: {
+        shop: {
+          include: {
+            owner: { select: { id: true, name: true, email: true, mobile: true } },
+            pickupLocations: {
+              where: { isPrimary: true },
+              take: 1,
+              select: { contactEmail: true, contactPhone: true, city: true, pincode: true },
+            },
+          },
+        },
+        masterOrder: {
+          select: { id: true, orderNumber: true, createdAt: true },
+        },
+        items: {
+          select: { name: true, quantity: true },
+        },
+      },
+    });
+
+    if (!vo) {
+      return {
+        success: false,
+        emailSent: false,
+        smsSent: false,
+        message: 'Vendor order not found.',
+      };
+    }
+
+    const shopName = vo.shop?.name || 'JiivaaKart Seller';
+    const sellerName = vo.shop?.owner?.name || shopName;
+    const primaryPickup = vo.shop?.pickupLocations?.[0];
+    const targetEmail = (
+      vo.shop?.email ||
+      vo.shop?.owner?.email ||
+      primaryPickup?.contactEmail ||
+      ''
+    ).trim();
+    const targetPhone = (
+      vo.shop?.phone ||
+      vo.shop?.owner?.mobile ||
+      primaryPickup?.contactPhone ||
+      ''
+    ).trim();
+
+    const masterOrderNumber = vo.masterOrder?.orderNumber || vo.vendorOrderNumber;
+    const sellerBaseUrl =
+      process.env.NEXT_PUBLIC_SELLER_URL ||
+      `${process.env.NEXT_PUBLIC_APP_URL || 'https://jiivaakart.com'}/seller`;
+
+    const itemsSummary = (vo.items || []).map((i) => `${i.name} (Qty: ${i.quantity})`).join(', ');
+
+    let emailSent = false;
+    let smsSent = false;
+
+    if (sendEmail && targetEmail) {
+      const htmlContent = `
+        <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
+          <div style="background: #183A73; color: #ffffff; padding: 20px 24px; border-bottom: 4px solid #F15A25;">
+            <h2 style="margin: 0; font-size: 18px;">JiivaaKart Pickup Date Reminder</h2>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: #cbd5e1;">Order #${masterOrderNumber} • ${shopName}</p>
+          </div>
+          <div style="padding: 24px; color: #334155; font-size: 14px; line-height: 1.5;">
+            <p style="margin-top: 0;">Hello <strong>${sellerName}</strong>,</p>
+            <p>Your order <strong>#${masterOrderNumber}</strong> (${vo.vendorOrderNumber}) is awaiting your <strong>Shipping / Pickup Date</strong> confirmation so we can arrange courier pickup from your store${primaryPickup?.city ? ` (${primaryPickup.city})` : ''}.</p>
+            ${itemsSummary ? `<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: 13px;"><strong>Items:</strong> ${itemsSummary}</div>` : ''}
+            <div style="text-align: center; margin: 24px 0 8px 0;">
+              <a href="${sellerBaseUrl}/orders" style="background: #F15A25; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 50px; font-weight: bold; display: inline-block;">
+                Set Shipping Date Now →
+              </a>
+            </div>
+          </div>
+        </div>
+      `;
+
+      emailSent = await this.sendBrevoEmail({
+        toEmail: targetEmail,
+        toName: sellerName,
+        subject: `📅 Pickup Date Required: Order #${masterOrderNumber} (${shopName})`,
+        htmlContent,
+      }).catch(() => false);
+    }
+
+    const digitsOnly = targetPhone.replace(/\D/g, '');
+    if (sendSms && digitsOnly.length >= 10) {
+      const smsRes = await SmsService.sendSMS({
+        type: 'SYSTEM',
+        recipientMobile: targetPhone,
+        variables: {
+          customMessage: `Reminder from JiivaaKart: Please open Seller Dashboard > Orders and set your Shipping / Pickup Date for Order #${masterOrderNumber} (${shopName}) so courier pickup can be arranged.`,
+        },
+        correlationId: `seller_remind_${vo.id}_${Date.now()}`,
+      }).catch(() => null);
+      smsSent = Boolean(smsRes?.success);
+    }
+
+    if (emailSent || smsSent) {
+      await prisma.vendorOrder
+        .update({
+          where: { id: vo.id },
+          data: { lastSellerReminderAt: new Date() },
+        })
+        .catch(() => {});
+    }
+
+    return {
+      success: emailSent || smsSent,
+      emailSent,
+      smsSent,
+      shopName,
+      message:
+        emailSent || smsSent
+          ? `Reminder sent (${[emailSent ? 'Email' : '', smsSent ? 'SMS' : ''].filter(Boolean).join(' + ')}) to ${shopName}.`
+          : `No reachable seller email or phone configured for ${shopName}.`,
+    };
+  }
+
+  /**
+   * Cron helper: automatically sends Email + SMS reminders to sellers who have not yet set
+   * a shipping/pickup date for active orders older than 4 hours (max 1 reminder every 20 hours).
+   */
+  static async notifyPendingSellerShippingDates(): Promise<{
+    checkedCount: number;
+    remindedCount: number;
+  }> {
+    try {
+      const { ensureOrderSchemaSynced } = await import('@/backend/lib/order-schema-guard');
+      await ensureOrderSchemaSynced();
+
+      const fourHoursAgo = new Date(Date.now() - 4 * 60 * 60 * 1000);
+      const twentyHoursAgo = new Date(Date.now() - 20 * 60 * 60 * 1000);
+
+      const pendingVendorOrders = await prisma.vendorOrder.findMany({
+        where: {
+          status: { in: ['PENDING', 'CONFIRMED', 'PROCESSING'] },
+          sellerShippingDate: null,
+          createdAt: { lte: fourHoursAgo },
+          OR: [{ lastSellerReminderAt: null }, { lastSellerReminderAt: { lte: twentyHoursAgo } }],
+        },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+        take: 25,
+      });
+
+      let remindedCount = 0;
+      for (const vo of pendingVendorOrders) {
+        const res = await this.sendSellerShippingDateReminder(vo.id).catch(() => null);
+        if (res?.success) remindedCount++;
+      }
+
+      return {
+        checkedCount: pendingVendorOrders.length,
+        remindedCount,
+      };
+    } catch (err: any) {
+      console.warn('[SELLER_PICKUP_CADENCE_WARN]', err?.message || err);
+      return { checkedCount: 0, remindedCount: 0 };
     }
   }
 }

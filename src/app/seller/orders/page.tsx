@@ -3,6 +3,7 @@
 import {
   Bell,
   Building2,
+  Calendar,
   Camera,
   CheckCircle2,
   Clock,
@@ -45,6 +46,10 @@ export default function SellerOrdersPage() {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
   const [packDetailOrder, setPackDetailOrder] = useState<any | null>(null);
+  const [shippingDateOrder, setShippingDateOrder] = useState<any | null>(null);
+  const [shippingDateInput, setShippingDateInput] = useState('');
+  const [pickupSlotInput, setPickupSlotInput] = useState('10:00 AM - 02:00 PM');
+  const [isSavingShippingDate, setIsSavingShippingDate] = useState(false);
 
   // Packing Proof Modal State (Section 9, 16)
   const [proofOrder, setProofOrder] = useState<any | null>(null);
@@ -155,6 +160,45 @@ export default function SellerOrdersPage() {
       fetchOrders();
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  const openShippingDateModal = (order: any) => {
+    const existing = order?.sellerShippingDate
+      ? new Date(order.sellerShippingDate).toISOString().split('T')[0]
+      : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    setShippingDateOrder(order);
+    setShippingDateInput(existing);
+    setPickupSlotInput(order?.sellerPickupSlot || '10:00 AM - 02:00 PM');
+  };
+
+  const handleSaveShippingDate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shippingDateOrder || !shippingDateInput) return;
+
+    setIsSavingShippingDate(true);
+    try {
+      const res = await fetch('/api/v1/seller/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vendorOrderId: shippingDateOrder.id,
+          action: 'SET_SHIPPING_DATE',
+          shippingDate: shippingDateInput,
+          pickupSlot: pickupSlotInput,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        alert(json.message || 'Failed to save shipping date.');
+        return;
+      }
+      setShippingDateOrder(null);
+      await fetchOrders();
+    } catch (err: any) {
+      alert(err?.message || 'Network error while saving shipping date.');
+    } finally {
+      setIsSavingShippingDate(false);
     }
   };
 
@@ -416,7 +460,42 @@ export default function SellerOrdersPage() {
 
                       {/* Date */}
                       <td className="px-4 py-4 border-r border-slate-200 text-slate-600 whitespace-nowrap font-medium">
-                        {new Date(order.createdAt).toLocaleDateString('en-IN')}
+                        <div>{new Date(order.createdAt).toLocaleDateString('en-IN')}</div>
+                        {order.sellerShippingDate ? (
+                          <div className="mt-1.5 space-y-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <Calendar className="w-3 h-3" />
+                              Pickup:{' '}
+                              {new Date(order.sellerShippingDate).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                              })}
+                            </span>
+                            {order.sellerPickupSlot && (
+                              <span className="block text-[9px] text-slate-500 font-semibold">
+                                {order.sellerPickupSlot}
+                              </span>
+                            )}
+                            {['PENDING', 'CONFIRMED', 'PROCESSING'].includes(order.status) && (
+                              <button
+                                type="button"
+                                onClick={() => openShippingDateModal(order)}
+                                className="text-[10px] font-bold text-navy underline hover:text-orange cursor-pointer block"
+                              >
+                                Change Date
+                              </button>
+                            )}
+                          </div>
+                        ) : ['PENDING', 'CONFIRMED', 'PROCESSING'].includes(order.status) ? (
+                          <button
+                            type="button"
+                            onClick={() => openShippingDateModal(order)}
+                            className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange/10 hover:bg-orange text-orange hover:text-white border border-orange/30 text-[10px] font-extrabold transition-colors cursor-pointer"
+                          >
+                            <Calendar className="w-3 h-3" />
+                            Set Shipping Date
+                          </button>
+                        ) : null}
                       </td>
 
                       {/* Customer */}
@@ -792,6 +871,20 @@ export default function SellerOrdersPage() {
                 >
                   <Tag className="w-3.5 h-3.5" /> Shipping Label
                 </a>
+                {['PENDING', 'CONFIRMED', 'PROCESSING'].includes(packDetailOrder.status) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = packDetailOrder;
+                      setPackDetailOrder(null);
+                      openShippingDateModal(target);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    {packDetailOrder.sellerShippingDate ? 'Update Pickup Date' : 'Set Pickup Date'}
+                  </button>
+                )}
               </div>
               <Button
                 variant="outline"
@@ -802,6 +895,122 @@ export default function SellerOrdersPage() {
               </Button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* SET SHIPPING / PICKUP DATE MODAL */}
+      {shippingDateOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShippingDateOrder(null)}
+        >
+          <form
+            onSubmit={handleSaveShippingDate}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b pb-3">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-orange" />
+                <div>
+                  <h3 className="font-extrabold text-navy text-base">
+                    Schedule Shipping / Pickup Date
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    Order #{shippingDateOrder.vendorOrderNumber || shippingDateOrder.id.slice(0, 8)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShippingDateOrder(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded-full cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Select the date when your parcel will be packed and ready for courier pickup from your
+              store. Admin &amp; logistics will sync this immediately to schedule pickup.
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-extrabold text-navy mb-1.5">
+                  Shipping / Pickup Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  min={new Date().toISOString().split('T')[0]}
+                  value={shippingDateInput}
+                  onChange={(e) => setShippingDateInput(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-bold text-navy focus:bg-white focus:border-orange focus:outline-none"
+                />
+                <div className="flex gap-2 mt-2">
+                  {[
+                    { label: 'Today', offsetDays: 0 },
+                    { label: 'Tomorrow', offsetDays: 1 },
+                    { label: 'In 2 Days', offsetDays: 2 },
+                  ].map((opt) => {
+                    const ymd = new Date(Date.now() + opt.offsetDays * 24 * 60 * 60 * 1000)
+                      .toISOString()
+                      .split('T')[0];
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => setShippingDateInput(ymd)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                          shippingDateInput === ymd
+                            ? 'bg-orange text-white border-orange'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-navy mb-1.5">
+                  Preferred Pickup Slot
+                </label>
+                <select
+                  value={pickupSlotInput}
+                  onChange={(e) => setPickupSlotInput(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-navy focus:bg-white focus:border-orange focus:outline-none"
+                >
+                  <option value="10:00 AM - 02:00 PM">Morning (10:00 AM - 02:00 PM)</option>
+                  <option value="02:00 PM - 06:00 PM">Afternoon (02:00 PM - 06:00 PM)</option>
+                  <option value="Anytime (10:00 AM - 07:00 PM)">
+                    Anytime (10:00 AM - 07:00 PM)
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShippingDateOrder(null)}
+                className="rounded-xl text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSavingShippingDate || !shippingDateInput}
+                className="rounded-xl bg-navy hover:bg-navy/90 text-white text-xs font-extrabold cursor-pointer"
+              >
+                {isSavingShippingDate ? 'Saving...' : 'Confirm Pickup Date'}
+              </Button>
+            </div>
+          </form>
         </div>
       )}
 

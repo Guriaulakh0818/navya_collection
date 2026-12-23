@@ -1255,12 +1255,15 @@ model VendorOrder {
   courierName          String?
   labelUrl             String?
   manifestUrl          String?
-  // JiivaaKart Founding 50 Promotional Commission Tracking
   appliedCommissionRate Decimal?       @default(10.00) @db.Decimal(5, 2)
   isFoundingOrder       Boolean        @default(false)
   foundingOrderIndex    Int?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  sellerShippingDate    DateTime?
+  sellerPickupSlot      String?
+  shippingDateSetAt     DateTime?
+  lastSellerReminderAt  DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
 
   masterOrder    Order                @relation(fields: [masterOrderId], references: [id], onDelete: Cascade)
   shop           Shop                 @relation(fields: [shopId], references: [id])

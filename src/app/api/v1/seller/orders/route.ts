@@ -505,8 +505,17 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { vendorOrderId, shipmentId, action, status, shippingStatus, awbCode, courierName } =
-      body;
+    const {
+      vendorOrderId,
+      shipmentId,
+      action,
+      status,
+      shippingStatus,
+      awbCode,
+      courierName,
+      shippingDate,
+      pickupSlot,
+    } = body;
 
     if (!vendorOrderId && !shipmentId) {
       return NextResponse.json(
@@ -546,6 +555,105 @@ export async function PATCH(request: NextRequest) {
         { success: false, message: 'Forbidden. You can only manage orders for your own store.' },
         { status: 403 },
       );
+    }
+
+    // 0a. Action: SET_SHIPPING_DATE (Seller submits pickup / shipping date & syncs Admin + Logistics)
+    if (action === 'SET_SHIPPING_DATE') {
+      if (!vendorOrder) {
+        return NextResponse.json(
+          { success: false, message: 'Vendor order not found.' },
+          { status: 404 },
+        );
+      }
+
+      if (['CANCELLED', 'DELIVERED', 'SHIPPED'].includes(vendorOrder.status)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Cannot set pickup date for order in ${vendorOrder.status} state.`,
+          },
+          { status: 400 },
+        );
+      }
+
+      if (!shippingDate) {
+        return NextResponse.json(
+          { success: false, message: 'Please select a valid shipping date.' },
+          { status: 400 },
+        );
+      }
+
+      const parsedDate = new Date(shippingDate);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return NextResponse.json(
+          { success: false, message: 'Invalid shipping date format.' },
+          { status: 400 },
+        );
+      }
+
+      // Compare against start of today (UTC-safe by allowing 24h tolerance for IST midnight)
+      const yesterdayStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      if (parsedDate < yesterdayStart) {
+        return NextResponse.json(
+          { success: false, message: 'Shipping date cannot be in the past.' },
+          { status: 400 },
+        );
+      }
+
+      await ensureOrderSchemaSynced().catch(() => {});
+
+      const nextStatus: OrderStatus =
+        vendorOrder.status === 'PENDING' || vendorOrder.status === 'CONFIRMED'
+          ? 'PROCESSING'
+          : vendorOrder.status;
+
+      const updatedVendorOrder = await prisma.vendorOrder.update({
+        where: { id: vendorOrder.id },
+        data: {
+          sellerShippingDate: parsedDate,
+          sellerPickupSlot: pickupSlot ? String(pickupSlot).trim().slice(0, 60) : null,
+          shippingDateSetAt: new Date(),
+          status: nextStatus,
+          shippingStatus: 'PICKUP_SCHEDULED',
+        },
+      });
+
+      // Sync pickupScheduledDate onto linked Shipments
+      if (shipment) {
+        await prisma.shipment
+          .updateMany({
+            where: { vendorOrderId: vendorOrder.id },
+            data: {
+              pickupScheduledDate: parsedDate,
+              ...(['CREATED', 'PACKED', 'READY_TO_SHIP'].includes(shipment.status)
+                ? { status: 'PICKUP_SCHEDULED', trackingStatus: 'PICKUP_SCHEDULED' }
+                : {}),
+            },
+          })
+          .catch(() => {});
+      }
+
+      // Sync Master Order shippingStatus (if still pre-transit)
+      if (vendorOrder.masterOrderId) {
+        await prisma.order
+          .updateMany({
+            where: {
+              id: vendorOrder.masterOrderId,
+              orderStatus: { in: ['PENDING', 'CONFIRMED', 'PROCESSING'] },
+            },
+            data: {
+              orderStatus: 'PROCESSING',
+              shippingStatus: 'PICKUP_SCHEDULED',
+            },
+          })
+          .catch(() => {});
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: `Shipping date saved for ${parsedDate.toLocaleDateString('en-IN')}. Synced with Admin & Logistics.`,
+        data: updatedVendorOrder,
+      });
     }
 
     // 0. Action: DISPATCH_SHIPROCKET (Manual / Retry push to Shiprocket)

@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureOrderSchemaSynced } from '@/backend/lib/order-schema-guard';
 import { getAdminUser } from '@/backend/lib/session';
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { LoyaltyService } from '@/backend/services/loyalty.service';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
+import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
+import { PickupService } from '@/backend/services/shipping/pickup.service';
 import { prisma } from '@/lib/prisma';
+import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,9 +29,12 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    await ensureOrderSchemaSynced().catch(() => {});
+
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
     const statusFilter = searchParams.get('status') || 'ALL';
+    const pickupFilter = searchParams.get('pickupFilter') || 'ALL';
     const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '50', 10), 1), 100);
     const page = Math.max(parseInt(searchParams.get('page') || '1', 10), 1);
     const skip = (page - 1) * limit;
@@ -35,6 +42,22 @@ export async function GET(request: NextRequest) {
     const where: any = {};
     if (statusFilter !== 'ALL') {
       where.orderStatus = statusFilter;
+    }
+    if (pickupFilter === 'DATE_SET') {
+      where.vendorOrders = { some: { sellerShippingDate: { not: null } } };
+    } else if (pickupFilter === 'AWAITING_DATE') {
+      where.orderStatus = { in: ['PENDING', 'CONFIRMED', 'PROCESSING'] };
+      where.vendorOrders = { some: { sellerShippingDate: null } };
+    } else if (pickupFilter === 'TODAY') {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+      where.vendorOrders = {
+        some: {
+          sellerShippingDate: { gte: startOfDay, lte: endOfDay },
+        },
+      };
     }
     if (search) {
       where.OR = [
@@ -83,6 +106,63 @@ export async function GET(request: NextRequest) {
                   images: { take: 1, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] },
                 },
               },
+            },
+          },
+          vendorOrders: {
+            select: {
+              id: true,
+              vendorOrderNumber: true,
+              shopId: true,
+              status: true,
+              shippingStatus: true,
+              sellerShippingDate: true,
+              sellerPickupSlot: true,
+              shippingDateSetAt: true,
+              lastSellerReminderAt: true,
+              awbCode: true,
+              courierName: true,
+              shop: {
+                select: {
+                  id: true,
+                  name: true,
+                  fullAddress: true,
+                  city: true,
+                  state: true,
+                  pincode: true,
+                  phone: true,
+                  email: true,
+                  bharatshipWarehouseId: true,
+                  pickupLocations: {
+                    where: { isPrimary: true },
+                    take: 1,
+                    select: {
+                      id: true,
+                      addressLine1: true,
+                      city: true,
+                      state: true,
+                      pincode: true,
+                      bharatshipWarehouseId: true,
+                      bharatshipStatus: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          shipments: {
+            select: {
+              id: true,
+              shipmentNumber: true,
+              vendorOrderId: true,
+              shopId: true,
+              status: true,
+              trackingStatus: true,
+              logisticsProvider: true,
+              bharatshipOrderId: true,
+              shiprocketOrderId: true,
+              awbCode: true,
+              courierName: true,
+              pickupScheduledDate: true,
             },
           },
         },
@@ -183,6 +263,54 @@ export async function GET(request: NextRequest) {
         shopName: item.shop?.name || 'JiivaaKart Boutique',
         imageUrl: item.variant?.imageUrl || item.product?.images?.[0]?.imageUrl || undefined,
       })),
+      vendorOrders: (o.vendorOrders || []).map((vo: any) => {
+        const linkedShipment = (o.shipments || []).find(
+          (s: any) => s.vendorOrderId === vo.id || s.shopId === vo.shopId,
+        );
+        const primaryPickup = vo.shop?.pickupLocations?.[0];
+        return {
+          id: vo.id,
+          vendorOrderNumber: vo.vendorOrderNumber,
+          shopId: vo.shopId,
+          shopName: vo.shop?.name || 'JiivaaKart Boutique',
+          status: vo.status,
+          shippingStatus: vo.shippingStatus,
+          sellerShippingDate: vo.sellerShippingDate
+            ? new Date(vo.sellerShippingDate).toISOString()
+            : linkedShipment?.pickupScheduledDate
+              ? new Date(linkedShipment.pickupScheduledDate).toISOString()
+              : null,
+          sellerPickupSlot: vo.sellerPickupSlot || null,
+          shippingDateSetAt: vo.shippingDateSetAt
+            ? new Date(vo.shippingDateSetAt).toISOString()
+            : null,
+          lastSellerReminderAt: vo.lastSellerReminderAt
+            ? new Date(vo.lastSellerReminderAt).toISOString()
+            : null,
+          pickupCity: primaryPickup?.city || vo.shop?.city || '',
+          pickupState: primaryPickup?.state || vo.shop?.state || '',
+          pickupPincode: primaryPickup?.pincode || vo.shop?.pincode || '',
+          pickupAddress: primaryPickup?.addressLine1 || vo.shop?.fullAddress || '',
+          hasWarehouse: Boolean(
+            primaryPickup?.bharatshipWarehouseId || vo.shop?.bharatshipWarehouseId,
+          ),
+          shipment: linkedShipment
+            ? {
+                id: linkedShipment.id,
+                shipmentNumber: linkedShipment.shipmentNumber,
+                status: linkedShipment.status,
+                logisticsProvider: linkedShipment.logisticsProvider || 'BHARATSHIP',
+                bharatshipOrderId: linkedShipment.bharatshipOrderId || null,
+                shiprocketOrderId: linkedShipment.shiprocketOrderId || null,
+                awbCode: linkedShipment.awbCode || vo.awbCode || null,
+                courierName: linkedShipment.courierName || vo.courierName || null,
+                pickupScheduledDate: linkedShipment.pickupScheduledDate
+                  ? new Date(linkedShipment.pickupScheduledDate).toISOString()
+                  : null,
+              }
+            : null,
+        };
+      }),
     }));
 
     return NextResponse.json({
@@ -281,6 +409,129 @@ export async function PATCH(request: NextRequest) {
     console.error('❌ PATCH Admin Orders Error:', error);
     return NextResponse.json(
       { success: false, message: error?.message || 'Failed to update order.' },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * POST /api/v1/admin/orders
+ * Admin actions:
+ * - REMIND_SELLER_SHIPPING_DATE: Sends Brevo Email + SMS reminder to seller
+ * - DISPATCH_PICKUP: Dispatches shipment to primary logistics provider (BharatShip / Shiprocket)
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const admin = await getAdminUser(request);
+    if (
+      !admin ||
+      !['OWNER', 'ADMIN', 'SUPER_ADMIN', 'SUPERVISOR'].includes((admin.role || '').toUpperCase())
+    ) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden. Admin access required.' },
+        { status: 403 },
+      );
+    }
+
+    await ensureOrderSchemaSynced().catch(() => {});
+    const body = await request.json().catch(() => ({}));
+    const { action, vendorOrderId, orderId, shipmentId } = body;
+
+    if (action === 'REMIND_SELLER_SHIPPING_DATE') {
+      let targetVendorOrderId = vendorOrderId;
+      if (!targetVendorOrderId && orderId) {
+        const firstVo = await prisma.vendorOrder.findFirst({
+          where: { masterOrderId: orderId },
+          select: { id: true },
+        });
+        targetVendorOrderId = firstVo?.id;
+      }
+
+      if (!targetVendorOrderId) {
+        return NextResponse.json(
+          { success: false, message: 'No vendor order found to notify seller.' },
+          { status: 404 },
+        );
+      }
+
+      const res =
+        await OrderEmailNotificationService.sendSellerShippingDateReminder(targetVendorOrderId);
+      return NextResponse.json(
+        {
+          success: res.success,
+          message: res.message,
+          data: res,
+        },
+        { status: res.success ? 200 : 400 },
+      );
+    }
+
+    if (action === 'DISPATCH_PICKUP') {
+      let targetShipment = shipmentId
+        ? await prisma.shipment.findUnique({ where: { id: shipmentId } })
+        : vendorOrderId
+          ? await prisma.shipment.findFirst({ where: { vendorOrderId } })
+          : orderId
+            ? await prisma.shipment.findFirst({ where: { masterOrderId: orderId } })
+            : null;
+
+      // Auto-create shipment row if missing
+      if (!targetShipment && (orderId || vendorOrderId)) {
+        const vo = vendorOrderId
+          ? await prisma.vendorOrder.findUnique({
+              where: { id: vendorOrderId },
+              select: { masterOrderId: true },
+            })
+          : null;
+        const resolvedMasterId = orderId || vo?.masterOrderId;
+        if (resolvedMasterId) {
+          await MultiSellerShipmentService.createShipmentsForOrder(resolvedMasterId).catch(
+            () => [],
+          );
+          targetShipment = vendorOrderId
+            ? await prisma.shipment.findFirst({ where: { vendorOrderId } })
+            : await prisma.shipment.findFirst({ where: { masterOrderId: resolvedMasterId } });
+        }
+      }
+
+      if (!targetShipment) {
+        return NextResponse.json(
+          { success: false, message: 'No shipment record found for this order.' },
+          { status: 404 },
+        );
+      }
+
+      const dispatchRes = await MultiSellerShipmentService.dispatchShipmentToPrimaryProvider(
+        targetShipment.id,
+      );
+
+      if (dispatchRes?.success && LOGISTICS_PROVIDER_CONFIG.primary === 'SHIPROCKET') {
+        const pickupDateStr = targetShipment.pickupScheduledDate
+          ? new Date(targetShipment.pickupScheduledDate).toISOString().split('T')[0]
+          : undefined;
+        await PickupService.schedulePickupForShipment(
+          targetShipment.id,
+          pickupDateStr ? { pickupDate: pickupDateStr } : undefined,
+        ).catch(() => {});
+      }
+
+      return NextResponse.json(
+        {
+          success: Boolean(dispatchRes?.success),
+          message:
+            dispatchRes?.message ||
+            (dispatchRes?.success ? 'Pickup dispatched to courier!' : 'Dispatch failed.'),
+          data: dispatchRes,
+        },
+        { status: dispatchRes?.success ? 200 : 400 },
+      );
+    }
+
+    return NextResponse.json({ success: false, message: 'Unsupported action.' }, { status: 400 });
+  } catch (error: any) {
+    console.error('❌ POST Admin Orders Error:', error);
+    return NextResponse.json(
+      { success: false, message: error?.message || 'Failed to execute admin order action.' },
       { status: 500 },
     );
   }

@@ -161,7 +161,11 @@ export async function ensureOrderSchemaSynced(force = false): Promise<void> {
             ADD COLUMN IF NOT EXISTS "allocatedCouponAmount" DECIMAL(10,2) DEFAULT 0,
             ADD COLUMN IF NOT EXISTS "sellerBasePayout" DECIMAL(10,2),
             ADD COLUMN IF NOT EXISTS "sellerGstAmount" DECIMAL(10,2) DEFAULT 0,
-            ADD COLUMN IF NOT EXISTS "sellerGstStatus" TEXT;
+            ADD COLUMN IF NOT EXISTS "sellerGstStatus" TEXT,
+            ADD COLUMN IF NOT EXISTS "sellerShippingDate" TIMESTAMP(3),
+            ADD COLUMN IF NOT EXISTS "sellerPickupSlot" TEXT,
+            ADD COLUMN IF NOT EXISTS "shippingDateSetAt" TIMESTAMP(3),
+            ADD COLUMN IF NOT EXISTS "lastSellerReminderAt" TIMESTAMP(3);
         `,
           'ALTER_VENDOR_ORDERS',
         ),

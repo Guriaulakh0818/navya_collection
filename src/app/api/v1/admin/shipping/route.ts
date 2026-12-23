@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureOrderSchemaSynced } from '@/backend/lib/order-schema-guard';
 import { getAdminUser } from '@/backend/lib/session';
 import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { getShiprocketMetrics } from '@/backend/lib/shiprocket';
@@ -29,7 +30,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    await ensureBharatShipShippingSchema();
+    await Promise.all([
+      ensureBharatShipShippingSchema(),
+      ensureOrderSchemaSynced().catch(() => {}),
+    ]);
     const isBharatShipPrimary = LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP';
 
     const { searchParams } = new URL(request.url);
@@ -123,6 +127,16 @@ export async function GET(request: NextRequest) {
                 paymentStatus: true,
                 paymentMethod: true,
                 user: { select: { name: true, email: true, mobile: true } },
+              },
+            },
+            vendorOrder: {
+              select: {
+                id: true,
+                vendorOrderNumber: true,
+                sellerShippingDate: true,
+                sellerPickupSlot: true,
+                shippingDateSetAt: true,
+                lastSellerReminderAt: true,
               },
             },
             pickupLocation: {

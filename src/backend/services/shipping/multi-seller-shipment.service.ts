@@ -376,6 +376,7 @@ export class MultiSellerShipmentService {
             freeShippingThreshold,
             costBearer,
             sellerSubtotal: shipmentSubtotal,
+            pickupScheduledDate: vendorOrder?.sellerShippingDate || null,
             status: 'CREATED',
             trackingStatus: 'PENDING',
           },

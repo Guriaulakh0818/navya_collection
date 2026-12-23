@@ -1,9 +1,12 @@
 'use client';
 
 import {
+  BellRing,
+  Calendar,
   CheckCircle2,
   Clock,
   Eye,
+  FileText,
   MapPin,
   Package,
   RefreshCw,
@@ -60,6 +63,34 @@ interface RealOrderData {
     shopName: string;
     imageUrl?: string;
   }[];
+  vendorOrders?: {
+    id: string;
+    vendorOrderNumber: string;
+    shopId: string;
+    shopName: string;
+    status: string;
+    shippingStatus: string;
+    sellerShippingDate: string | null;
+    sellerPickupSlot: string | null;
+    shippingDateSetAt: string | null;
+    lastSellerReminderAt: string | null;
+    pickupCity: string;
+    pickupState: string;
+    pickupPincode: string;
+    pickupAddress: string;
+    hasWarehouse: boolean;
+    shipment: {
+      id: string;
+      shipmentNumber: string;
+      status: string;
+      logisticsProvider: string;
+      bharatshipOrderId: string | null;
+      shiprocketOrderId: string | null;
+      awbCode: string | null;
+      courierName: string | null;
+      pickupScheduledDate: string | null;
+    } | null;
+  }[];
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -95,9 +126,12 @@ export default function AdminOrdersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [pickupFilter, setPickupFilter] = useState('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<RealOrderData | null>(null);
+  const [remindingVoId, setRemindingVoId] = useState<string | null>(null);
+  const [dispatchingVoId, setDispatchingVoId] = useState<string | null>(null);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -108,6 +142,7 @@ export default function AdminOrdersPage() {
       url.searchParams.set('_t', String(Date.now()));
       if (search) url.searchParams.set('search', search);
       if (statusFilter !== 'ALL') url.searchParams.set('status', statusFilter);
+      if (pickupFilter !== 'ALL') url.searchParams.set('pickupFilter', pickupFilter);
 
       const token = useAdminAuthStore.getState().token;
       const headers: Record<string, string> = {};
@@ -122,7 +157,11 @@ export default function AdminOrdersPage() {
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success && json?.data) {
-        setOrders(json.data.orders || []);
+        const fetchedOrders: RealOrderData[] = json.data.orders || [];
+        setOrders(fetchedOrders);
+        setSelectedOrder((prev) =>
+          prev ? fetchedOrders.find((o) => o.id === prev.id) || prev : null,
+        );
         setStats(json.data.stats || { totalOrders: 0, totalRevenue: 0 });
       } else if (res.status === 401 || res.status === 403) {
         toast(
@@ -140,11 +179,78 @@ export default function AdminOrdersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [search, statusFilter, toast, router]);
+  }, [search, statusFilter, pickupFilter, toast, router]);
 
   useEffect(() => {
     fetchRealOrders();
   }, [fetchRealOrders]);
+
+  const handleRemindSeller = async (vendorOrderId: string, orderId?: string) => {
+    setRemindingVoId(vendorOrderId);
+    try {
+      const token = useAdminAuthStore.getState().token;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/v1/admin/orders', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          action: 'REMIND_SELLER_SHIPPING_DATE',
+          vendorOrderId,
+          orderId,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        toast(json.message || 'Reminder sent via Email & SMS!', 'success');
+        fetchRealOrders();
+      } else {
+        toast(json?.message || 'Failed to send seller reminder.', 'error');
+      }
+    } catch {
+      toast('Network error sending seller reminder.', 'error');
+    } finally {
+      setRemindingVoId(null);
+    }
+  };
+
+  const handleDispatchPickup = async (
+    vendorOrderId: string,
+    orderId: string,
+    shipmentId?: string,
+  ) => {
+    setDispatchingVoId(vendorOrderId);
+    try {
+      const token = useAdminAuthStore.getState().token;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/v1/admin/orders', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          action: 'DISPATCH_PICKUP',
+          vendorOrderId,
+          orderId,
+          shipmentId,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        toast(json.message || 'Pickup dispatched to courier!', 'success');
+        fetchRealOrders();
+      } else {
+        toast(json?.message || 'Failed to dispatch pickup.', 'error');
+      }
+    } catch {
+      toast('Network error dispatching pickup.', 'error');
+    } finally {
+      setDispatchingVoId(null);
+    }
+  };
 
   const handleReconcileRazorpay = async () => {
     setIsReconciling(true);
@@ -269,20 +375,37 @@ export default function AdminOrdersPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-bold text-slate-600">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none"
-            >
-              <option value="ALL">All Statuses ({stats.totalOrders || orders.length})</option>
-              <option value="PENDING">Pending</option>
-              <option value="CONFIRMED">Confirmed</option>
-              <option value="SHIPPED">Shipped</option>
-              <option value="DELIVERED">Delivered</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">Pickup:</span>
+              <select
+                value={pickupFilter}
+                onChange={(e) => setPickupFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none"
+              >
+                <option value="ALL">All Pickups</option>
+                <option value="TODAY">Today&apos;s Pickups</option>
+                <option value="DATE_SET">Seller Date Set</option>
+                <option value="AWAITING_DATE">Awaiting Seller Date</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">Status:</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none"
+              >
+                <option value="ALL">All Statuses ({stats.totalOrders || orders.length})</option>
+                <option value="PENDING">Pending</option>
+                <option value="CONFIRMED">Confirmed</option>
+                <option value="PROCESSING">Processing</option>
+                <option value="SHIPPED">Shipped</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -301,7 +424,7 @@ export default function AdminOrdersPage() {
                   Customer Info
                 </th>
                 <th className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap">
-                  Store / Boutique
+                  Store &amp; Pickup Date
                 </th>
                 <th className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap">
                   Order Date
@@ -388,8 +511,66 @@ export default function AdminOrdersPage() {
                       </span>
                     </td>
 
-                    <td className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap font-bold text-slate-800">
-                      {order.shopNames.join(', ') || 'Jiivaa Boutique'}
+                    <td className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap">
+                      <div className="font-bold text-slate-800">
+                        {order.shopNames.join(', ') || 'Jiivaa Boutique'}
+                      </div>
+                      {(order.vendorOrders || []).length > 0 && (
+                        <div className="mt-1 space-y-1">
+                          {(order.vendorOrders || []).map((vo) => {
+                            const isActiveOrder = ['PENDING', 'CONFIRMED', 'PROCESSING'].includes(
+                              order.orderStatus,
+                            );
+                            const pickupDateStr = vo.sellerShippingDate
+                              ? new Date(vo.sellerShippingDate).toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : null;
+
+                            return (
+                              <div key={vo.id} className="text-[10px] space-y-0.5">
+                                {pickupDateStr ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold">
+                                    <Calendar className="w-3 h-3" />
+                                    Pickup: {pickupDateStr}
+                                  </span>
+                                ) : isActiveOrder ? (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                                      <Clock className="w-3 h-3" />
+                                      Awaiting Seller Date
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemindSeller(vo.id, order.id)}
+                                      disabled={remindingVoId === vo.id}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-orange/10 hover:bg-orange text-orange hover:text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                      title="Send Email + SMS reminder to seller for shipping date"
+                                    >
+                                      <BellRing className="w-2.5 h-2.5" />
+                                      {remindingVoId === vo.id ? 'Sending...' : 'Remind'}
+                                    </button>
+                                  </div>
+                                ) : null}
+                                {vo.sellerPickupSlot && pickupDateStr && (
+                                  <span className="block text-slate-500 font-medium">
+                                    {vo.sellerPickupSlot}
+                                    {vo.pickupCity ? ` • ${vo.pickupCity}` : ''}
+                                  </span>
+                                )}
+                                {vo.shipment?.awbCode && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-bold">
+                                    <Truck className="w-3 h-3" />
+                                    AWB: {vo.shipment.awbCode}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap text-slate-600 font-medium">
@@ -414,12 +595,36 @@ export default function AdminOrdersPage() {
 
                     <td className="px-4 py-3.5 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-2">
+                        {order.vendorOrders && order.vendorOrders.length === 1 && (
+                          <a
+                            href={`/seller/orders/${order.vendorOrders[0].id}/invoice`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-navy hover:text-white text-navy transition-colors"
+                            title="Open Printable GST Tax Invoice"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Invoice
+                          </a>
+                        )}
+                        {order.vendorOrders && order.vendorOrders.length > 1 && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="rounded-xl text-xs font-bold border-slate-200 text-navy bg-slate-50 hover:bg-navy hover:text-white cursor-pointer"
+                            onClick={() => setSelectedOrder(order)}
+                            title="View Seller Tax Invoices"
+                          >
+                            <FileText className="w-3.5 h-3.5 mr-1" />
+                            Invoices ({order.vendorOrders.length})
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
                           className="rounded-xl text-xs font-bold text-slate-700 hover:text-navy hover:bg-slate-100 cursor-pointer"
                           onClick={() => setSelectedOrder(order)}
-                          title="View Ordered Products & Details"
+                          title="View Ordered Products, Invoice & Pickup Details"
                         >
                           <Eye className="w-3.5 h-3.5 mr-1" />
                           View
@@ -596,6 +801,115 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
             </div>
+
+            {/* Invoices, Seller Pickup Schedule & Logistics Dispatch */}
+            {(selectedOrder.vendorOrders || []).length > 0 && (
+              <div className="space-y-3 border-t border-slate-100 pt-4">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-orange" /> Tax Invoices &amp; Seller Pickup
+                  Logistics
+                </h3>
+                <div className="space-y-2.5">
+                  {(selectedOrder.vendorOrders || []).map((vo) => {
+                    const pickupDateStr = vo.sellerShippingDate
+                      ? new Date(vo.sellerShippingDate).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : null;
+                    const canDispatch =
+                      !['CANCELLED', 'DELIVERED', 'SHIPPED'].includes(selectedOrder.orderStatus) &&
+                      !(vo.shipment?.bharatshipOrderId || vo.shipment?.shiprocketOrderId);
+
+                    return (
+                      <div
+                        key={vo.id}
+                        className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-navy">{vo.shopName}</span>
+                            <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                              {vo.vendorOrderNumber}
+                            </span>
+                          </div>
+                          <p className="text-slate-600">
+                            <strong>Pickup Place:</strong>{' '}
+                            {[vo.pickupAddress, vo.pickupCity, vo.pickupState, vo.pickupPincode]
+                              .filter(Boolean)
+                              .join(', ') || 'Store address on file'}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {pickupDateStr ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold">
+                                <Calendar className="w-3 h-3" />
+                                Seller Shipping Date: {pickupDateStr}
+                                {vo.sellerPickupSlot ? ` (${vo.sellerPickupSlot})` : ''}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                                <Clock className="w-3 h-3" />
+                                Seller has not set shipping date yet
+                              </span>
+                            )}
+                            {vo.shipment?.bharatshipOrderId && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-bold">
+                                <CheckCircle2 className="w-3 h-3" />
+                                BharatShip Booked (#{vo.shipment.bharatshipOrderId})
+                                {vo.shipment.awbCode ? ` • AWB: ${vo.shipment.awbCode}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <a
+                            href={`/seller/orders/${vo.id}/invoice`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-xs font-bold transition-colors"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Print Tax Invoice
+                          </a>
+
+                          {!pickupDateStr &&
+                            ['PENDING', 'CONFIRMED', 'PROCESSING'].includes(
+                              selectedOrder.orderStatus,
+                            ) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={remindingVoId === vo.id}
+                                onClick={() => handleRemindSeller(vo.id, selectedOrder.id)}
+                                className="rounded-xl text-xs font-bold border-orange/40 text-orange bg-orange/5 hover:bg-orange hover:text-white cursor-pointer"
+                              >
+                                <BellRing className="w-3.5 h-3.5 mr-1" />
+                                {remindingVoId === vo.id ? 'Sending...' : 'Remind (SMS + Email)'}
+                              </Button>
+                            )}
+
+                          {canDispatch && (
+                            <Button
+                              size="sm"
+                              disabled={dispatchingVoId === vo.id}
+                              onClick={() =>
+                                handleDispatchPickup(vo.id, selectedOrder.id, vo.shipment?.id)
+                              }
+                              className="rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                            >
+                              <Truck className="w-3.5 h-3.5 mr-1" />
+                              {dispatchingVoId === vo.id ? 'Booking...' : 'Book Pickup'}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
