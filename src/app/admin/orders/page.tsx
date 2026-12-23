@@ -597,7 +597,7 @@ export default function AdminOrdersPage() {
                       <div className="flex items-center justify-end gap-2">
                         {order.vendorOrders && order.vendorOrders.length === 1 && (
                           <a
-                            href={`/seller/orders/${order.vendorOrders[0].id}/invoice`}
+                            href={`/admin/orders/${order.vendorOrders[0].id}/invoice`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-navy hover:text-white text-navy transition-colors"
@@ -865,7 +865,7 @@ export default function AdminOrdersPage() {
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <a
-                            href={`/seller/orders/${vo.id}/invoice`}
+                            href={`/admin/orders/${vo.id}/invoice`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy hover:bg-navy/90 text-white text-xs font-bold transition-colors"

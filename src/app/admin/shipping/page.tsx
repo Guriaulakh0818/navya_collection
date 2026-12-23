@@ -754,7 +754,7 @@ export default function AdminShippingPage() {
                               )}
                               {shp.vendorOrderId && (
                                 <a
-                                  href={`/seller/orders/${shp.vendorOrderId}/invoice`}
+                                  href={`/admin/orders/${shp.vendorOrderId}/invoice`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="px-2.5 py-1 bg-slate-100 hover:bg-navy hover:text-white text-navy border border-slate-200 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1"
