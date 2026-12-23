@@ -78,6 +78,8 @@ export class LabelService {
         }
       }
 
+      let fulfillErrorMessage: string | undefined;
+
       if (
         (isBharatShip && !activeShipment.awbCode) ||
         (!isBharatShip && (!activeShipment.shiprocketShipmentId || !activeShipment.awbCode))
@@ -85,6 +87,9 @@ export class LabelService {
         // Auto-fulfill on demand
         const { MultiSellerShipmentService } = await import('./multi-seller-shipment.service');
         const fulfillRes = await MultiSellerShipmentService.autoFulfillShipment(activeShipment.id);
+        if (!fulfillRes.success && fulfillRes.message) {
+          fulfillErrorMessage = fulfillRes.message;
+        }
         if (fulfillRes.success && (fulfillRes as any).labelUrl) {
           return {
             success: true,
@@ -114,7 +119,8 @@ export class LabelService {
       if (isBharatShip && !activeShipment.awbCode) {
         return {
           success: false,
-          message: 'AWB code is not assigned yet for this BharatShip shipment.',
+          message:
+            fulfillErrorMessage || 'AWB code is not assigned yet for this BharatShip shipment.',
           statusCode: 400,
         };
       }

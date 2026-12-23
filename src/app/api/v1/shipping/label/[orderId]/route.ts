@@ -379,13 +379,52 @@ export async function GET(
       forceRefresh: refresh,
     });
 
-    if (!result.success || !result.data) {
-      return NextResponse.json(result, { status: result.statusCode });
-    }
-
     // If download or preview is requested, or browser requests HTML
     const isHtmlRequested =
       download || preview || request.headers.get('accept')?.includes('text/html');
+
+    if (!result.success || !result.data) {
+      if (isHtmlRequested) {
+        const safeMsg = String(result.message || 'Shipping label is not available yet.')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const htmlErr = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shipping Label Notice</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; max-width: 480px; width: 100%; padding: 28px; box-shadow: 0 10px 30px rgba(15,23,42,0.08); text-align: center; }
+    .badge { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; }
+    h1 { font-size: 18px; color: #183a73; margin: 14px 0 8px; }
+    p { font-size: 13px; color: #475569; line-height: 1.5; margin: 0 0 20px; }
+    .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .btn { padding: 10px 16px; border-radius: 12px; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; border: none; }
+    .btn-primary { background: #183a73; color: #fff; }
+    .btn-secondary { background: #f1f5f9; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">Courier Label Pending</span>
+    <h1>Courier Shipping Label Ready Nahi Hai</h1>
+    <p>${safeMsg}</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/seller/orders/${encodeURIComponent(orderId)}/label">Print Address Sticker Anyway</a>
+      <button class="btn btn-secondary" onclick="window.close()">Close Tab</button>
+    </div>
+  </div>
+</body>
+</html>`;
+        return new NextResponse(htmlErr, {
+          status: result.statusCode || 400,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      }
+      return NextResponse.json(result, { status: result.statusCode });
+    }
 
     if (isHtmlRequested) {
       // Support raw PDF base64 data URIs returned directly by carrier APIs
