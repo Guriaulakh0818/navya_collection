@@ -1006,26 +1006,74 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     ],
   },
   {
-    categoryId: 'cat_women_ethnic_dresses',
-    name: 'Ethnic Dresses & Gowns',
+    categoryId: 'cat_women_gowns',
+    name: 'Gowns & Ethnic Dresses',
     department: 'women',
     deptId: 'dept_women',
     subId: 'sub_women_indian',
-    productType: 'women_dresses',
+    productType: 'women_gowns',
     departmentGroup: 'group_women',
     parentCategoryIds: ['cat_women_indian_wear'],
     primaryTerms: [
       {
-        term: /\b(ethnic\s+dress|ethnic\s+gown|indo\s*western\s+dress|indo\s*western\s+gown)\b/i,
+        term: /\b(ethnic\s+dress|ethnic\s+gown|anarkali\s+gown|party\s+gown|wedding\s+gown|gown)\b/i,
         weight: 60,
-        reason: 'Indo-western/ethnic dress',
+        reason: 'Ethnic gown/dress',
       },
     ],
     contextTerms: [
       {
-        term: /\b(maxi|flared|embellished|floor\s+length)\b/i,
+        term: /\b(maxi|flared|embellished|floor\s+length|bridal)\b/i,
         weight: 20,
         reason: 'Gown length/styling',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_blouses',
+    name: 'Saree Blouses',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_indian',
+    productType: 'women_blouses',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_indian_wear'],
+    primaryTerms: [
+      {
+        term: /\b(saree\s+blouse|designer\s+blouse|padded\s+blouse|readymade\s+blouse|stretchable\s+blouse|blouse\s+piece)\b/i,
+        weight: 70,
+        reason: 'Saree blouse',
+      },
+    ],
+    contextTerms: [
+      {
+        term: /\b(brocade|velvet|bridal|dori|backless|saree)\b/i,
+        weight: 20,
+        reason: 'Blouse styling',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_dupattas',
+    name: 'Dupattas & Stoles',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_indian',
+    productType: 'women_dupattas',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_indian_wear'],
+    primaryTerms: [
+      {
+        term: /\b(dupattas?|phulkari|bandhani\s+dupatta|bridal\s+dupatta|chunni|chunri)\b/i,
+        weight: 70,
+        reason: 'Dupatta / Stole',
+      },
+    ],
+    contextTerms: [
+      {
+        term: /\b(gota\s*patti|zari|banarasi|organza|net|embroidered)\b/i,
+        weight: 20,
+        reason: 'Dupatta work',
       },
     ],
   },
@@ -1061,24 +1109,49 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     department: 'women',
     deptId: 'dept_women',
     subId: 'sub_women_western',
-    productType: 'women_tops_tees',
+    productType: 'women_shirts',
     departmentGroup: 'group_women',
     parentCategoryIds: ['cat_women_western_wear'],
     primaryTerms: [
       {
-        term: /\b(shirts?|formal\s+shirt|casual\s+shirt|oxford\s+shirt|linen\s+shirt|button\s+down\s+shirt|satin\s+shirt)\b/i,
+        term: /\b(shirts?|formal\s+shirt|casual\s+shirt|oxford\s+shirt|linen\s+shirt|button\s+down\s+shirt|satin\s+shirt|denim\s+shirt|boyfriend\s+shirt|crop\s+shirt)\b/i,
         weight: 55,
         reason: 'Women shirt',
       },
     ],
     contextTerms: [
       {
-        term: /\b(collared|full\s+sleeve|cuff|spread\s+collar)\b/i,
+        term: /\b(collared|full\s+sleeve|cuff|spread\s+collar|oversized)\b/i,
         weight: 20,
         reason: 'Shirt styling',
       },
     ],
-    negativeTerms: [/\b(t-?shirt|tee|polo)\b/i],
+    negativeTerms: [/\b(t-?shirt|tee|polo|sweatshirt|shirt\s+dress)\b/i],
+  },
+  {
+    categoryId: 'cat_women_one_piece',
+    name: "Women's One Piece",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_western',
+    productType: 'women_one_piece',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_western_wear'],
+    primaryTerms: [
+      {
+        term: /\b(one\s*piece|1\s*piece|onepiece|one-piece\s+dress|party\s+one\s*piece)\b/i,
+        weight: 70,
+        reason: 'One piece dress',
+      },
+    ],
+    contextTerms: [
+      {
+        term: /\b(bodycon|midi|mini|maxi|party|western|floral|fit\s*&\s*flare)\b/i,
+        weight: 20,
+        reason: 'One piece styling',
+      },
+    ],
+    negativeTerms: [/\b(swimsuit|bath\s*suit|monokini)\b/i],
   },
   {
     categoryId: 'cat_women_dresses',
@@ -1091,7 +1164,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['cat_women_western_wear'],
     primaryTerms: [
       {
-        term: /\b(dresses?|gowns?|maxi\s+dress|midi\s+dress|mini\s+dress|bodycon|wrap\s+dress|shirt\s+dress|a-line\s+dress|skater\s+dress)\b/i,
+        term: /\b(dresses?|maxi\s+dress|midi\s+dress|mini\s+dress|bodycon|wrap\s+dress|shirt\s+dress|a-line\s+dress|skater\s+dress)\b/i,
         weight: 60,
         reason: 'Western dress',
       },
@@ -1103,7 +1176,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
         reason: 'Dress occasion',
       },
     ],
-    negativeTerms: [/\b(dressing\s+gown|dress\s+material|unstitched)\b/i],
+    negativeTerms: [/\b(dressing\s+gown|dress\s+material|unstitched|one\s*piece)\b/i],
   },
   {
     categoryId: 'cat_women_coord_sets',
@@ -1165,15 +1238,114 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['cat_women_western_wear'],
     primaryTerms: [
       {
-        term: /\b(trousers?|formal\s+pants|chinos?|palazzo|palazzos|culottes|wide\s+leg\s+pants|cigarette\s+pants)\b/i,
-        weight: 55,
-        reason: 'Trousers/Pants',
+        term: /\b(trousers?|korean\s+trousers?|wide\s+leg\s+trousers?|culottes|pleated\s+trousers?)\b/i,
+        weight: 60,
+        reason: 'Women trousers',
       },
     ],
     contextTerms: [
-      { term: /\b(formal|office|pleated|high\s+rise)\b/i, weight: 20, reason: 'Trouser styling' },
+      {
+        term: /\b(formal|office|pleated|high\s+rise|wide\s+leg)\b/i,
+        weight: 20,
+        reason: 'Trouser styling',
+      },
     ],
     negativeTerms: [/\b(kurta\s+set|suit\s+set|with\s+palazzo)\b/i],
+  },
+  {
+    categoryId: 'cat_women_pants',
+    name: "Women's Pants & Formal Pants",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_western',
+    productType: 'women_pants',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_western_wear'],
+    primaryTerms: [
+      {
+        term: /\b(pants?|formal\s+pants?|cargo\s+pants?|cigarette\s+pants?|cotton\s+pants?|chinos?|korean\s+pants?)\b/i,
+        weight: 55,
+        reason: 'Women pants',
+      },
+    ],
+    contextTerms: [
+      {
+        term: /\b(office|high\s+waist|cargo|straight|ankle)\b/i,
+        weight: 20,
+        reason: 'Pant styling',
+      },
+    ],
+    negativeTerms: [/\b(jeans|denim|track\s*pant|kurta\s+set|palazzo)\b/i],
+  },
+  {
+    categoryId: 'cat_women_palazzos',
+    name: 'Palazzos & Salwars',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_western',
+    productType: 'women_palazzos',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_western_wear'],
+    primaryTerms: [
+      {
+        term: /\b(palazzo|salwar|patiala\s+salwar|dhoti\s+salwar|afghani\s+salwar|sharara|gharara)\b/i,
+        weight: 65,
+        reason: 'Palazzo / Salwar bottomwear',
+      },
+    ],
+    negativeTerms: [/\b(kurta\s+set|kurti\s+set|suit\s+set|with\s+kurta|with\s+kurti)\b/i],
+  },
+  {
+    categoryId: 'cat_women_leggings',
+    name: 'Leggings & Jeggings',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_western',
+    productType: 'women_leggings',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_western_wear'],
+    primaryTerms: [
+      {
+        term: /\b(leggings?|churidar\s+leggings?|ankle\s+leggings?|jeggings?|fleece\s+leggings?)\b/i,
+        weight: 65,
+        reason: 'Leggings / Jeggings',
+      },
+    ],
+    negativeTerms: [/\b(gym|workout|yoga|maternity)\b/i],
+  },
+  {
+    categoryId: 'cat_women_track_pants',
+    name: "Women's Track Pants & Joggers",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_western',
+    productType: 'women_track_pants',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_western_wear'],
+    primaryTerms: [
+      {
+        term: /\b(track\s*pants?|joggers?|sweatpants?|lower|lowers)\b/i,
+        weight: 65,
+        reason: 'Track pants / Joggers',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_shorts',
+    name: "Women's Shorts & Capris",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_western',
+    productType: 'women_shorts',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_western_wear'],
+    primaryTerms: [
+      {
+        term: /\b(shorts?|denim\s+shorts?|hot\s+shorts?|biker\s+shorts?|capris?)\b/i,
+        weight: 60,
+        reason: 'Shorts / Capris',
+      },
+    ],
   },
   {
     categoryId: 'cat_women_jumpsuits',
@@ -1221,12 +1393,12 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     department: 'women',
     deptId: 'dept_women',
     subId: 'sub_women_winter',
-    productType: 'women_tops_tees',
+    productType: 'women_sweaters',
     departmentGroup: 'group_women',
     parentCategoryIds: ['cat_women_winter_outerwear'],
     primaryTerms: [
       {
-        term: /\b(sweaters?|cardigans?|pullover|knitwear|woolen\s+sweater)\b/i,
+        term: /\b(sweaters?|cardigans?|pullover|knitwear|woolen\s+sweater|turtleneck\s+sweater)\b/i,
         weight: 60,
         reason: 'Sweater/Knitwear',
       },
@@ -1241,23 +1413,47 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
   },
   {
     categoryId: 'cat_women_sweatshirts',
-    name: "Women's Hoodies & Sweatshirts",
+    name: "Women's Sweatshirts",
     department: 'women',
     deptId: 'dept_women',
     subId: 'sub_women_winter',
-    productType: 'women_tops_tees',
+    productType: 'women_sweatshirts',
     departmentGroup: 'group_women',
     parentCategoryIds: ['cat_women_winter_outerwear'],
     primaryTerms: [
       {
-        term: /\b(hoodies?|sweatshirts?|fleece\s+pullover|hooded\s+sweatshirt)\b/i,
-        weight: 65,
-        reason: 'Hoodie/Sweatshirt',
+        term: /\b(sweatshirts?|fleece\s+pullover|crewneck\s+sweatshirt|oversized\s+sweatshirt)\b/i,
+        weight: 68,
+        reason: 'Sweatshirt',
       },
     ],
     contextTerms: [
       {
-        term: /\b(kangaroo\s+pocket|oversized|fleece|graphic\s+hoodie)\b/i,
+        term: /\b(oversized|fleece|winter|graphic)\b/i,
+        weight: 20,
+        reason: 'Sweatshirt attribute',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_hoodies',
+    name: "Women's Hoodies",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_winter',
+    productType: 'women_hoodies',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_winter_outerwear'],
+    primaryTerms: [
+      {
+        term: /\b(hoodies?|zip[\s-]*up\s+hoodie|cropped\s+hoodie|oversized\s+hoodie)\b/i,
+        weight: 70,
+        reason: 'Women hoodie',
+      },
+    ],
+    contextTerms: [
+      {
+        term: /\b(kangaroo\s+pocket|oversized|fleece|hooded|winter)\b/i,
         weight: 20,
         reason: 'Hoodie attribute',
       },
@@ -1265,22 +1461,77 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
   },
   {
     categoryId: 'cat_women_jackets',
-    name: "Women's Jackets & Coats",
+    name: "Women's Jackets",
     department: 'women',
     deptId: 'dept_women',
     subId: 'sub_women_winter',
-    productType: 'women_tops_tees',
+    productType: 'women_jackets',
     departmentGroup: 'group_women',
     parentCategoryIds: ['cat_women_winter_outerwear'],
     primaryTerms: [
       {
-        term: /\b(jackets?|blazers?|bomber\s+jacket|denim\s+jacket|leather\s+jacket|trench\s+coat|overcoat)\b/i,
-        weight: 60,
-        reason: 'Jacket/Blazer',
+        term: /\b(jackets?|bomber\s+jacket|denim\s+jacket|leather\s+jacket|puffer\s+jacket|biker\s+jacket|varsity\s+jacket|crop\s+jacket|winter\s+jacket)\b/i,
+        weight: 65,
+        reason: 'Women jacket',
       },
     ],
     contextTerms: [
-      { term: /\b(outerwear|winter|zip\s+up|puffer)\b/i, weight: 20, reason: 'Outerwear style' },
+      {
+        term: /\b(outerwear|winter|zip\s+up|puffer|quilted)\b/i,
+        weight: 20,
+        reason: 'Outerwear style',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_blazers_coats',
+    name: "Women's Blazers & Coats",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_winter',
+    productType: 'women_blazers_coats',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_winter_outerwear'],
+    primaryTerms: [
+      {
+        term: /\b(blazers?|trench\s+coats?|overcoats?|peacoats?|long\s+coats?|woollen\s+coats?)\b/i,
+        weight: 68,
+        reason: 'Blazer / Coat',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_shrugs',
+    name: 'Shrugs & Capes',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_winter',
+    productType: 'women_shrugs',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_winter_outerwear'],
+    primaryTerms: [
+      {
+        term: /\b(shrugs?|bolero|capes?|long\s+shrug|ethnic\s+shrug)\b/i,
+        weight: 70,
+        reason: 'Shrug / Cape',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_shawls',
+    name: 'Shawls & Ponchos',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_winter',
+    productType: 'women_shawls',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_winter_outerwear'],
+    primaryTerms: [
+      {
+        term: /\b(shawls?|ponchos?|pashmina|kashmiri\s+shawl|woollen\s+shawl)\b/i,
+        weight: 70,
+        reason: 'Shawl / Poncho',
+      },
     ],
   },
   {
@@ -1458,13 +1709,98 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['cat_women_sleepwear'],
     primaryTerms: [
       {
-        term: /\b(night\s+suit|nightwear|nighty|nightie|sleepwear|pyjama\s+set)\b/i,
+        term: /\b(night\s+suit|nightwear|sleepwear|pyjama\s+set)\b/i,
         weight: 75,
         reason: 'Women night suit',
       },
     ],
     contextTerms: [
       { term: /\b(print|floral|cotton|soft|sleep)\b/i, weight: 20, reason: 'Night suit features' },
+    ],
+  },
+  {
+    categoryId: 'cat_women_night_dresses',
+    name: 'Nighties & Night Dresses',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_sleepwear',
+    productType: 'women_night_dresses',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_sleepwear'],
+    primaryTerms: [
+      {
+        term: /\b(nighty|nightie|night\s*dress|sleepshirt|maxi\s+nighty)\b/i,
+        weight: 78,
+        reason: 'Women night dress / nighty',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_sports_bras',
+    name: 'Sports Bras',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'women_activewear',
+    productType: 'women_sports_bras',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_activewear'],
+    primaryTerms: [
+      {
+        term: /\b(sports?\s+bra|gym\s+bra|yoga\s+bra|padded\s+sports\s+bra)\b/i,
+        weight: 85,
+        reason: 'Women sports bra',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_gym_leggings',
+    name: 'Gym Leggings & Tights',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'women_activewear',
+    productType: 'women_gym_leggings',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_activewear'],
+    primaryTerms: [
+      {
+        term: /\b(gym\s+leggings?|workout\s+leggings?|yoga\s+pants?|compression\s+tights?|sports?\s+leggings?)\b/i,
+        weight: 80,
+        reason: 'Women activewear leggings',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_feeding_kurtas',
+    name: 'Feeding Kurtas & Maternity Wear',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'women_maternity',
+    productType: 'women_feeding_kurtas',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_maternity'],
+    primaryTerms: [
+      {
+        term: /\b(feeding\s+kurta|feeding\s+kurti|maternity\s+kurta|nursing\s+kurta|maternity\s+wear)\b/i,
+        weight: 82,
+        reason: 'Maternity feeding kurta',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_women_maternity_dresses',
+    name: 'Maternity & Nursing Dresses',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'women_maternity',
+    productType: 'women_maternity_dresses',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_maternity'],
+    primaryTerms: [
+      {
+        term: /\b(maternity\s+dress|nursing\s+dress|maternity\s+gown|maternity\s+maxi|pregnancy\s+dress)\b/i,
+        weight: 82,
+        reason: 'Maternity dress',
+      },
     ],
   },
   {
@@ -2484,7 +2820,7 @@ export function autoCategorizeProduct(
     } else if (
       hasWord(
         title,
-        /\b(women|woman|womens|women's|women’s|ladies|female|mrs|miss|saree|sari|saris|sarees|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|bra|bras|pantie|panties|lingerie|camisole|petticoat|frock|shapewear|body\s*shaper|tummy\s*tucker|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|mangalsutra|payal|anklet|handbag|handbags|clutch|clutches|potli|potlis|heels?|wedges?|stiletto)\b/i,
+        /\b(women|woman|womens|women's|women’s|ladies|female|mrs|miss|saree|sari|saris|sarees|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|one\s*piece|1\s*piece|onepiece|palazzos?|leggings?|jeggings?|shrugs?|salwar|sharara|gharara|sports?\s*bras?|nighty|nighties|night\s*dress|feeding\s*kurtas?|maternity|bra|bras|pantie|panties|lingerie|camisole|petticoat|frock|shapewear|body\s*shaper|tummy\s*tucker|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|mangalsutra|payal|anklet|handbag|handbags|clutch|clutches|potli|potlis|heels?|wedges?|stiletto)\b/i,
       )
     ) {
       gender = 'women';
@@ -2510,7 +2846,7 @@ export function autoCategorizeProduct(
       } else if (
         hasWord(
           fullText,
-          /\b(women|woman|womens|women's|women’s|ladies|female|mrs|miss|saree|sari|saris|sarees|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|bra|bras|pantie|panties|lingerie|camisole|petticoat|frock|shapewear|body\s*shaper|tummy\s*tucker|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|mangalsutra|payal|anklet|handbag|handbags|clutch|clutches|potli|potlis|heels?|wedges?|stiletto)\b/i,
+          /\b(women|woman|womens|women's|women’s|ladies|female|mrs|miss|saree|sari|saris|sarees|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|one\s*piece|1\s*piece|onepiece|palazzos?|leggings?|jeggings?|shrugs?|salwar|sharara|gharara|sports?\s*bras?|nighty|nighties|night\s*dress|feeding\s*kurtas?|maternity|bra|bras|pantie|panties|lingerie|camisole|petticoat|frock|shapewear|body\s*shaper|tummy\s*tucker|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|mangalsutra|payal|anklet|handbag|handbags|clutch|clutches|potli|potlis|heels?|wedges?|stiletto)\b/i,
         )
       ) {
         gender = 'women';

@@ -41,6 +41,7 @@ export interface ProductTypeDefinition {
     | 'MEN_CLOTHING'
     | 'MEN_BOTTOMWEAR'
     | 'WOMEN_CLOTHING'
+    | 'WOMEN_BOTTOMWEAR'
     | 'KIDS_AGE'
     | 'ACCESSORIES_ONE_SIZE'
     | 'FOOTWEAR_MEN_UK'
@@ -100,6 +101,30 @@ export const SIZE_SYSTEMS: Record<string, SizeSystemOption> = {
     name: "Women's Clothing",
     description: 'Standard sizes for Kurtas, Kurta Sets, Dresses, Tops, Lehengas & Western Wear',
     sizes: ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', 'Free Size'],
+  },
+  WOMEN_BOTTOMWEAR: {
+    id: 'WOMEN_BOTTOMWEAR',
+    name: "Women's Bottomwear (Waist & Alpha)",
+    description:
+      'Numeric waist sizes (26–42) & standard alpha sizes for Jeans, Trousers, Pants & Shorts',
+    sizes: [
+      '26',
+      '28',
+      '30',
+      '32',
+      '34',
+      '36',
+      '38',
+      '40',
+      '42',
+      'XS',
+      'S',
+      'M',
+      'L',
+      'XL',
+      'XXL',
+      'Free Size',
+    ],
   },
   KIDS_AGE: {
     id: 'KIDS_AGE',
@@ -281,19 +306,34 @@ export const COMMON_FABRICS = [
   'Banarasi Silk',
   'Art Silk / Poly Silk',
   'Chanderi Silk',
+  'Cotton Silk',
+  'Silk Blend',
+  'Raw Silk',
+  'Tussar Silk',
+  'Brocade',
   'Georgette',
   'Chiffon',
   'Viscose Rayon',
   'Crepe',
   'Organza',
+  'Net / Lace',
+  'Muslin',
   'Velvet',
   'Linen',
   'Linen Blend',
   'Denim',
   'Satin',
+  'Corduroy',
+  'Hosiery Cotton',
+  'Ribbed Knit',
+  'Jersey Knit',
+  'Cotton Lycra / Spandex',
+  'Fleece',
+  'French Terry',
   'Wool / Wool Blend',
   'Polyester',
   'Nylon',
+  'Microfibre',
   'Modal',
   'Bamboo Fabric',
 ];
@@ -2504,11 +2544,25 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   'Pure Cotton',
+                  'Cotton Blend',
                   'Chanderi Silk',
-                  'Georgette',
-                  'Viscose Rayon',
+                  'Cotton Silk',
+                  'Pure Silk',
+                  'Art Silk',
+                  'Banarasi Silk',
                   'Silk Blend',
+                  'Georgette',
+                  'Chiffon',
+                  'Viscose Rayon',
+                  'Crepe',
                   'Muslin',
+                  'Organza',
+                  'Linen',
+                  'Khadi Cotton',
+                  'Kota Doria',
+                  'Velvet',
+                  'Modal',
+                  'Polyester',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -2612,9 +2666,21 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 options: [
                   'Chanderi Silk',
                   'Pure Cotton',
+                  'Cotton Blend',
+                  'Cotton Silk',
+                  'Pure Silk',
+                  'Banarasi Silk',
+                  'Art Silk',
+                  'Silk Blend',
                   'Georgette with Crepe Lining',
+                  'Chiffon',
                   'Viscose Rayon',
+                  'Crepe',
+                  'Muslin',
                   'Organza',
+                  'Velvet',
+                  'Linen Blend',
+                  'Polyester',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -2701,12 +2767,22 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   'Pure Banarasi Katan Silk',
+                  'Pure Kanjeevaram Silk',
                   'Art Silk',
+                  'Cotton Silk',
+                  'Tussar Silk',
+                  'Chanderi Silk',
+                  'Satin Silk',
+                  'Cotton / Mulmul Cotton',
                   'Chiffon',
                   'Georgette',
+                  'Crepe',
                   'Pure Linen',
                   'Organza',
-                  'Tussar Silk',
+                  'Net',
+                  'Velvet',
+                  'Lycra Blend',
+                  'Polyester Silk',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -2814,9 +2890,17 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                   'Velvet',
                   'Heavy Georgette',
                   'Raw Silk',
+                  'Banarasi Brocade',
+                  'Chanderi Silk',
+                  'Art Silk',
+                  'Silk Blend',
                   'Organza',
                   'Net with Satin Lining',
-                  'Banarasi Brocade',
+                  'Chiffon',
+                  'Crepe',
+                  'Satin',
+                  'Pure Cotton',
+                  'Cotton Blend',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -2944,7 +3028,26 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['100% Cotton', 'Viscose Rayon', 'Satin', 'Chiffon', 'Ribbed Knit'],
+                options: [
+                  '100% Cotton',
+                  'Cotton Blend',
+                  'Cotton Lycra',
+                  'Schiffli / Embroidered Cotton',
+                  'Viscose Rayon',
+                  'Georgette',
+                  'Chiffon',
+                  'Crepe',
+                  'Satin',
+                  'Ribbed Knit',
+                  'Jersey Knit',
+                  'Linen Blend',
+                  'Organza',
+                  'Net / Lace',
+                  'Velvet',
+                  'Denim',
+                  'Modal',
+                  'Polyester',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -3042,11 +3145,23 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   'Georgette with Lining',
+                  '100% Pure Cotton',
                   'Cotton Poplin',
+                  'Cotton Blend',
+                  'Schiffli Cotton',
                   'Viscose Rayon',
+                  'Crepe',
+                  'Chiffon',
                   'Satin',
+                  'Organza',
+                  'Net / Lace',
                   'Linen Blend',
+                  'Ribbed Knit',
+                  'Lycra / Stretch Knit',
+                  'Denim',
                   'Velvet',
+                  'Silk Blend',
+                  'Polyester',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -3131,7 +3246,21 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Crepe', 'Cotton Twill', 'Satin', 'Viscose Rayon'],
+                options: [
+                  'Crepe',
+                  '100% Cotton',
+                  'Cotton Twill',
+                  'Cotton Blend',
+                  'Denim',
+                  'Linen',
+                  'Satin',
+                  'Viscose Rayon',
+                  'Georgette',
+                  'Chiffon',
+                  'Ribbed Knit',
+                  'Velvet',
+                  'Polyester Stretch',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -3204,7 +3333,23 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Satin', 'Cotton Poplin', 'Georgette', 'Denim', 'Corduroy'],
+                options: [
+                  'Satin',
+                  'Cotton Poplin',
+                  'Cotton Blend',
+                  'Denim',
+                  'Corduroy',
+                  'Georgette',
+                  'Chiffon',
+                  'Crepe',
+                  'Viscose Rayon',
+                  'Linen',
+                  'Net / Tulle',
+                  'Ribbed Knit',
+                  'Velvet',
+                  'Faux Leather / PU',
+                  'Polyester',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -3275,7 +3420,21 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Linen Blend', 'Viscose Rayon', 'Cotton Satin', 'Poly-Crepe'],
+                options: [
+                  'Linen Blend',
+                  '100% Pure Cotton',
+                  'Cotton Blend',
+                  'Viscose Rayon',
+                  'Cotton Satin',
+                  'Satin',
+                  'Poly-Crepe',
+                  'Georgette',
+                  'Ribbed Knit',
+                  'Denim',
+                  'French Terry / Fleece',
+                  'Velvet',
+                  'Polyester',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -3285,6 +3444,1118 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: ['Solid', 'Floral Printed', 'Geometric', 'Houndstooth'],
                 group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_shirts',
+            name: 'Shirts',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'shirtType',
+                label: 'Shirt Style',
+                type: 'select',
+                options: [
+                  'Classic Button-Down Shirt',
+                  'Oversized Boyfriend Shirt',
+                  'Formal Office Shirt',
+                  'Satin / Party Shirt',
+                  'Denim Shirt',
+                  'Crop Shirt',
+                  'Peplum / Tie-Front Shirt',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: ['Regular Fit', 'Slim Fit', 'Relaxed / Oversized', 'Tailored Fit'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'collarType',
+                label: 'Collar',
+                type: 'select',
+                options: [
+                  'Spread Collar',
+                  'Mandarin / Band Collar',
+                  'Point Collar',
+                  'Bow / Tie-Neck',
+                  'Cuban / Camp Collar',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'sleeve',
+                label: 'Sleeve',
+                type: 'select',
+                options: [
+                  'Full Sleeve',
+                  '3/4th Sleeve',
+                  'Half Sleeve',
+                  'Puff Sleeve',
+                  'Sleeveless',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  '100% Cotton',
+                  'Cotton Poplin / Oxford',
+                  'Linen Blend',
+                  'Satin',
+                  'Viscose Rayon',
+                  'Georgette / Chiffon',
+                  'Denim',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'pattern',
+                label: 'Pattern',
+                type: 'select',
+                options: ['Solid', 'Striped', 'Checked / Plaid', 'Floral Print', 'Self Design'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'occasion',
+                label: 'Occasion',
+                type: 'select',
+                options: ['Office & Formal Wear', 'Casual & Daily Wear', 'Party & Evening'],
+                group: 'Care & Details',
+              },
+            ],
+          },
+          {
+            id: 'women_one_piece',
+            name: 'One Piece',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'onePieceStyle',
+                label: 'One Piece Style',
+                type: 'select',
+                options: [
+                  'A-Line One Piece',
+                  'Bodycon One Piece',
+                  'Fit & Flare One Piece',
+                  'Maxi One Piece',
+                  'Midi One Piece',
+                  'Mini / Party One Piece',
+                  'Wrap / Skater One Piece',
+                  'Shirt One Piece',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'length',
+                label: 'Length',
+                type: 'select',
+                options: [
+                  'Mini (Above Knee)',
+                  'Knee Length',
+                  'Midi (Calf Length)',
+                  'Maxi (Ankle Length)',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: ['Fit & Flare', 'Bodycon / Slim', 'Relaxed A-Line', 'Regular Fit'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'neck',
+                label: 'Neck',
+                type: 'select',
+                options: [
+                  'V-Neck',
+                  'Round Neck',
+                  'Square Neck',
+                  'Sweetheart',
+                  'Off-Shoulder',
+                  'Collar Neck',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'sleeve',
+                label: 'Sleeve',
+                type: 'select',
+                options: [
+                  'Sleeveless',
+                  'Short Sleeve',
+                  'Puff Sleeve',
+                  'Full Sleeve',
+                  '3/4th Sleeve',
+                  'Strappy',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Georgette',
+                  'Crepe',
+                  'Cotton Blend',
+                  'Satin',
+                  'Ribbed Knit',
+                  'Rayon',
+                  'Net / Lace',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'occasion',
+                label: 'Occasion',
+                type: 'select',
+                options: [
+                  'Party & Night Out',
+                  'Casual & Brunch',
+                  'Date & Cocktail',
+                  'Festive & Evening',
+                  'Travel & Beach',
+                ],
+                group: 'Care & Details',
+              },
+            ],
+          },
+          {
+            id: 'women_gowns',
+            name: 'Gowns & Ethnic Dresses',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'gownStyle',
+                label: 'Gown Style',
+                type: 'select',
+                options: [
+                  'Anarkali Ethnic Gown',
+                  'Flared Party Gown',
+                  'Indo-Western Gown',
+                  'Sequinned / Embroidered Gown',
+                  'Cape / Jacket Gown',
+                  'Floor-Length Maxi',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: ['Georgette', 'Net', 'Silk Blend', 'Velvet', 'Satin', 'Organza', 'Crepe'],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'workType',
+                label: 'Work / Embroidery',
+                type: 'select',
+                options: [
+                  'Zari & Sequin',
+                  'Mirror Work',
+                  'Thread Embroidery',
+                  'Stone / Beadwork',
+                  'Printed / Plain',
+                ],
+                group: 'Details & Work',
+              },
+              {
+                id: 'lining',
+                label: 'Inner Lining',
+                type: 'select',
+                options: ['Full Crepe / Satin Lining', 'Santoon Lining', 'Unlined'],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'occasion',
+                label: 'Occasion',
+                type: 'select',
+                options: ['Wedding & Reception', 'Festive & Sangeet', 'Party & Cocktail'],
+                group: 'Care & Details',
+              },
+            ],
+          },
+          {
+            id: 'women_blouses',
+            name: 'Saree Blouses',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'blouseType',
+                label: 'Blouse Type',
+                type: 'select',
+                options: [
+                  'Stitched Readymade Blouse',
+                  'Padded Designer Blouse',
+                  'Stretchable Knit Blouse',
+                  'Unstitched Blouse Piece',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'neck',
+                label: 'Neck Design',
+                type: 'select',
+                options: [
+                  'Sweetheart Neck',
+                  'Round Neck',
+                  'Boat Neck',
+                  'V-Neck',
+                  'Deep Back / Dori',
+                  'High Neck',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'sleeve',
+                label: 'Sleeve',
+                type: 'select',
+                options: [
+                  'Elbow Sleeve',
+                  'Short / Cap Sleeve',
+                  'Sleeveless',
+                  'Full Sleeve',
+                  'Puff Sleeve',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'closure',
+                label: 'Closure',
+                type: 'select',
+                options: ['Back Hook & Eye', 'Front Hook', 'Side Zip', 'Slip-On Stretch'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Phantom Silk',
+                  'Brocade',
+                  'Velvet',
+                  'Cotton Lycra',
+                  'Georgette',
+                  'Raw Silk',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_dupattas',
+            name: 'Dupattas & Stoles',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Bridal / Heavy Dupatta',
+                  'Daily Cotton Dupatta',
+                  'Banarasi Silk Dupatta',
+                  'Chiffon / Net Dupatta',
+                  'Phulkari / Bandhani',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Pure Cotton',
+                  'Banarasi Silk',
+                  'Organza',
+                  'Chiffon',
+                  'Georgette',
+                  'Net',
+                  'Chanderi',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'length',
+                label: 'Length',
+                type: 'select',
+                options: [
+                  '2.25 Meters (Standard)',
+                  '2.50 Meters (Full Length)',
+                  '2.0 Meters (Stole)',
+                ],
+                group: 'Specifications',
+              },
+              {
+                id: 'workType',
+                label: 'Border / Work',
+                type: 'select',
+                options: [
+                  'Gota Patti',
+                  'Zari Woven',
+                  'Lace Border',
+                  'Printed',
+                  'Tassels / Pom-Pom',
+                ],
+                group: 'Details & Work',
+              },
+            ],
+          },
+        ],
+      },
+
+      // ----------------------------------------------------------------------
+      // 2A-2. WOMEN BOTTOMWEAR & JEANS
+      // ----------------------------------------------------------------------
+      {
+        id: 'women_bottomwear',
+        name: 'Bottomwear & Jeans',
+        slug: 'women-bottomwear',
+        productTypes: [
+          {
+            id: 'women_jeans',
+            name: 'Jeans / Denims',
+            sizeSystemId: 'WOMEN_BOTTOMWEAR',
+            attributes: [
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: [
+                  'High-Waist Wide Leg',
+                  'Skinny / Slim Fit',
+                  'Mom Fit',
+                  'Straight Leg',
+                  'Bootcut / Flared',
+                  'Baggy / Boyfriend',
+                  'Cargo Jeans',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'rise',
+                label: 'Waist Rise',
+                type: 'select',
+                options: ['High Rise', 'Mid Rise', 'Super High Rise', 'Low Rise'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'length',
+                label: 'Length',
+                type: 'select',
+                options: ['Full Length', 'Ankle / Cropped', 'Tall / Floor Length'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  '100% Cotton Denim',
+                  'Cotton Lycra Stretch Denim',
+                  'Poly-Cotton Stretch Denim',
+                  'Tencel / Lyocell Soft Denim',
+                  'Corduroy',
+                  'Twill Stretch',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'stretch',
+                label: 'Stretch',
+                type: 'select',
+                options: ['High Stretch', 'Mild Stretch', 'Non-Stretch / Rigid'],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'wash',
+                label: 'Shade / Wash',
+                type: 'select',
+                options: [
+                  'Light Blue Wash',
+                  'Medium Indigo',
+                  'Dark Indigo',
+                  'Black / Charcoal',
+                  'Ice Blue',
+                  'Acid Wash',
+                ],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'distressed',
+                label: 'Distressed',
+                type: 'select',
+                options: ['Clean Look', 'Mildly Distressed', 'Ripped / Knee Slit'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_trousers',
+            name: 'Trousers',
+            sizeSystemId: 'WOMEN_BOTTOMWEAR',
+            attributes: [
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: [
+                  'Wide Leg',
+                  'Straight Fit',
+                  'Relaxed / Korean Fit',
+                  'Slim / Cigarette Fit',
+                  'Flared',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'rise',
+                label: 'Waist Rise',
+                type: 'select',
+                options: ['High Rise', 'Mid Rise'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'waistType',
+                label: 'Waistband',
+                type: 'select',
+                options: [
+                  'Button & Zip Waistband',
+                  'Half-Elasticated Back',
+                  'Full Elasticated Drawstring',
+                  'Pleated Front',
+                ],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: ['Poly-Viscose', 'Cotton Lycra', 'Linen Blend', 'Crepe', 'Twill'],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'occasion',
+                label: 'Occasion',
+                type: 'select',
+                options: ['Office & Formal Wear', 'Casual & Daily Wear', 'Party & Evening'],
+                group: 'Care & Details',
+              },
+            ],
+          },
+          {
+            id: 'women_pants',
+            name: 'Pants & Formal Pants',
+            sizeSystemId: 'WOMEN_BOTTOMWEAR',
+            attributes: [
+              {
+                id: 'pantType',
+                label: 'Pant Style',
+                type: 'select',
+                options: [
+                  'Formal Cigarette Pants',
+                  'Cotton Straight Pants',
+                  'Cargo Pants',
+                  'Chinos',
+                  'Pleated Korean Pants',
+                  'Culottes',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'rise',
+                label: 'Waist Rise',
+                type: 'select',
+                options: ['High Rise', 'Mid Rise'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: ['Cotton Stretch', 'Cotton Twill', 'Rayon', 'Linen', 'Poly-Blend'],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'pockets',
+                label: 'Pockets',
+                type: 'select',
+                options: ['2 Side Pockets', 'Multi-Pocket Cargo', '4 Pockets', 'No Pockets'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'occasion',
+                label: 'Occasion',
+                type: 'select',
+                options: ['Office & Work', 'Casual Daily', 'Travel & Streetwear'],
+                group: 'Care & Details',
+              },
+            ],
+          },
+          {
+            id: 'women_palazzos',
+            name: 'Palazzos & Salwars',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'bottomType',
+                label: 'Bottom Style',
+                type: 'select',
+                options: [
+                  'Flared Palazzo',
+                  'Straight Ethnic Palazzo',
+                  'Patiala Salwar',
+                  'Dhoti Salwar',
+                  'Churidar',
+                  'Afghani Salwar',
+                  'Sharara / Gharara',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Viscose Rayon',
+                  '100% Pure Cotton',
+                  'Georgette',
+                  'Chanderi Silk',
+                  'Crepe',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'waistband',
+                label: 'Waistband',
+                type: 'select',
+                options: ['Elasticated with Drawstring', 'Full Elasticated'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'pattern',
+                label: 'Pattern',
+                type: 'select',
+                options: [
+                  'Solid',
+                  'Floral Print',
+                  'Chikankari Embroidered',
+                  'Pleated',
+                  'Gold Foil Print',
+                ],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_leggings',
+            name: 'Leggings & Jeggings',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Churidar Leggings',
+                  'Ankle-Length Leggings',
+                  'Denim Jeggings',
+                  'Shimmery Party Leggings',
+                  'Fleece Winter Leggings',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  '95% Cotton 5% Lycra',
+                  '4-Way Stretch Knit',
+                  'Poly-Elastane',
+                  'Soft Brushed Fleece (Winter)',
+                  'Stretch Denim Jeggings',
+                  'Modal Cotton',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'stretch',
+                label: 'Stretch',
+                type: 'select',
+                options: ['4-Way Stretch', '2-Way Stretch'],
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_track_pants',
+            name: 'Track Pants & Joggers',
+            sizeSystemId: 'WOMEN_BOTTOMWEAR',
+            attributes: [
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: [
+                  'Relaxed / Baggy',
+                  'Slim Jogger (Cuffed)',
+                  'Straight Wide Track Pant',
+                  'Cargo Jogger',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Cotton French Terry',
+                  'Cotton Fleece (Winter)',
+                  'NS / Poly-Dryfit',
+                  'Cotton Blend',
+                  'Cotton Lycra',
+                  'Corduroy / Ribbed Knit',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'pockets',
+                label: 'Pockets',
+                type: 'select',
+                options: ['2 Side Pockets', 'Zipper Pockets', 'Cargo Pockets'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_shorts',
+            name: 'Shorts & Capris',
+            sizeSystemId: 'WOMEN_BOTTOMWEAR',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Style',
+                type: 'select',
+                options: [
+                  'Denim Hot Shorts',
+                  'High-Waist Cotton Shorts',
+                  'Chino / Tailored Shorts',
+                  'Cycling / Biker Shorts',
+                  'Cotton Capris (3/4th)',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Denim',
+                  '100% Cotton',
+                  'Cotton Blend',
+                  'Linen Blend',
+                  'Cotton Lycra',
+                  'Corduroy',
+                  'Poly-Stretch',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+        ],
+      },
+
+      // ----------------------------------------------------------------------
+      // 2A-3. WOMEN WINTER & OUTERWEAR
+      // ----------------------------------------------------------------------
+      {
+        id: 'women_winterwear',
+        name: 'Winter & Outerwear',
+        slug: 'women-winterwear',
+        productTypes: [
+          {
+            id: 'women_jackets',
+            name: 'Jackets',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'jacketType',
+                label: 'Jacket Type',
+                type: 'select',
+                options: [
+                  'Puffer / Quilted Jacket',
+                  'Denim Jacket',
+                  'Biker / Faux Leather Jacket',
+                  'Bomber Jacket',
+                  'Crop Jacket',
+                  'Parka / Long Winter Jacket',
+                  'Varsity Jacket',
+                  'Ethnic / Nehru Jacket',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: ['Regular Fit', 'Oversized Fit', 'Slim / Cropped Fit'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Outer Fabric',
+                type: 'select',
+                options: [
+                  'Nylon / Polyester Puffer',
+                  'Denim',
+                  'Faux Leather / PU',
+                  'Wool / Tweed',
+                  'Cotton Twill',
+                  'Suede / Velvet',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'lining',
+                label: 'Warmth / Lining',
+                type: 'select',
+                options: [
+                  'Polyfill Insulated',
+                  'Sherpa / Fur Lined',
+                  'Fleece Lined',
+                  'Satin Lined (All-Season)',
+                ],
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'closure',
+                label: 'Closure',
+                type: 'select',
+                options: ['Zipper', 'Snap Buttons', 'Button Front', 'Belted Open Front'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'hood',
+                label: 'Hood',
+                type: 'select',
+                options: ['Detachable Hood', 'Attached Hood (Fur Trim)', 'No Hood'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_sweatshirts',
+            name: 'Sweatshirts',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'style',
+                label: 'Sweatshirt Style',
+                type: 'select',
+                options: [
+                  'Classic Crewneck Sweatshirt',
+                  'Oversized Drop-Shoulder Sweatshirt',
+                  'Crop Sweatshirt',
+                  'Half-Zip / Collar Sweatshirt',
+                  'High-Neck Sweatshirt',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: ['Oversized Fit', 'Regular Fit', 'Cropped Relaxed'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Cotton Brushed Fleece',
+                  'Cotton Rich Blend',
+                  'French Terry Knit',
+                  'Poly-Fleece',
+                  '100% Pure Cotton',
+                  'Velour / Sherpa Knit',
+                  'Wool Blend',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'pattern',
+                label: 'Pattern',
+                type: 'select',
+                options: [
+                  'Solid',
+                  'Graphic / Typography Print',
+                  'Colourblocked',
+                  'Tie-Dye',
+                  'Embroidered',
+                ],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_hoodies',
+            name: 'Hoodies',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'hoodieType',
+                label: 'Hoodie Type',
+                type: 'select',
+                options: [
+                  'Pullover Hoodie',
+                  'Zip-Up Hoodie',
+                  'Oversized Drop-Shoulder Hoodie',
+                  'Cropped Hoodie',
+                  'Fur-Lined Heavy Hoodie',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fit',
+                label: 'Fit',
+                type: 'select',
+                options: ['Oversized Fit', 'Regular Fit', 'Relaxed Fit'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Heavyweight Cotton Fleece',
+                  'Cotton-Poly Fleece',
+                  'French Terry',
+                  'Sherpa / Fur-Lined',
+                  '100% Pure Cotton Knit',
+                  'Velour',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'pocket',
+                label: 'Pockets',
+                type: 'select',
+                options: ['Kangaroo Pocket', 'Side Split Pockets', 'No Pocket'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_sweaters',
+            name: 'Sweaters & Cardigans',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'style',
+                label: 'Knitwear Type',
+                type: 'select',
+                options: [
+                  'Button Front Cardigan',
+                  'Pullover Sweater',
+                  'Turtleneck / High-Neck Sweater',
+                  'Cable Knit Sweater',
+                  'Cropped Cardigan',
+                  'Sweater Vest',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Material',
+                type: 'select',
+                options: [
+                  'Soft Acrylic Wool',
+                  'Pure Merino / Wool Blend',
+                  'Cotton Knit',
+                  'Chenille',
+                  'Cashmere Blend',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'pattern',
+                label: 'Pattern',
+                type: 'select',
+                options: [
+                  'Solid Ribbed',
+                  'Cable Knit',
+                  'Argyle / Checked',
+                  'Striped',
+                  'Floral Knit',
+                ],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_blazers_coats',
+            name: 'Blazers & Coats',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'outerwearType',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Formal Tailored Blazer',
+                  'Oversized Blazer',
+                  'Long Trench Coat',
+                  'Woollen Overcoat',
+                  'Peacoat',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Poly-Viscose Suiting',
+                  'Wool Blend / Tweed',
+                  'Cotton Twill',
+                  'Linen Blend',
+                  'Velvet',
+                  'Corduroy',
+                  'Satin-Crepe',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'closure',
+                label: 'Closure',
+                type: 'select',
+                options: [
+                  'Single Breasted Button',
+                  'Double Breasted',
+                  'Belted Tie-Waist',
+                  'Open Front',
+                ],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_shrugs',
+            name: 'Shrugs & Capes',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'shrugType',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Longline Shrug',
+                  'Cropped Bolero Shrug',
+                  'Ethnic Embroidered Jacket/Shrug',
+                  'Waterfall Front Shrug',
+                  'Summer Lace / Net Shrug',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: ['Georgette', 'Viscose Knit', 'Cotton', 'Net / Lace', 'Wool Blend'],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_shawls',
+            name: 'Shawls & Ponchos',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Kashmiri / Kullu Woollen Shawl',
+                  'Pashmina Blend Shawl',
+                  'Winter Poncho / Cape',
+                  'Velvet Bridal Shawl',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Pure Wool / Pashmina',
+                  'Acrylic Wool',
+                  'Velvet',
+                  'Acrylic Knit',
+                  'Silk / Wool Blend',
+                  'Cotton Stole Knit',
+                  'Cashmere Blend',
+                ],
+                required: true,
+                group: 'Fabric & Material',
               },
             ],
           },
@@ -3342,6 +4613,9 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                   'Nylon-Spandex (Butter Soft)',
                   'Poly-Spandex Interlock',
                   'Dry-Fit Microfibre',
+                  'Cotton Lycra',
+                  'Modal Stretch',
+                  'Bamboo Elastane',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -3387,6 +4661,162 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: ['Solid Plain', 'Tie-Dye', 'Heathered', 'Camo'],
                 group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_sports_bras',
+            name: 'Sports Bras',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'supportLevel',
+                label: 'Impact Support',
+                type: 'select',
+                options: [
+                  'Low Impact (Yoga / Walk)',
+                  'Medium Impact (Gym / Training)',
+                  'High Impact (Running / HIIT)',
+                ],
+                required: true,
+                group: 'Specifications',
+              },
+              {
+                id: 'padding',
+                label: 'Padding',
+                type: 'select',
+                options: ['Removable Pads', 'Lightly Padded', 'Non-Padded'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'backStyle',
+                label: 'Back Design',
+                type: 'select',
+                options: ['Racerback', 'Criss-Cross Straps', 'Front Zip', 'U-Back'],
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Nylon-Spandex',
+                  'Poly-Spandex Dry-Fit',
+                  'Seamless Ribbed Knit',
+                  'Cotton Lycra',
+                  'Modal Stretch',
+                  'Bamboo Elastane',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_gym_leggings',
+            name: 'Gym Leggings & Tights',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'waistType',
+                label: 'Waistband',
+                type: 'select',
+                options: [
+                  'High-Rise Compression Waist',
+                  'Scrunch / Seamless Waist',
+                  'Drawstring Waist',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'pockets',
+                label: 'Phone Pockets',
+                type: 'select',
+                options: ['Side Phone Pockets', 'Hidden Key Pocket', 'No Pocket'],
+                group: 'Specifications',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Squat-Proof Nylon Spandex',
+                  '4-Way Stretch Poly-Spandex',
+                  'Seamless Knit',
+                  'Cotton Lycra',
+                  'Modal Stretch',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_active_tops',
+            name: 'Sports Tops & Tees',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'style',
+                label: 'Top Style',
+                type: 'select',
+                options: [
+                  'Dry-Fit Active T-Shirt',
+                  'Gym Crop Top',
+                  'Racerback Tank Top',
+                  'Longline Thumbhole Top',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Rapid Dry Microfibre',
+                  'Mesh-Panel Poly Blend',
+                  'Soft Cotton Elastane',
+                  'Bamboo Stretch Knit',
+                  'Modal Blend',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_tracksuits',
+            name: 'Tracksuits & Gym Sets',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'setType',
+                label: 'Set Type',
+                type: 'select',
+                options: [
+                  'Zip Jacket + Track Pant Set',
+                  '2-Piece Bra + Legging Co-ord',
+                  'Sweatshirt + Jogger Set',
+                ],
+                required: true,
+                group: 'Specifications',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'NS / Lycra Stretch',
+                  'Cotton Terry',
+                  'Seamless Nylon Spandex',
+                  'Cotton Fleece (Winter)',
+                  'Poly-Dryfit',
+                ],
+                required: true,
+                group: 'Fabric & Material',
               },
             ],
           },
@@ -3436,9 +4866,12 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   '100% Breathable Cotton',
+                  'Cotton Blend',
                   'Soft Satin Silk',
                   'Modal Knit',
                   'Hosiery Cotton',
+                  'Rayon',
+                  'Micro-Fleece (Winter)',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -3477,6 +4910,120 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: ['Night Sleepwear', 'Loungewear', 'Bridal Honeymoon'],
                 group: 'Care & Details',
+              },
+            ],
+          },
+          {
+            id: 'women_night_dresses',
+            name: 'Nighties & Night Dresses',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'style',
+                label: 'Style',
+                type: 'select',
+                options: [
+                  'Full-Length Cotton Nighty',
+                  'Midi Sleepshirt / T-Shirt Dress',
+                  'Satin Slip Nightdress',
+                  'Feeding Zip Nighty',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  '100% Pure Cotton',
+                  'Cotton Blend',
+                  'Alpine / Spun Cotton',
+                  'Soft Satin',
+                  'Hosiery Knit',
+                  'Rayon',
+                  'Modal Silk',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'sleeve',
+                label: 'Sleeve',
+                type: 'select',
+                options: ['Half Sleeve', 'Short Sleeve', 'Sleeveless / Strappy'],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_pyjama_sets',
+            name: 'Pyjama & Shorts Sets',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'setType',
+                label: 'Set Type',
+                type: 'select',
+                options: [
+                  'Button Shirt + Pyjama',
+                  'T-Shirt + Pyjama',
+                  'Top + Capris Set',
+                  'Top + Shorts Night Set',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  '100% Cotton',
+                  'Cotton Blend',
+                  'Hosiery Knit',
+                  'Soft Satin',
+                  'Modal / Fleece (Winter)',
+                  'Rayon',
+                  'Muslin',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_robes',
+            name: 'Robes & Bridal Nightwear',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'style',
+                label: 'Style',
+                type: 'select',
+                options: [
+                  'Satin Bathrobe / Kimono',
+                  '2-Piece Slip + Robe Set',
+                  'Babydoll & Lace Set',
+                  'Plush Fleece Winter Robe',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Silky Satin',
+                  'Net & Lace',
+                  'Micro-Fleece',
+                  'Cotton Waffle',
+                  '100% Pure Cotton',
+                  'Modal Soft Knit',
+                ],
+                required: true,
+                group: 'Fabric & Material',
               },
             ],
           },
@@ -3533,7 +5080,14 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['100% Soft Breathable Cotton', 'Muslin', 'Rayon', 'Bamboo Knit'],
+                options: [
+                  '100% Soft Breathable Cotton',
+                  'Muslin',
+                  'Rayon',
+                  'Bamboo Knit',
+                  'Cotton Blend',
+                  'Georgette with Cotton Lining',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -3577,6 +5131,140 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: ['Calf Length', 'Maxi Ankle Length', 'Hip Length'],
                 group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_feeding_kurtas',
+            name: 'Feeding Kurtas & Ethnic',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'feedingFeature',
+                label: 'Feeding Access',
+                type: 'select',
+                options: [
+                  'Concealed Dual Side Zippers',
+                  'Front Button Placket',
+                  'Wrap Nursing Layer',
+                ],
+                required: true,
+                group: 'Specifications',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  '100% Pure Cotton',
+                  'Soft Muslin',
+                  'Rayon',
+                  'Cotton Blend',
+                  'Chanderi Silk Blend',
+                  'Georgette with Cotton Lining',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'setType',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Single Feeding Kurta',
+                  'Feeding Kurta + Pant Set',
+                  'Anarkali Maternity Kurti',
+                ],
+                group: 'Styling & Fit',
+              },
+            ],
+          },
+          {
+            id: 'women_maternity_dresses',
+            name: 'Maternity & Nursing Dresses',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'dressStyle',
+                label: 'Dress Style',
+                type: 'select',
+                options: [
+                  'Maternity Maxi Dress',
+                  'A-Line Nursing Dress',
+                  'Wrap Baby-Shower Gown',
+                  'Maternity Nighty / Lounge Dress',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'feedingFeature',
+                label: 'Nursing / Feeding',
+                type: 'select',
+                options: [
+                  'Concealed Feeding Zips',
+                  'Nursing Wrap Front',
+                  'Pregnancy Bump Fit Only',
+                ],
+                required: true,
+                group: 'Specifications',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Soft Cotton',
+                  'Georgette with Lining',
+                  'Rayon',
+                  'Stretchable Modal',
+                  'Muslin',
+                  'Satin Silk',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_maternity_bottoms',
+            name: 'Maternity Leggings & Pants',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'bellyPanel',
+                label: 'Belly Support',
+                type: 'select',
+                options: ['Over-the-Belly Stretch Panel', 'Adjustable Elastic Underbelly'],
+                required: true,
+                group: 'Specifications',
+              },
+              {
+                id: 'bottomStyle',
+                label: 'Bottom Style',
+                type: 'select',
+                options: [
+                  'Maternity Leggings',
+                  'Maternity Jeans / Jeggings',
+                  'Maternity Formal Trousers',
+                  'Maternity Lounge Pyjamas',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Cotton Lycra',
+                  'Bamboo Modal Knit',
+                  'Stretch Denim',
+                  '100% Pure Cotton',
+                  'Rayon Elastane',
+                ],
+                required: true,
+                group: 'Fabric & Material',
               },
             ],
           },
@@ -3983,6 +5671,123 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
               },
             ],
           },
+          {
+            id: 'women_clutches_potlis',
+            name: 'Clutches & Potlis',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'bagStyle',
+                label: 'Style',
+                type: 'select',
+                options: [
+                  'Bridal Potli Bag',
+                  'Box / Hard Clutch',
+                  'Envelope Wallet Clutch',
+                  'Embroidered Batua',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'material',
+                label: 'Material & Work',
+                type: 'select',
+                options: [
+                  'Raw Silk & Zari',
+                  'Velvet & Sequin',
+                  'Pearl & Beadwork',
+                  'Faux Leather / Metallic',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_scarves_stoles',
+            name: 'Scarves & Stoles',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Type',
+                type: 'select',
+                options: [
+                  'Printed Neck Scarf',
+                  'Winter Woollen Stole / Muffler',
+                  'Sun-Protection Cotton Scarf',
+                  'Silk Hair & Bag Scarf',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Cotton / Linen',
+                  'Silk / Satin',
+                  'Wool / Cashmere Blend',
+                  'Chiffon / Viscose',
+                  'Georgette',
+                  'Pashmina Blend',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_hair_accessories',
+            name: 'Hair Accessories',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Item Type',
+                type: 'select',
+                options: [
+                  'Claw Clips & Barrettes',
+                  'Scrunchies & Hair Bands',
+                  'Bridal Gajra / Hair Brooch',
+                  'Headbands & Tiara',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'material',
+                label: 'Material',
+                type: 'select',
+                options: ['Acetate / Resin', 'Satin / Silk Fabric', 'Pearl & Alloy Metal'],
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_sunglasses',
+            name: 'Sunglasses',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'frameShape',
+                label: 'Frame Shape',
+                type: 'select',
+                options: ['Cat-Eye', 'Oversized Square', 'Aviator', 'Round / Retro'],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'lensProtection',
+                label: 'Lens Feature',
+                type: 'select',
+                options: ['UV400 Polarized', 'UV400 Tinted Gradient', 'Blue-Light Filter'],
+                group: 'Specifications',
+              },
+            ],
+          },
         ],
       },
 
@@ -4066,7 +5871,15 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Cotton Spandex', 'Polyamide Elastane (Smooth Microfibre)', 'Lace Mesh'],
+                options: [
+                  'Cotton Spandex',
+                  '100% Pure Cotton',
+                  'Polyamide Elastane (Smooth Microfibre)',
+                  'Modal Elastane',
+                  'Bamboo Cotton',
+                  'Satin',
+                  'Lace Mesh',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -4120,9 +5933,13 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   '100% Breathable Cotton Gusset',
+                  '100% Pure Cotton',
+                  'Cotton Spandex',
                   'Modal Elastane',
+                  'Bamboo Cotton',
                   'Seamless Microfibre',
-                  'Lace',
+                  'Lace / Mesh',
+                  'Satin',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -4177,7 +5994,14 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['100% Combed Cotton', 'Cotton Modal Blend'],
+                options: [
+                  '100% Combed Cotton',
+                  'Cotton Modal Blend',
+                  'Cotton Lycra',
+                  'Bamboo Soft Knit',
+                  'Satin',
+                  'Lace Trim Cotton',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -4231,7 +6055,13 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Microfibre Polyamide with Spandex', 'Seamless Cotton Elastane'],
+                options: [
+                  'Microfibre Polyamide with Spandex',
+                  'Seamless Cotton Elastane',
+                  'Cotton Lycra',
+                  'Bamboo Breathable Knit',
+                  'Nylon Power-Mesh',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -4250,6 +6080,116 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                   'Targeted Zoned Compression (Tummy, Waist & Thighs)',
                   'Uniform Medium Compression',
                 ],
+                group: 'Specifications',
+              },
+            ],
+          },
+          {
+            id: 'women_lingerie',
+            name: 'Lingerie Sets',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'setType',
+                label: 'Set Type',
+                type: 'select',
+                options: [
+                  'Bra & Brief 2-Piece Set',
+                  'Lace Bralette Set',
+                  'Bridal Lingerie Set',
+                  'Seamless Everyday Set',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Cotton Spandex',
+                  'Soft Lace & Mesh',
+                  'Modal Microfibre',
+                  'Satin Silk',
+                  '100% Pure Cotton',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_thermals',
+            name: 'Winter Thermals',
+            sizeSystemId: 'WOMEN_CLOTHING',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Thermal Piece',
+                type: 'select',
+                options: [
+                  'Thermal Top & Bottom Set',
+                  'Full-Sleeve Thermal Top',
+                  'Sleeveless Thermal Vest',
+                  'Thermal Legging / Bottom',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Brushed Cotton Rich Thermal',
+                  'Merino Wool Blend',
+                  'Fleece-Lined Heattech Knit',
+                  '100% Pure Combed Cotton',
+                  'Bamboo Thermal Knit',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+            ],
+          },
+          {
+            id: 'women_socks_stockings',
+            name: 'Socks & Stockings',
+            sizeSystemId: 'ACCESSORIES_ONE_SIZE',
+            attributes: [
+              {
+                id: 'type',
+                label: 'Style',
+                type: 'select',
+                options: [
+                  'Ankle / Loafer Socks',
+                  'Fleece-Lined Sheer Stockings',
+                  'Crew / Winter Woollen Socks',
+                  'Fishnet / Party Tights',
+                ],
+                required: true,
+                group: 'Styling & Fit',
+              },
+              {
+                id: 'fabric',
+                label: 'Fabric',
+                type: 'select',
+                options: [
+                  'Combed Cotton',
+                  'Cotton Lycra',
+                  'Nylon / Spandex Sheer',
+                  'Fleece-Lined Nylon',
+                  'Wool Blend',
+                  'Bamboo Fibre',
+                ],
+                required: true,
+                group: 'Fabric & Material',
+              },
+              {
+                id: 'packOf',
+                label: 'Pack Count',
+                type: 'select',
+                options: ['Single Pair (Pack of 1)', 'Pack of 3', 'Pack of 5', 'Pack of 6'],
                 group: 'Specifications',
               },
             ],
@@ -4321,8 +6261,15 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   '100% Organic Cotton',
+                  '100% Pure Cotton',
+                  'Cotton Blend',
                   'Soft Muslin Cotton',
-                  'Hosiery Cotton',
+                  'Hosiery / Jersey Cotton',
+                  'Bamboo Cotton',
+                  'Rayon',
+                  'Net with Cotton Lining',
+                  'Velvet',
+                  'Woollen Knit',
                   'Fleece (Winter)',
                 ],
                 required: true,
@@ -4466,7 +6413,27 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Pure Cotton', 'Georgette with Cotton Lining', 'Net with Satin', 'Rayon'],
+                options: [
+                  'Pure Cotton',
+                  'Cotton Blend',
+                  'Cotton Lycra',
+                  'Georgette with Cotton Lining',
+                  'Chiffon',
+                  'Net with Satin',
+                  'Organza',
+                  'Rayon / Viscose',
+                  'Crepe',
+                  'Satin',
+                  'Velvet',
+                  'Silk / Silk Blend',
+                  'Denim',
+                  'Linen',
+                  'Ribbed Knit',
+                  'Jersey Knit',
+                  'Muslin',
+                  'Fleece / Wool Blend',
+                  'Polyester',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -4547,7 +6514,22 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['Heavyweight Cotton (220+ GSM)', 'Denim', 'French Terry Fleece'],
+                options: [
+                  'Heavyweight Cotton (220+ GSM)',
+                  '100% Pure Cotton',
+                  'Cotton Blend',
+                  'Cotton Lycra',
+                  'Denim',
+                  'Corduroy',
+                  'Linen Blend',
+                  'Ribbed Knit',
+                  'Rayon',
+                  'Georgette',
+                  'Satin',
+                  'French Terry Fleece',
+                  'Brushed Winter Fleece',
+                  'Nylon / Polyester',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -4597,7 +6579,13 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 id: 'fabric',
                 label: 'Fabric',
                 type: 'select',
-                options: ['100% Pure Combed Cotton (Antiallergic)'],
+                options: [
+                  '100% Pure Combed Cotton (Antiallergic)',
+                  'Organic Cotton',
+                  'Cotton Lycra / Spandex',
+                  'Modal Cotton Blend',
+                  'Thermal Cotton Fleece',
+                ],
                 required: true,
                 group: 'Fabric & Material',
               },
@@ -4670,9 +6658,19 @@ export const CATEGORY_ENGINE_TAXONOMY: MainCategoryDefinition[] = [
                 type: 'select',
                 options: [
                   'Cotton Silk',
+                  'Pure Cotton',
+                  'Cotton Blend',
                   'Soft Brocade',
+                  'Banarasi Silk',
+                  'Art Silk',
+                  'Silk Blend',
                   'Georgette with Pure Cotton Lining',
                   'Chanderi',
+                  'Organza',
+                  'Net with Cotton Lining',
+                  'Velvet',
+                  'Muslin',
+                  'Rayon',
                 ],
                 required: true,
                 group: 'Fabric & Material',
@@ -5304,13 +7302,16 @@ export function resolveAttributeTemplate(
     }
     return resolveAttributeTemplate(undefined, 'men_belts');
   }
+  if (normalized.includes('clutch') || normalized.includes('potli')) {
+    return resolveAttributeTemplate(undefined, 'women_clutches_potlis');
+  }
+  if (normalized.includes('sling')) {
+    return resolveAttributeTemplate(undefined, 'women_sling_bags');
+  }
   if (
     normalized.includes('handbag') ||
     normalized.includes('tote') ||
     normalized.includes('purse') ||
-    normalized.includes('sling') ||
-    normalized.includes('clutch') ||
-    normalized.includes('potli') ||
     normalized.includes('shoulder_bag') ||
     normalized.includes('shoulder-bag') ||
     normalized.includes('women_bag') ||
@@ -5341,6 +7342,8 @@ export function resolveAttributeTemplate(
     return resolveAttributeTemplate(undefined, 'men_watches');
   }
   if (normalized.includes('sunglass') || normalized.includes('eyewear')) {
+    if (normalized.includes('women'))
+      return resolveAttributeTemplate(undefined, 'women_sunglasses');
     return resolveAttributeTemplate(undefined, 'men_sunglasses');
   }
   if (
@@ -5351,19 +7354,26 @@ export function resolveAttributeTemplate(
   ) {
     return resolveAttributeTemplate(undefined, 'women_jewellery');
   }
+  if (normalized.includes('hair_acc') || normalized.includes('hair-acc')) {
+    return resolveAttributeTemplate(undefined, 'women_hair_accessories');
+  }
+  if (
+    normalized.includes('scarf') ||
+    normalized.includes('scarves') ||
+    normalized.includes('stole')
+  ) {
+    return resolveAttributeTemplate(undefined, 'women_scarves_stoles');
+  }
+  if (normalized.includes('dupatta')) {
+    return resolveAttributeTemplate(undefined, 'women_dupattas');
+  }
   if (
     normalized.includes('cap') ||
     normalized.includes('hat') ||
     normalized.includes('tie') ||
     normalized.includes('bow') ||
-    normalized.includes('hair_acc') ||
-    normalized.includes('hair-acc') ||
     normalized.includes('groom_acc') ||
     normalized.includes('fashion_acc') ||
-    normalized.includes('scarf') ||
-    normalized.includes('scarves') ||
-    normalized.includes('stole') ||
-    normalized.includes('dupatta') ||
     normalized.includes('acc_new_arrivals') ||
     normalized.includes('accessories') ||
     normalized.startsWith('cat_acc_')
@@ -5373,39 +7383,83 @@ export function resolveAttributeTemplate(
     }
     return resolveAttributeTemplate(undefined, 'men_accessories_general');
   }
+  const isWomenHint =
+    normalized.includes('women') ||
+    normalized.includes('ladies') ||
+    normalized.includes('female') ||
+    normalized.includes('girl');
+
+  if (
+    normalized.includes('palazzo') ||
+    normalized.includes('salwar') ||
+    normalized.includes('sharara')
+  ) {
+    return resolveAttributeTemplate(undefined, 'women_palazzos');
+  }
+  if (normalized.includes('legging') || normalized.includes('jegging')) {
+    if (normalized.includes('maternity')) {
+      return resolveAttributeTemplate(undefined, 'women_maternity_bottoms');
+    }
+    if (normalized.includes('gym') || normalized.includes('active')) {
+      return resolveAttributeTemplate(undefined, 'women_gym_leggings');
+    }
+    return resolveAttributeTemplate(undefined, 'women_leggings');
+  }
   if (normalized.includes('jean') || normalized.includes('denim')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_jeans');
     return resolveAttributeTemplate(undefined, 'men_jeans');
   }
   if (normalized.includes('chino')) {
     return resolveAttributeTemplate(undefined, 'men_chinos');
   }
   if (normalized.includes('cargo')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_pants');
     return resolveAttributeTemplate(undefined, 'men_cargo_pants');
   }
   if (normalized.includes('short')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_shorts');
     return resolveAttributeTemplate(undefined, 'men_shorts');
   }
   if (
     normalized.includes('trackpant') ||
     normalized.includes('track_pant') ||
-    normalized.includes('track-pant')
+    normalized.includes('track-pant') ||
+    normalized.includes('jogger')
   ) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_track_pants');
     return resolveAttributeTemplate(undefined, 'men_track_pants');
   }
   if (normalized.includes('trouser')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_trousers');
     if (normalized.includes('formal'))
       return resolveAttributeTemplate(undefined, 'men_formal_trousers');
     return resolveAttributeTemplate(undefined, 'men_trousers');
   }
+  if (normalized.includes('pant') && isWomenHint && !normalized.includes('panties')) {
+    return resolveAttributeTemplate(undefined, 'women_pants');
+  }
+  if (normalized.includes('sweatshirt')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_sweatshirts');
+    return resolveAttributeTemplate(undefined, 'men_hoodies');
+  }
+  if (normalized.includes('hoodie')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_hoodies');
+    return resolveAttributeTemplate(undefined, 'men_hoodies');
+  }
+  if (normalized.includes('sweater') || normalized.includes('cardigan')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_sweaters');
+    return resolveAttributeTemplate(undefined, 'men_hoodies');
+  }
   if (
     normalized.includes('tshirt') ||
     normalized.includes('t-shirt') ||
-    normalized.includes('tee')
+    (normalized.includes('tee') && !normalized.includes('teen'))
   ) {
-    if (normalized.includes('women')) return resolveAttributeTemplate(undefined, 'women_tops_tees');
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_tops_tees');
     return resolveAttributeTemplate(undefined, 'men_tshirts');
   }
   if (normalized.includes('shirt')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_shirts');
     if (normalized.includes('formal'))
       return resolveAttributeTemplate(undefined, 'men_formal_shirts');
     return resolveAttributeTemplate(undefined, 'men_shirts');
@@ -5413,16 +7467,24 @@ export function resolveAttributeTemplate(
   if (normalized.includes('polo')) {
     return resolveAttributeTemplate(undefined, 'men_polos');
   }
-  if (normalized.includes('hoodie') || normalized.includes('sweatshirt')) {
-    return resolveAttributeTemplate(undefined, 'men_hoodies');
+  if (normalized.includes('shrug') || normalized.includes('cape')) {
+    return resolveAttributeTemplate(undefined, 'women_shrugs');
   }
-  if (normalized.includes('jacket') || normalized.includes('coat')) {
+  if (normalized.includes('shawl') || normalized.includes('poncho')) {
+    return resolveAttributeTemplate(undefined, 'women_shawls');
+  }
+  if (
+    normalized.includes('blazer') ||
+    (normalized.includes('coat') && !normalized.includes('waistcoat'))
+  ) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_blazers_coats');
+    return resolveAttributeTemplate(undefined, 'men_blazers');
+  }
+  if (normalized.includes('jacket')) {
     if (normalized.includes('nehru'))
       return resolveAttributeTemplate(undefined, 'men_nehru_jackets');
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_jackets');
     return resolveAttributeTemplate(undefined, 'men_jackets');
-  }
-  if (normalized.includes('blazer')) {
-    return resolveAttributeTemplate(undefined, 'men_blazers');
   }
   if (normalized.includes('suit') && normalized.includes('formal')) {
     return resolveAttributeTemplate(undefined, 'men_suits');
@@ -5431,7 +7493,14 @@ export function resolveAttributeTemplate(
     return resolveAttributeTemplate(undefined, 'men_sherwanis');
   }
   if (normalized.includes('saree')) {
+    if (normalized.includes('blouse')) return resolveAttributeTemplate(undefined, 'women_blouses');
     return resolveAttributeTemplate(undefined, 'women_sarees');
+  }
+  if (normalized.includes('blouse')) {
+    return resolveAttributeTemplate(undefined, 'women_blouses');
+  }
+  if (normalized.includes('dupatta') || normalized.includes('stole')) {
+    return resolveAttributeTemplate(undefined, 'women_dupattas');
   }
   if (normalized.includes('lehenga')) {
     if (normalized.includes('kid')) return resolveAttributeTemplate(undefined, 'kids_ethnic_wear');
@@ -5442,10 +7511,29 @@ export function resolveAttributeTemplate(
     return resolveAttributeTemplate(undefined, 'women_kurta_sets');
   }
   if (normalized.includes('kurta')) {
+    if (normalized.includes('feeding') || normalized.includes('maternity')) {
+      return resolveAttributeTemplate(undefined, 'women_feeding_kurtas');
+    }
     if (normalized.includes('men')) return resolveAttributeTemplate(undefined, 'men_kurtas');
     return resolveAttributeTemplate(undefined, 'women_kurtas');
   }
-  if (normalized.includes('dress') || normalized.includes('gown')) {
+  if (
+    normalized.includes('one_piece') ||
+    normalized.includes('one-piece') ||
+    normalized.includes('one piece')
+  ) {
+    return resolveAttributeTemplate(undefined, 'women_one_piece');
+  }
+  if (normalized.includes('gown')) {
+    return resolveAttributeTemplate(undefined, 'women_gowns');
+  }
+  if (normalized.includes('dress')) {
+    if (normalized.includes('maternity')) {
+      return resolveAttributeTemplate(undefined, 'women_maternity_dresses');
+    }
+    if (normalized.includes('night')) {
+      return resolveAttributeTemplate(undefined, 'women_night_dresses');
+    }
     return resolveAttributeTemplate(undefined, 'women_dresses');
   }
   if (normalized.includes('jumpsuit')) {
@@ -5457,11 +7545,28 @@ export function resolveAttributeTemplate(
   if (normalized.includes('coord') || normalized.includes('co-ord')) {
     return resolveAttributeTemplate(undefined, 'women_coords');
   }
+  if (
+    normalized.includes('sports_bra') ||
+    normalized.includes('sports-bra') ||
+    normalized.includes('sports bra')
+  ) {
+    return resolveAttributeTemplate(undefined, 'women_sports_bras');
+  }
   if (normalized.includes('bra')) {
     return resolveAttributeTemplate(undefined, 'women_bras');
   }
   if (normalized.includes('panties') || normalized.includes('panty')) {
     return resolveAttributeTemplate(undefined, 'women_panties');
+  }
+  if (normalized.includes('lingerie')) {
+    return resolveAttributeTemplate(undefined, 'women_lingerie');
+  }
+  if (normalized.includes('thermal')) {
+    if (isWomenHint) return resolveAttributeTemplate(undefined, 'women_thermals');
+    return resolveAttributeTemplate(undefined, 'women_thermals');
+  }
+  if (normalized.includes('sock') || normalized.includes('stocking')) {
+    return resolveAttributeTemplate(undefined, 'women_socks_stockings');
   }
   if (normalized.includes('shapewear')) {
     return resolveAttributeTemplate(undefined, 'women_shapewear');
@@ -5470,14 +7575,41 @@ export function resolveAttributeTemplate(
     return resolveAttributeTemplate(undefined, 'women_camisoles');
   }
   if (normalized.includes('maternity') || normalized.includes('feeding')) {
+    if (normalized.includes('kurta'))
+      return resolveAttributeTemplate(undefined, 'women_feeding_kurtas');
+    if (normalized.includes('dress'))
+      return resolveAttributeTemplate(undefined, 'women_maternity_dresses');
+    if (
+      normalized.includes('pant') ||
+      normalized.includes('legging') ||
+      normalized.includes('bottom')
+    ) {
+      return resolveAttributeTemplate(undefined, 'women_maternity_bottoms');
+    }
     return resolveAttributeTemplate(undefined, 'women_maternity');
+  }
+  if (normalized.includes('robe') || normalized.includes('babydoll')) {
+    return resolveAttributeTemplate(undefined, 'women_robes');
+  }
+  if (normalized.includes('pyjama')) {
+    return resolveAttributeTemplate(undefined, 'women_pyjama_sets');
+  }
+  if (
+    normalized.includes('nighty') ||
+    normalized.includes('night_dress') ||
+    normalized.includes('night-dress')
+  ) {
+    return resolveAttributeTemplate(undefined, 'women_night_dresses');
   }
   if (
     normalized.includes('sleepwear') ||
-    normalized.includes('nighty') ||
-    normalized.includes('pyjama')
+    normalized.includes('night_suit') ||
+    normalized.includes('loungewear')
   ) {
     return resolveAttributeTemplate(undefined, 'women_sleepwear');
+  }
+  if (normalized.includes('tracksuit')) {
+    return resolveAttributeTemplate(undefined, 'women_tracksuits');
   }
   if (
     normalized.includes('handbag') ||

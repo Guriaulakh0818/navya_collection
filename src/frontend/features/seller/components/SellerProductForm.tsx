@@ -573,6 +573,22 @@ export function SellerProductForm({
   };
 
   const findMatchingCategoryForProductType = (newPtId: string) => {
+    const PRODUCT_TYPE_TO_CATEGORY_MAP: Record<string, string> = {
+      women_coords: 'cat_women_coord_sets',
+      women_activewear: 'cat_women_activewear_sets',
+      women_active_tops: 'cat_women_sports_tops',
+      women_sleepwear: 'cat_women_night_suits',
+      women_maternity: 'cat_women_maternity',
+      women_clutches_potlis: 'cat_women_clutches',
+      women_hair_accessories: 'cat_women_hair_acc',
+      women_accessories_general: 'cat_women_all_accessories',
+    };
+    const mappedCatId = PRODUCT_TYPE_TO_CATEGORY_MAP[newPtId];
+    if (mappedCatId) {
+      const mapped = allFlattenedCategories.find((c: any) => c.id === mappedCatId);
+      if (mapped) return mapped;
+    }
+
     const exactMatch = allFlattenedCategories.find(
       (c: any) => c.id.toLowerCase() === `cat_${newPtId.toLowerCase()}`,
     );
