@@ -5,6 +5,7 @@ import { OrderRepository } from '@/features/orders/repositories/order.repository
 import { PaymentIntentRepository } from '@/features/payments/repositories/payment-intent.repository';
 import { PaymentRepository } from '@/features/payments/repositories/payment.repository';
 import { PaymentService } from '@/features/payments/services/payment.service';
+import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { verifyRazorpayWebhookSignature } from '@/lib/razorpay';
 import { ShipmentService } from '@/services/shipping/shipment.service';
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+
+    await ensureOrderSchemaSynced();
 
     const payload = JSON.parse(rawBody);
     const event = payload.event;
@@ -275,10 +278,17 @@ export async function POST(request: Request) {
       case 'order.paid': {
         if (orderEntity) {
           const rzpOrderId = orderEntity.id;
-          const existingOrder = await OrderRepository.findByRazorpayOrderId(rzpOrderId);
-          if (existingOrder && existingOrder.paymentStatus !== PaymentStatus.PAID) {
-            await OrderRepository.updatePaymentStatus(existingOrder.id, PaymentStatus.PAID);
-            ShipmentService.createShipmentForOrder(existingOrder.id).catch((shipErr) => {
+          let targetOrder = await OrderRepository.findByRazorpayOrderId(rzpOrderId);
+          if (!targetOrder && rzpOrderId) {
+            console.log(`[WEBHOOK_ORDER_PAID_ORPHAN_RECOVERY] Recovering OrderId: ${rzpOrderId}`);
+            targetOrder = await PaymentService.recoverAndFulfillOrphanPayment(
+              rzpOrderId,
+              paymentEntity?.id || '',
+            );
+          }
+          if (targetOrder && targetOrder.paymentStatus !== PaymentStatus.PAID) {
+            await OrderRepository.updatePaymentStatus(targetOrder.id, PaymentStatus.PAID);
+            ShipmentService.createShipmentForOrder(targetOrder.id).catch((shipErr) => {
               console.error('[WEBHOOK_ORDER_PAID_SHIPMENT_TRIGGER_ERROR]', shipErr);
             });
           }
@@ -425,6 +435,8 @@ export async function POST(request: Request) {
       razorpayPaymentId,
       payload,
       status: 'PROCESSED',
+    }).catch((recErr) => {
+      console.warn('[RAZORPAY_WEBHOOK_RECORD_WARN]', recErr?.message || recErr);
     });
 
     return NextResponse.json({ success: true, status: 'ok' }, { status: 200 });

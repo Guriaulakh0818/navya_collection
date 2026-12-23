@@ -183,6 +183,8 @@ export class OrderEmailNotificationService {
       const adminBaseUrl = process.env.NEXT_PUBLIC_ADMIN_URL || 'https://admin.jiivaakart.com';
       const sellerBaseUrl = process.env.NEXT_PUBLIC_SELLER_URL || `${appBaseUrl}/seller`;
 
+      const emailPromises: Promise<boolean>[] = [];
+
       // =========================================================================
       // 1. DISPATCH CUSTOMER ORDER CONFIRMATION EMAIL
       // =========================================================================
@@ -310,12 +312,17 @@ export class OrderEmailNotificationService {
           </html>
         `;
 
-        this.sendBrevoEmail({
-          toEmail: customerEmail,
-          toName: customerName,
-          subject: `🎉 Order Confirmed! #${orderNumber} - JiivaaKart`,
-          htmlContent: customerHtml,
-        }).catch((err) => console.error('[CUSTOMER_ORDER_EMAIL_ERR]', err));
+        emailPromises.push(
+          this.sendBrevoEmail({
+            toEmail: customerEmail,
+            toName: customerName,
+            subject: `🎉 Order Confirmed! #${orderNumber} - JiivaaKart`,
+            htmlContent: customerHtml,
+          }).catch((err) => {
+            console.error('[CUSTOMER_ORDER_EMAIL_ERR]', err);
+            return false;
+          }),
+        );
       }
 
       // =========================================================================
@@ -512,12 +519,17 @@ export class OrderEmailNotificationService {
           </html>
         `;
 
-        this.sendBrevoEmail({
-          toEmail: sData.shopEmail,
-          toName: sData.sellerName,
-          subject: `🛍️ New Order Received! Order #${orderNumber} - ${sData.shopName}`,
-          htmlContent: sellerHtml,
-        }).catch((err) => console.error('[SELLER_ORDER_EMAIL_ERR]', err));
+        emailPromises.push(
+          this.sendBrevoEmail({
+            toEmail: sData.shopEmail,
+            toName: sData.sellerName,
+            subject: `🛍️ New Order Received! Order #${orderNumber} - ${sData.shopName}`,
+            htmlContent: sellerHtml,
+          }).catch((err) => {
+            console.error('[SELLER_ORDER_EMAIL_ERR]', err);
+            return false;
+          }),
+        );
       }
 
       // =========================================================================
@@ -608,12 +620,19 @@ export class OrderEmailNotificationService {
         </html>
       `;
 
-      this.sendBrevoEmail({
-        toEmail: adminEmail,
-        toName: 'Store Administrator',
-        subject: `🛒 [New Marketplace Order] #${orderNumber} - ${this.formatCurrency(order.finalAmount)} (${customerName})`,
-        htmlContent: adminHtml,
-      }).catch((err) => console.error('[ADMIN_ORDER_EMAIL_ERR]', err));
+      emailPromises.push(
+        this.sendBrevoEmail({
+          toEmail: adminEmail,
+          toName: 'Store Administrator',
+          subject: `🛒 [New Marketplace Order] #${orderNumber} - ${this.formatCurrency(order.finalAmount)} (${customerName})`,
+          htmlContent: adminHtml,
+        }).catch((err) => {
+          console.error('[ADMIN_ORDER_EMAIL_ERR]', err);
+          return false;
+        }),
+      );
+
+      await Promise.allSettled(emailPromises);
     } catch (error: any) {
       console.error('[ORDER_EMAIL_NOTIFICATION_SERVICE_ERROR]', error?.message || error);
     }

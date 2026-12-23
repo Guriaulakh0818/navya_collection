@@ -66,6 +66,19 @@ export async function ensureOrderSchemaSynced(force = false): Promise<void> {
         runSafeSql(
           `
           DO $$ BEGIN
+            CREATE TYPE "PlatformTaxType" AS ENUM (
+              'PLATFORM_COMMISSION_GST', 'COD_FEE_GST', 'PAYMENT_GATEWAY_GST',
+              'CUSTOMER_SHIPPING_GST', 'PRODUCT_GST'
+            );
+          EXCEPTION
+            WHEN duplicate_object THEN null;
+          END $$;
+        `,
+          'ENUM_PLATFORM_TAX_TYPE',
+        ),
+        runSafeSql(
+          `
+          DO $$ BEGIN
             ALTER TYPE "ShippingStatus" ADD VALUE IF NOT EXISTS 'UNDELIVERED';
             ALTER TYPE "ShippingStatus" ADD VALUE IF NOT EXISTS 'RTO_INITIATED';
             ALTER TYPE "ShippingStatus" ADD VALUE IF NOT EXISTS 'RTO_IN_TRANSIT';
@@ -586,6 +599,57 @@ export async function ensureOrderSchemaSynced(force = false): Promise<void> {
         `,
           'PRODUCT_PAYMENT_MODE_GUARD',
         ),
+        runSafeSql(
+          `
+          CREATE TABLE IF NOT EXISTS "payment_webhook_events" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "eventId" TEXT NOT NULL UNIQUE,
+            "eventType" TEXT NOT NULL,
+            "razorpayOrderId" TEXT,
+            "razorpayPaymentId" TEXT,
+            "status" TEXT NOT NULL DEFAULT 'PROCESSED',
+            "payload" JSONB NOT NULL,
+            "errorMessage" TEXT,
+            "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `,
+          'CREATE_PAYMENT_WEBHOOK_EVENTS_TABLE',
+        ),
+        runSafeSql(
+          `
+          CREATE TABLE IF NOT EXISTS "payment_gateway_configs" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "provider" TEXT NOT NULL DEFAULT 'RAZORPAY',
+            "estimateRate" DECIMAL(5,4) NOT NULL DEFAULT 0.02,
+            "paymentMethod" TEXT,
+            "effectiveFrom" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "effectiveTo" TIMESTAMP(3),
+            "isActive" BOOLEAN NOT NULL DEFAULT true,
+            "metadata" JSONB,
+            "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `,
+          'CREATE_PAYMENT_GATEWAY_CONFIGS_TABLE',
+        ),
+        runSafeSql(
+          `
+          CREATE TABLE IF NOT EXISTS "platform_tax_rules" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "taxType" "PlatformTaxType" NOT NULL,
+            "rate" DECIMAL(5,4) NOT NULL DEFAULT 0.18,
+            "effectiveFrom" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "effectiveTo" TIMESTAMP(3),
+            "isActive" BOOLEAN NOT NULL DEFAULT true,
+            "version" TEXT NOT NULL DEFAULT 'v1.0',
+            "description" TEXT,
+            "conditions" JSONB,
+            "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `,
+          'CREATE_PLATFORM_TAX_RULES_TABLE',
+        ),
       ]);
 
       await Promise.all([
@@ -600,6 +664,22 @@ export async function ensureOrderSchemaSynced(force = false): Promise<void> {
         runSafeSql(
           `CREATE INDEX IF NOT EXISTS "seller_packing_proofs_shopId_idx" ON "seller_packing_proofs"("shopId");`,
           'IDX_PACKING_PROOF_SHOP',
+        ),
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "payment_webhook_events_eventId_idx" ON "payment_webhook_events"("eventId");`,
+          'IDX_WEBHOOK_EVENT_ID',
+        ),
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "payment_webhook_events_eventType_idx" ON "payment_webhook_events"("eventType");`,
+          'IDX_WEBHOOK_EVENT_TYPE',
+        ),
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "payment_webhook_events_razorpayOrderId_idx" ON "payment_webhook_events"("razorpayOrderId");`,
+          'IDX_WEBHOOK_RZP_ORDER_ID',
+        ),
+        runSafeSql(
+          `CREATE INDEX IF NOT EXISTS "payment_webhook_events_razorpayPaymentId_idx" ON "payment_webhook_events"("razorpayPaymentId");`,
+          'IDX_WEBHOOK_RZP_PAYMENT_ID',
         ),
       ]);
 

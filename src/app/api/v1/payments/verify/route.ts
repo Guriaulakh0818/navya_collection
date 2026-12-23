@@ -25,7 +25,9 @@ export async function POST(request: Request) {
       razorpaySignature,
       addressId,
       couponCode,
+      shippingMethodCode,
       useCoins,
+      items,
     } = body;
 
     if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
@@ -43,12 +45,15 @@ export async function POST(request: Request) {
       razorpaySignature,
       addressId,
       couponCode,
+      shippingMethodCode,
       useCoins: Boolean(useCoins),
+      items: Array.isArray(items) ? items : undefined,
     });
 
-    if (result.success && result.data?.id) {
-      // Trigger Shiprocket shipment creation asynchronously (non-blocking)
-      ShipmentService.createShipmentForOrder(result.data.id).catch((shipErr) => {
+    const fulfilledOrderId = result.data?.orderId || result.data?.id;
+    if (result.success && fulfilledOrderId) {
+      // Ensure shipment exists asynchronously (non-blocking fallback alongside post-commit)
+      ShipmentService.createShipmentForOrder(fulfilledOrderId).catch((shipErr) => {
         console.error('[RAZORPAY_SHIPMENT_TRIGGER_ERROR]', shipErr);
       });
     }

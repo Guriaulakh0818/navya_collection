@@ -552,6 +552,26 @@ export class OrderRepository {
             ),
           );
 
+    const isRazorpayPre = input.paymentMethod === PaymentMethod.RAZORPAY;
+    let estimatedGatewayFee = 0;
+    let estimatedGatewayTax = 0;
+    let estimatedTotalGatewayCost = 0;
+
+    if (isRazorpayPre) {
+      const { PaymentGatewayConfigService } =
+        await import('@/backend/services/payment-gateway-config.service');
+      const est = await PaymentGatewayConfigService.estimateGatewayFee({
+        amount: authoritativeFinalAmount,
+        provider: 'RAZORPAY',
+        paymentMethod: input.paymentMethod.toString(),
+        transactionDate: new Date(),
+        client: prisma,
+      });
+      estimatedGatewayFee = est.fee;
+      estimatedGatewayTax = est.tax;
+      estimatedTotalGatewayCost = est.total;
+    }
+
     const coinNote =
       authoritativeCoinsRedeemed > 0
         ? `Redeemed ${authoritativeCoinsRedeemed} Jiivaa Coins (-₹${authoritativeCoinDiscount})`
@@ -779,24 +799,6 @@ export class OrderRepository {
 
         // d. Record Initial Payment Transaction Record
         const isRazorpay = input.paymentMethod === PaymentMethod.RAZORPAY;
-        let estimatedGatewayFee = 0;
-        let estimatedGatewayTax = 0;
-        let estimatedTotalGatewayCost = 0;
-
-        if (isRazorpay) {
-          const { PaymentGatewayConfigService } =
-            await import('@/backend/services/payment-gateway-config.service');
-          const est = await PaymentGatewayConfigService.estimateGatewayFee({
-            amount: authoritativeFinalAmount,
-            provider: 'RAZORPAY',
-            paymentMethod: input.paymentMethod.toString(),
-            transactionDate: order.createdAt,
-            client: tx,
-          });
-          estimatedGatewayFee = est.fee;
-          estimatedGatewayTax = est.tax;
-          estimatedTotalGatewayCost = est.total;
-        }
 
         await tx.paymentTransaction.create({
           data: {
@@ -1000,7 +1002,7 @@ export class OrderRepository {
       } catch {}
 
       // 8. Order Transactional Email Dispatch
-      OrderEmailNotificationService.notifyOrderCreated(result.orderId).catch((emailErr) => {
+      await OrderEmailNotificationService.notifyOrderCreated(result.orderId).catch((emailErr) => {
         console.warn(`[ORDER_EMAIL_NOTIFICATION_ERROR] Order: ${result.orderId}`, emailErr);
       });
 

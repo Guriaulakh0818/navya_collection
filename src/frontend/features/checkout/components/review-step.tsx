@@ -401,7 +401,31 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
           },
           modal: {
             confirm_close: true,
-            ondismiss: function () {
+            ondismiss: async function () {
+              // Check Razorpay in case UPI payment succeeded right before modal was dismissed
+              try {
+                const recRes = await fetch('/api/v1/payments/reconcile', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ razorpayOrderId }),
+                });
+                const recJson = await recRes.json().catch(() => null);
+                const recovered = recJson?.data?.recoveredOrders?.[0];
+                if (recRes.ok && recJson?.success && recovered?.orderNumber) {
+                  trackMetaPurchase({
+                    orderNumber: recovered.orderNumber,
+                    contentIds: availableStoreItems.map((i) => i.productId),
+                    numItems: availableStoreItems.reduce((s, i) => s + i.quantity, 0),
+                    value: Number(previewData?.grandTotal ?? 0),
+                  });
+                  try {
+                    useCartStore.getState().clearCart();
+                  } catch {}
+                  if (onPlaceOrder) onPlaceOrder();
+                  router.push(`/checkout/success?orderNumber=${recovered.orderNumber}`);
+                  return;
+                }
+              } catch {}
               handlePaymentFailure('Payment cancelled or popup closed.');
             },
           },
@@ -419,7 +443,11 @@ export function ReviewStep({ onPlaceOrder }: { onPlaceOrder?: () => void }) {
                   razorpaySignature: response.razorpay_signature,
                   addressId: address.id,
                   couponCode: appliedCoupon?.code,
+                  shippingMethodCode: deliveryMethod?.id
+                    ? deliveryMethod.id.toUpperCase()
+                    : 'STANDARD',
                   useCoins: Boolean(useCoins),
+                  items: clientItemsPayload,
                 }),
               });
 

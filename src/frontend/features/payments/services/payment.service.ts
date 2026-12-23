@@ -277,52 +277,88 @@ export class PaymentService {
         items: resolvedItems,
       });
 
-      if (!previewRes.success || !previewRes.data) {
-        return previewRes;
+      const preview = previewRes.success ? previewRes.data : null;
+      const availableItems = Array.isArray(preview?.items)
+        ? preview.items.filter((i: any) => i.isAvailable !== false && i.inStock !== false)
+        : [];
+
+      // If preview failed after payment was ALREADY verified & captured, fulfill directly from durable PaymentIntent snapshot
+      if (!preview || availableItems.length === 0) {
+        if (intentSnapshot) {
+          console.warn(
+            `[RAZORPAY_VERIFY_SNAPSHOT_FALLBACK] Using PaymentIntent snapshot for paid order ${razorpayOrderId}`,
+          );
+          const recoveredOrder = await this.recoverAndFulfillOrphanPayment(
+            razorpayOrderId,
+            razorpayPaymentId,
+            razorpaySignature,
+          );
+          if (recoveredOrder) {
+            return {
+              success: true,
+              message: 'Payment verified and order placed successfully!',
+              statusCode: 200,
+              data: {
+                id: recoveredOrder.id,
+                orderId: recoveredOrder.id,
+                orderNumber: recoveredOrder.orderNumber,
+                finalAmount: recoveredOrder.finalAmount,
+              },
+            };
+          }
+        }
+        return (
+          previewRes || {
+            success: false,
+            message: 'Unable to fulfill paid order: missing items snapshot.',
+            statusCode: 400,
+          }
+        );
       }
 
-      const preview = previewRes.data;
-
-      const availableItems = preview.items.filter(
-        (i: any) => i.isAvailable !== false && i.inStock !== false,
+      // 4. Create Database Order Atomically (syncPostCommit ensures shipments, cart clear & emails run cleanly)
+      const order = await OrderRepository.createOrderWithItems(
+        {
+          userId,
+          addressId: addressId || intentSnapshot?.addressId || '',
+          totalAmount: preview.subtotal,
+          discountAmount: preview.discount,
+          coinsRedeemed: Number(preview.coinsRedeemed || 0),
+          coinDiscountInr: Number(preview.coinDiscountInr || 0),
+          couponCode: preview.appliedCoupon?.code || resolvedCouponCode || null,
+          couponId: preview.appliedCoupon?.couponId || null,
+          couponType: preview.appliedCoupon?.couponType || null,
+          couponFundingType: preview.appliedCoupon?.fundingType || null,
+          shippingAmount: preview.shipping,
+          shippingMode:
+            preview.shippingMethodCode ||
+            input.shippingMethodCode ||
+            intentSnapshot?.shippingMethodCode ||
+            'STANDARD',
+          isFirstOrder: (preview as any).isFirstOrder ?? false,
+          taxAmount: preview.tax,
+          finalAmount: preview.grandTotal,
+          paymentMethod: PaymentMethod.RAZORPAY,
+          paymentStatus: PaymentStatus.PAID,
+          razorpayOrderId,
+          razorpayPaymentId,
+          razorpaySignature,
+          items: availableItems.map((i: any) => ({
+            productId: i.productId,
+            variantId: i.variantId,
+            shopId: i.shopId || (i as any).shop?.id || null,
+            name: i.name,
+            sku: i.sku || i.productId,
+            price: i.price,
+            quantity: i.quantity,
+            total: i.subtotal,
+            compareAtPrice: i.compareAtPrice,
+            taxRate: i.taxRate,
+            taxAmount: i.taxAmount,
+          })),
+        },
+        { syncPostCommit: true },
       );
-
-      // 4. Create Database Order Atomically
-      const order = await OrderRepository.createOrderWithItems({
-        userId,
-        addressId: addressId || intentSnapshot?.addressId || '',
-        totalAmount: preview.subtotal,
-        discountAmount: preview.discount,
-        coinsRedeemed: Number(preview.coinsRedeemed || 0),
-        coinDiscountInr: Number(preview.coinDiscountInr || 0),
-        couponCode: preview.appliedCoupon?.code || resolvedCouponCode || null,
-        couponId: preview.appliedCoupon?.couponId || null,
-        couponType: preview.appliedCoupon?.couponType || null,
-        couponFundingType: preview.appliedCoupon?.fundingType || null,
-        shippingAmount: preview.shipping,
-        shippingMode: preview.shippingMethodCode || input.shippingMethodCode || 'STANDARD',
-        isFirstOrder: (preview as any).isFirstOrder ?? false,
-        taxAmount: preview.tax,
-        finalAmount: preview.grandTotal,
-        paymentMethod: PaymentMethod.RAZORPAY,
-        paymentStatus: PaymentStatus.PAID,
-        razorpayOrderId,
-        razorpayPaymentId,
-        razorpaySignature,
-        items: availableItems.map((i: any) => ({
-          productId: i.productId,
-          variantId: i.variantId,
-          shopId: i.shopId || (i as any).shop?.id || null,
-          name: i.name,
-          sku: i.sku || i.productId,
-          price: i.price,
-          quantity: i.quantity,
-          total: i.subtotal,
-          compareAtPrice: i.compareAtPrice,
-          taxRate: i.taxRate,
-          taxAmount: i.taxAmount,
-        })),
-      });
 
       // 5. Update PaymentIntent status to CAPTURED
       await PaymentIntentRepository.updateStatus(razorpayOrderId, 'CAPTURED', {
@@ -338,6 +374,7 @@ export class PaymentService {
         message: 'Payment verified and order placed successfully!',
         statusCode: 200,
         data: {
+          id: order?.id,
           orderId: order?.id,
           orderNumber: order?.orderNumber,
           finalAmount: order?.finalAmount,
@@ -391,47 +428,180 @@ export class PaymentService {
     const items = Array.isArray(intent.cartSnapshot) ? intent.cartSnapshot : [];
     const intentMeta = (intent.metadata as any) || {};
 
+    let resolvedPaymentId = razorpayPaymentId;
+    if (!resolvedPaymentId) {
+      try {
+        const rzp = getRazorpayInstance();
+        const payList: any = await rzp.orders.fetchPayments(razorpayOrderId);
+        const captured = (payList?.items || []).find((p: any) => p.status === 'captured');
+        if (captured?.id) {
+          resolvedPaymentId = captured.id;
+        }
+      } catch (rzpErr) {
+        console.warn('[ORPHAN_RECOVERY_FETCH_PAYMENT_WARN]', rzpErr);
+      }
+    }
+
     // 3. Fulfill Order using Immutable PaymentIntent Snapshot
-    const order = await OrderRepository.createOrderWithItems({
-      userId: intent.userId,
-      addressId: intent.addressId,
-      totalAmount: Number(intent.subtotal),
-      discountAmount: Number(intent.discountAmount),
-      coinsRedeemed: Number(intentMeta.coinsRedeemed || 0),
-      coinDiscountInr: Number(intentMeta.coinDiscountInr || 0),
-      couponCode: intent.couponCode || null,
-      shippingAmount: Number(intent.shippingAmount),
-      taxAmount: Number(intent.taxAmount),
-      finalAmount: Number(intent.finalAmount),
-      paymentMethod: PaymentMethod.RAZORPAY,
-      paymentStatus: PaymentStatus.PAID,
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature: razorpaySignature || intent.razorpaySignature || 'webhook_verified',
-      notes: 'Recovered via Razorpay Webhook from durable PaymentIntent snapshot',
-      items: items.map((i: any) => ({
-        productId: i.productId,
-        variantId: i.variantId,
-        shopId: i.shopId || (i as any).shop?.id || null,
-        name: i.name || 'Recovered Fashion Item',
-        sku: i.sku || i.productId || 'SKU-ITEM',
-        price: Number(i.price),
-        quantity: Number(i.quantity),
-        total: Number(i.subtotal || i.price * i.quantity),
-        compareAtPrice: i.compareAtPrice,
-        taxRate: i.taxRate,
-        taxAmount: i.taxAmount,
-      })),
-    });
+    const order = await OrderRepository.createOrderWithItems(
+      {
+        userId: intent.userId,
+        addressId: intent.addressId,
+        totalAmount: Number(intent.subtotal),
+        discountAmount: Number(intent.discountAmount),
+        coinsRedeemed: Number(intentMeta.coinsRedeemed || 0),
+        coinDiscountInr: Number(intentMeta.coinDiscountInr || 0),
+        couponCode: intent.couponCode || null,
+        shippingAmount: Number(intent.shippingAmount),
+        shippingMode: intent.shippingMethodCode || 'STANDARD',
+        taxAmount: Number(intent.taxAmount),
+        finalAmount: Number(intent.finalAmount),
+        paymentMethod: PaymentMethod.RAZORPAY,
+        paymentStatus: PaymentStatus.PAID,
+        razorpayOrderId,
+        razorpayPaymentId: resolvedPaymentId,
+        razorpaySignature: razorpaySignature || intent.razorpaySignature || 'webhook_verified',
+        notes: 'Recovered via Razorpay verification/webhook from PaymentIntent snapshot',
+        items: items.map((i: any) => ({
+          productId: i.productId,
+          variantId: i.variantId,
+          shopId: i.shopId || (i as any).shop?.id || null,
+          name: i.name || 'Recovered Fashion Item',
+          sku: i.sku || i.productId || 'SKU-ITEM',
+          price: Number(i.price),
+          quantity: Number(i.quantity),
+          total: Number(i.subtotal || i.price * i.quantity),
+          compareAtPrice: i.compareAtPrice,
+          taxRate: i.taxRate,
+          taxAmount: i.taxAmount,
+        })),
+      },
+      { syncPostCommit: true },
+    );
 
     // 4. Mark PaymentIntent as CAPTURED
     await PaymentIntentRepository.updateStatus(razorpayOrderId, 'CAPTURED', {
-      razorpayPaymentId,
+      razorpayPaymentId: resolvedPaymentId,
       razorpaySignature: razorpaySignature || 'webhook_verified',
       masterOrderId: order?.id,
     });
 
     return order;
+  }
+
+  /**
+   * Reconciles pending Razorpay PaymentIntents against the live Razorpay API.
+   * Recovers any payment that was captured on Razorpay (e.g., UPI drop-off) but lacks a DB Order.
+   */
+  static async reconcilePendingRazorpayPayments(options?: {
+    razorpayOrderId?: string;
+    userId?: string;
+  }): Promise<{
+    checkedCount: number;
+    recoveredCount: number;
+    recoveredOrders: Array<{
+      orderId: string;
+      orderNumber: string;
+      razorpayOrderId: string;
+      razorpayPaymentId: string;
+      finalAmount: number;
+    }>;
+  }> {
+    const { prisma } = await import('@/lib/prisma');
+    const razorpay = getRazorpayInstance();
+    const lookbackDate = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+
+    const pendingIntents = options?.razorpayOrderId
+      ? await prisma.paymentIntent.findMany({
+          where: { razorpayOrderId: options.razorpayOrderId },
+          take: 1,
+        })
+      : await prisma.paymentIntent.findMany({
+          where: {
+            status: 'PAYMENT_PENDING',
+            masterOrderId: null,
+            createdAt: { gte: lookbackDate },
+            ...(options?.userId ? { userId: options.userId } : {}),
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        });
+
+    const recoveredOrders: Array<{
+      orderId: string;
+      orderNumber: string;
+      razorpayOrderId: string;
+      razorpayPaymentId: string;
+      finalAmount: number;
+    }> = [];
+
+    for (const intent of pendingIntents) {
+      if (!intent.razorpayOrderId) continue;
+
+      // Already linked to an existing Order?
+      const existingOrder = await OrderRepository.findByRazorpayOrderId(intent.razorpayOrderId);
+      if (existingOrder) {
+        if (intent.status !== 'CAPTURED' || !intent.masterOrderId) {
+          await PaymentIntentRepository.updateStatus(intent.razorpayOrderId, 'CAPTURED', {
+            masterOrderId: existingOrder.id,
+          });
+        }
+        continue;
+      }
+
+      try {
+        const payRes: any = await razorpay.orders.fetchPayments(intent.razorpayOrderId);
+        const captured = (payRes?.items || []).find((p: any) => p.status === 'captured');
+        if (!captured?.id) continue;
+
+        const order = await this.recoverAndFulfillOrphanPayment(
+          intent.razorpayOrderId,
+          captured.id,
+          'api_reconciled',
+        );
+        if (order?.id) {
+          // Ensure PaymentTransaction carries actual Razorpay fee & method if captured
+          const existingTxn = await PaymentRepository.findByRazorpayPaymentId(captured.id);
+          const feeInr = (captured.fee || 0) / 100;
+          const taxInr = (captured.tax || 0) / 100;
+          const amtInr = (captured.amount || 0) / 100;
+          if (!existingTxn) {
+            await PaymentRepository.createTransaction({
+              orderId: order.id,
+              razorpayOrderId: intent.razorpayOrderId,
+              razorpayPaymentId: captured.id,
+              amount: amtInr,
+              currency: captured.currency || 'INR',
+              status: PaymentStatus.PAID,
+              method: captured.method || 'UPI',
+              gatewayFee: feeInr,
+              gatewayTax: taxInr,
+              netAmount: amtInr - feeInr,
+              gatewayFeeStatus: 'ACTUAL',
+              payload: captured,
+            }).catch(() => {});
+          }
+          recoveredOrders.push({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            razorpayOrderId: intent.razorpayOrderId,
+            razorpayPaymentId: captured.id,
+            finalAmount: Number(order.finalAmount),
+          });
+        }
+      } catch (err: any) {
+        console.warn(
+          `[RAZORPAY_RECONCILE_WARN] Order ${intent.razorpayOrderId}:`,
+          err?.message || err,
+        );
+      }
+    }
+
+    return {
+      checkedCount: pendingIntents.length,
+      recoveredCount: recoveredOrders.length,
+      recoveredOrders,
+    };
   }
 
   /**

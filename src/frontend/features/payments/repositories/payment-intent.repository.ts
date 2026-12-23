@@ -161,10 +161,15 @@ export class PaymentIntentRepository {
         },
       });
     } catch (err: any) {
-      // If already recorded (unique constraint), return existing
-      return await prisma.paymentWebhookEvent.findUnique({
-        where: { eventId: params.eventId },
-      });
+      // If already recorded (unique constraint) or table guard failed, recover safely
+      try {
+        return await prisma.paymentWebhookEvent.findUnique({
+          where: { eventId: params.eventId },
+        });
+      } catch {
+        console.warn('[WEBHOOK_EVENT_RECORD_WARN]', err?.message || err);
+        return null;
+      }
     }
   }
 
@@ -172,9 +177,14 @@ export class PaymentIntentRepository {
    * Checks if a webhook event ID has already been successfully processed.
    */
   static async isWebhookEventProcessed(eventId: string): Promise<boolean> {
-    const existing = await prisma.paymentWebhookEvent.findUnique({
-      where: { eventId },
-    });
-    return Boolean(existing && existing.status === 'PROCESSED');
+    try {
+      const existing = await prisma.paymentWebhookEvent.findUnique({
+        where: { eventId },
+      });
+      return Boolean(existing && existing.status === 'PROCESSED');
+    } catch (err: any) {
+      console.warn('[WEBHOOK_EVENT_LOOKUP_WARN]', err?.message || err);
+      return false;
+    }
   }
 }

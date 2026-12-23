@@ -88,6 +88,7 @@ export default function AdminOrdersPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [isReconciling, setIsReconciling] = useState(false);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -135,6 +136,39 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     fetchRealOrders();
   }, [fetchRealOrders]);
+
+  const handleReconcileRazorpay = async () => {
+    setIsReconciling(true);
+    try {
+      const token = useAdminAuthStore.getState().token;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/v1/payments/reconcile', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({}),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        const recoveredCount = json.data?.recoveredCount || 0;
+        const checkedCount = json.data?.checkedCount || 0;
+        if (recoveredCount > 0) {
+          toast(`✓ Recovered ${recoveredCount} captured Razorpay order(s)!`, 'success');
+          fetchRealOrders();
+        } else {
+          toast(`Checked ${checkedCount} pending payment(s) — all synced.`, 'info');
+        }
+      } else {
+        toast(json?.message || 'Failed to sync Razorpay payments.', 'error');
+      }
+    } catch {
+      toast('Network error syncing Razorpay payments.', 'error');
+    } finally {
+      setIsReconciling(false);
+    }
+  };
 
   const handleUpdateStatus = async (orderId: string, nextStatus: string) => {
     setUpdatingId(orderId);
@@ -192,6 +226,16 @@ export default function AdminOrdersPage() {
               {formatPrice(stats.totalRevenue)}
             </span>
           </div>
+
+          <button
+            onClick={handleReconcileRazorpay}
+            disabled={isReconciling}
+            className="px-3.5 py-2.5 bg-orange hover:bg-orange/90 text-white rounded-xl transition-colors cursor-pointer text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
+            title="Check & recover any captured Razorpay payments"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
+            {isReconciling ? 'Syncing...' : 'Sync Razorpay'}
+          </button>
 
           <button
             onClick={fetchRealOrders}
