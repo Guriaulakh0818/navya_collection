@@ -21,6 +21,33 @@ export interface BharatShipOrderDispatchResult {
   bharatshipResponse?: any;
 }
 
+function extractBharatShipOrderTracking(respData: any): {
+  awbCode: string | null;
+  courierName: string | null;
+} {
+  const awbRaw =
+    respData?.waybill ||
+    respData?.awb ||
+    respData?.awb_no ||
+    respData?.awbCode ||
+    respData?.data?.waybill ||
+    respData?.data?.awb ||
+    respData?.data?.awb_no ||
+    respData?.data?.awbCode ||
+    null;
+  const courierRaw =
+    respData?.courierName ||
+    respData?.courier_name ||
+    respData?.courier ||
+    respData?.data?.courierName ||
+    respData?.data?.courier_name ||
+    null;
+  return {
+    awbCode: awbRaw ? String(awbRaw) : null,
+    courierName: courierRaw ? String(courierRaw) : null,
+  };
+}
+
 /**
  * BharatShip Order Creation Service (POST /api/v1/create-order).
  */
@@ -53,10 +80,40 @@ export class BharatShipOrderService {
       }
 
       if (shipment.bharatshipOrderId) {
+        let currentShipment = shipment;
+        if (!shipment.awbCode && shipment.bharatshipResponse) {
+          const recovered = extractBharatShipOrderTracking(shipment.bharatshipResponse);
+          if (recovered.awbCode || recovered.courierName) {
+            currentShipment = await prisma.shipment.update({
+              where: { id: shipment.id },
+              data: {
+                ...(recovered.awbCode ? { awbCode: recovered.awbCode } : {}),
+                ...(recovered.courierName ? { courierName: recovered.courierName } : {}),
+              },
+              include: {
+                shop: { include: { pickupLocations: true } },
+                pickupLocation: true,
+                masterOrder: { include: { address: true, user: true } },
+                items: { include: { product: true, variant: true } },
+              },
+            });
+            if (shipment.vendorOrderId) {
+              await prisma.vendorOrder
+                .update({
+                  where: { id: shipment.vendorOrderId },
+                  data: {
+                    ...(recovered.awbCode ? { awbCode: recovered.awbCode } : {}),
+                    ...(recovered.courierName ? { courierName: recovered.courierName } : {}),
+                  },
+                })
+                .catch(() => {});
+            }
+          }
+        }
         return {
           success: true,
           message: 'Shipment is already registered with BharatShip.',
-          shipment,
+          shipment: currentShipment,
         };
       }
 
@@ -277,9 +334,7 @@ export class BharatShipOrderService {
           respData.data?.id ||
           shipment.shipmentNumber,
       );
-      const awbCode = respData.awb || respData.awb_no || respData.data?.awb || null;
-      const courierName =
-        respData.courier_name || respData.courier || respData.data?.courier_name || null;
+      const { awbCode, courierName } = extractBharatShipOrderTracking(respData);
 
       const updated = await prisma.shipment.update({
         where: { id: shipment.id },
@@ -614,10 +669,7 @@ export class BharatShipOrderService {
       const orderId = String(
         respData.order_id || respData.id || respData.data?.order_id || input.clientOrderId,
       );
-      const awbCode =
-        respData.awb || respData.awb_no || respData.data?.awb || respData.data?.awb_no || undefined;
-      const courierName =
-        respData.courier_name || respData.courier || respData.data?.courier_name || undefined;
+      const { awbCode, courierName } = extractBharatShipOrderTracking(respData);
 
       return {
         success: true,

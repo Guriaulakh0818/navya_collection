@@ -39,6 +39,45 @@ export class LabelService {
         (LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP' &&
           !activeShipment.shiprocketShipmentId);
 
+      // Backfill AWB/courier if BharatShip returned `waybill` / `courierName` in stored response
+      if (isBharatShip && !activeShipment.awbCode && activeShipment.bharatshipResponse) {
+        const stored: any = activeShipment.bharatshipResponse;
+        const recoveredAwb =
+          stored?.waybill ||
+          stored?.awb ||
+          stored?.awb_no ||
+          stored?.data?.waybill ||
+          stored?.data?.awb ||
+          null;
+        const recoveredCourier =
+          stored?.courierName ||
+          stored?.courier_name ||
+          stored?.courier ||
+          stored?.data?.courierName ||
+          null;
+        if (recoveredAwb) {
+          activeShipment = await prisma.shipment.update({
+            where: { id: activeShipment.id },
+            data: {
+              awbCode: String(recoveredAwb),
+              ...(recoveredCourier ? { courierName: String(recoveredCourier) } : {}),
+            },
+            include: { masterOrder: true },
+          });
+          if (activeShipment.vendorOrderId) {
+            await prisma.vendorOrder
+              .update({
+                where: { id: activeShipment.vendorOrderId },
+                data: {
+                  awbCode: String(recoveredAwb),
+                  ...(recoveredCourier ? { courierName: String(recoveredCourier) } : {}),
+                },
+              })
+              .catch(() => {});
+          }
+        }
+      }
+
       if (
         (isBharatShip && !activeShipment.awbCode) ||
         (!isBharatShip && (!activeShipment.shiprocketShipmentId || !activeShipment.awbCode))

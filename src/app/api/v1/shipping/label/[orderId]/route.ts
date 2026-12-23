@@ -388,6 +388,19 @@ export async function GET(
       download || preview || request.headers.get('accept')?.includes('text/html');
 
     if (isHtmlRequested) {
+      // Support raw PDF base64 data URIs returned directly by carrier APIs
+      if (result.data.labelUrl && result.data.labelUrl.startsWith('data:application/pdf;base64,')) {
+        const base64Data = result.data.labelUrl.slice('data:application/pdf;base64,'.length);
+        const pdfBuffer = Buffer.from(base64Data, 'base64');
+        return new NextResponse(pdfBuffer, {
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `inline; filename="shipping-label-${result.data.orderNumber}.pdf"`,
+            'Cache-Control': 'no-store, max-age=0',
+          },
+        });
+      }
+
       // If external PDF is available and not a dev fallback, redirect to external PDF
       if (
         result.data.labelUrl &&
