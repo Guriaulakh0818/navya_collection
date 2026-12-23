@@ -3,11 +3,14 @@
 import {
   CheckCircle2,
   Clock,
+  Eye,
+  MapPin,
   Package,
   RefreshCw,
   Search,
   ShieldCheck,
   Truck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -46,9 +49,14 @@ interface RealOrderData {
   } | null;
   items: {
     id: string;
+    productId?: string;
     name: string;
+    sku?: string;
+    size?: string;
+    color?: string;
     price: number;
     quantity: number;
+    total?: number;
     shopName: string;
     imageUrl?: string;
   }[];
@@ -89,6 +97,7 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<RealOrderData | null>(null);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -253,7 +262,7 @@ export default function AdminOrdersPage() {
           <div className="relative w-full sm:w-80">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <Input
-              placeholder="Search by order #, customer or mobile..."
+              placeholder="Search by order #, product, customer or mobile..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10 rounded-xl text-xs bg-slate-50 border-slate-200 focus:bg-white focus:border-orange font-semibold"
@@ -286,6 +295,9 @@ export default function AdminOrdersPage() {
                   Order Number
                 </th>
                 <th className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap">
+                  Products
+                </th>
+                <th className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap">
                   Customer Info
                 </th>
                 <th className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap">
@@ -304,13 +316,13 @@ export default function AdminOrdersPage() {
             <tbody className="divide-y divide-slate-200 bg-white">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500 font-medium">
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-500 font-medium">
                     Loading live orders ledger from database...
                   </td>
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500 font-medium">
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-500 font-medium">
                     No marketplace orders found matching your search.
                   </td>
                 </tr>
@@ -320,8 +332,53 @@ export default function AdminOrdersPage() {
                     <td className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap font-mono font-bold text-navy">
                       {order.orderNumber}
                       <span className="block text-[10px] text-slate-500 font-sans font-medium">
-                        {order.itemCount} item(s)
+                        {order.itemCount} item(s) • {order.paymentMethod}
                       </span>
+                    </td>
+
+                    <td
+                      className="px-4 py-3 border-r border-slate-200 min-w-[230px] max-w-[300px] cursor-pointer group"
+                      onClick={() => setSelectedOrder(order)}
+                      title="Click to inspect all ordered products & delivery details"
+                    >
+                      {order.items && order.items.length > 0 ? (
+                        <div className="space-y-1.5">
+                          {order.items.slice(0, 2).map((item) => (
+                            <div key={item.id} className="flex items-center gap-2.5">
+                              {item.imageUrl ? (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-50"
+                                />
+                              ) : (
+                                <div className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 text-slate-400">
+                                  <Package className="w-3.5 h-3.5" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[11px] font-bold text-navy truncate group-hover:text-orange transition-colors">
+                                  {item.name}
+                                </p>
+                                <p className="text-[10px] text-slate-500 font-medium truncate">
+                                  Qty: {item.quantity}
+                                  {item.size ? ` • Size: ${item.size}` : ''}
+                                  {item.color ? ` • ${item.color}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                          {order.items.length > 2 && (
+                            <span className="inline-block text-[10px] font-extrabold text-orange bg-orange/10 px-2 py-0.5 rounded-full">
+                              +{order.items.length - 2} more product(s)
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 italic">
+                          No product details
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5 border-r border-slate-200 whitespace-nowrap font-bold text-navy">
@@ -357,6 +414,16 @@ export default function AdminOrdersPage() {
 
                     <td className="px-4 py-3.5 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="rounded-xl text-xs font-bold text-slate-700 hover:text-navy hover:bg-slate-100 cursor-pointer"
+                          onClick={() => setSelectedOrder(order)}
+                          title="View Ordered Products & Details"
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          View
+                        </Button>
                         {NEXT_STATUS[order.orderStatus] && (
                           <Button
                             variant="outline"
@@ -390,6 +457,148 @@ export default function AdminOrdersPage() {
           </table>
         </div>
       </Card>
+
+      {/* Order Product & Address Details Modal */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedOrder(null)}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-orange block">
+                  Order Inspection
+                </span>
+                <h2 className="text-lg font-extrabold text-navy font-mono mt-0.5">
+                  {selectedOrder.orderNumber}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {new Date(selectedOrder.createdAt).toLocaleString('en-IN')} •{' '}
+                  <span className="font-bold text-navy">{selectedOrder.paymentMethod}</span> (
+                  {selectedOrder.paymentStatus})
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedOrder(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-navy hover:bg-slate-100 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Ordered Products List */}
+            <div className="space-y-2.5">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy">
+                Ordered Products ({selectedOrder.items?.length || 0})
+              </h3>
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
+                {(selectedOrder.items || []).map((item) => (
+                  <div key={item.id} className="p-3.5 flex items-center gap-3.5 bg-white">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 text-slate-400">
+                        <Package className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-navy">{item.name}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Store: <span className="font-semibold text-slate-700">{item.shopName}</span>
+                        {item.sku ? ` • SKU: ${item.sku}` : ''}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-navy">
+                          Qty: {item.quantity}
+                        </span>
+                        {item.size && (
+                          <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800">
+                            Size: {item.size}
+                          </span>
+                        )}
+                        {item.color && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800">
+                            Color: {item.color}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-extrabold font-mono text-navy">
+                        {formatPrice(item.total ?? item.price * item.quantity)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 font-mono">
+                        {formatPrice(item.price)} each
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Customer & Payment Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 p-4 bg-slate-50/70 space-y-1.5">
+                <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-orange" /> Customer & Delivery
+                </h4>
+                <p className="text-xs font-bold text-navy">{selectedOrder.customerName}</p>
+                <p className="text-xs text-slate-600 font-mono">{selectedOrder.customerPhone}</p>
+                <p className="text-xs text-slate-500">{selectedOrder.customerEmail}</p>
+                {selectedOrder.address && (
+                  <p className="text-xs text-slate-600 pt-1">
+                    {selectedOrder.address.fullAddress}, {selectedOrder.address.city},{' '}
+                    {selectedOrder.address.state} - {selectedOrder.address.pincode}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 p-4 bg-slate-50/70 space-y-1.5 text-xs">
+                <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-navy">
+                  Amount Summary
+                </h4>
+                <div className="flex justify-between text-slate-600">
+                  <span>Items Subtotal</span>
+                  <span className="font-mono font-semibold">
+                    {formatPrice(selectedOrder.totalAmount)}
+                  </span>
+                </div>
+                {selectedOrder.discountAmount > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Discount</span>
+                    <span className="font-mono font-semibold">
+                      -{formatPrice(selectedOrder.discountAmount)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-slate-600">
+                  <span>Shipping</span>
+                  <span className="font-mono font-semibold">
+                    {selectedOrder.shippingAmount > 0
+                      ? formatPrice(selectedOrder.shippingAmount)
+                      : 'FREE'}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-extrabold text-navy">
+                  <span>Grand Total</span>
+                  <span className="font-mono">
+                    {formatPrice(selectedOrder.finalAmount || selectedOrder.totalAmount)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

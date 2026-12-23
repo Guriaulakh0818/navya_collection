@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
         { user: { email: { contains: search, mode: 'insensitive' } } },
         { address: { fullName: { contains: search, mode: 'insensitive' } } },
         { address: { mobile: { contains: search, mode: 'insensitive' } } },
+        { items: { some: { name: { contains: search, mode: 'insensitive' } } } },
       ];
     }
 
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
           items: {
             include: {
               shop: { select: { id: true, name: true, slug: true } },
+              variant: { select: { size: true, color: true, sku: true, imageUrl: true } },
               product: {
                 select: {
                   name: true,
@@ -170,11 +172,16 @@ export async function GET(request: NextRequest) {
         : null,
       items: (o.items || []).map((item: any) => ({
         id: item.id,
+        productId: item.productId,
         name: item.name || item.product?.name || 'Product',
+        sku: item.variant?.sku || item.sku || undefined,
+        size: item.variant?.size || undefined,
+        color: item.variant?.color || undefined,
         price: Number(item.price || 0),
         quantity: item.quantity,
+        total: Number(item.total || Number(item.price || 0) * Number(item.quantity || 1)),
         shopName: item.shop?.name || 'JiivaaKart Boutique',
-        imageUrl: item.product?.images?.[0]?.imageUrl || undefined,
+        imageUrl: item.variant?.imageUrl || item.product?.images?.[0]?.imageUrl || undefined,
       })),
     }));
 
