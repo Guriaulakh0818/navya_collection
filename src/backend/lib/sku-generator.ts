@@ -149,7 +149,7 @@ export function generateVariantSku(
 /**
  * Concurrency-safe Shop Code generator.
  * Uses atomic DB sequence counter (`sku_sequences`) with name 'SHOP_ID'.
- * Generates permanent Shop Codes formatted as `NAVYA-SHOP-000001`, `NAVYA-SHOP-000002`, etc.
+ * Generates permanent Shop Codes formatted as `JIIVAA-SHOP-000001`, `JIIVAA-SHOP-000002`, etc.
  */
 export async function generateShopCode(
   txClient?: PrismaClient | Prisma.TransactionClient,
@@ -168,7 +168,7 @@ export async function generateShopCode(
     });
 
     const seqNum = seq.nextVal;
-    const formattedShopCode = `NAVYA-SHOP-${String(seqNum).padStart(6, '0')}`;
+    const formattedShopCode = `JIIVAA-SHOP-${String(seqNum).padStart(6, '0')}`;
 
     // Verify database uniqueness
     const existing = await client.shop.findFirst({
@@ -182,5 +182,5 @@ export async function generateShopCode(
   }
 
   // Fallback random collision-free Shop Code
-  return `NAVYA-SHOP-${Math.floor(100000 + Math.random() * 900000)}`;
+  return `JIIVAA-SHOP-${Math.floor(100000 + Math.random() * 900000)}`;
 }

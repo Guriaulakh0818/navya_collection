@@ -416,7 +416,7 @@ export async function PUT(req: Request) {
     // 3. Synchronize Primary Pickup Location
     let primaryPickup = shop.pickupLocations?.find((p) => p.isPrimary) || shop.pickupLocations?.[0];
     const contactName = resolvedContactPerson || data.name || 'Store Manager';
-    const shopCode = shop.shopCode || `NAVYA-SHOP-${shop.id.slice(-6).toUpperCase()}`;
+    const shopCode = shop.shopCode || `JIIVAA-SHOP-${shop.id.slice(-6).toUpperCase()}`;
     const locationCode = primaryPickup?.locationCode || `${shopCode}-PKP1`;
 
     if (primaryPickup) {

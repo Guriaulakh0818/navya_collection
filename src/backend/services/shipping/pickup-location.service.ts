@@ -908,7 +908,7 @@ export class PickupLocationService {
       throw new Error('Shop not found.');
     }
 
-    const shopCode = shop.shopCode || `NAVYA-SHOP-${shop.id.slice(-6).toUpperCase()}`;
+    const shopCode = shop.shopCode || `JIIVAA-SHOP-${shop.id.slice(-6).toUpperCase()}`;
     const nextIndex = (shop.pickupLocations?.length || 0) + 1;
     const locationCode = `${shopCode}-PKP${nextIndex}`;
 

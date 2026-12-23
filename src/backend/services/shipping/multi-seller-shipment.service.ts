@@ -147,7 +147,7 @@ export class MultiSellerShipmentService {
 
       // Freeze Seller Pickup Address Snapshot
       const pickupAddressSnapshot = {
-        shopName: shop?.name || 'Navya Partner Shop',
+        shopName: shop?.name || 'JiivaaKart Partner Shop',
         shopCode: shop?.shopCode || null,
         locationCode: pickupLocation?.locationCode || `${shop?.shopCode || 'SHOP'}-PKP1`,
         pickupLocationName: pickupLocation?.name || `${shop?.name || 'Shop'} Hub`,
@@ -609,7 +609,7 @@ export class MultiSellerShipmentService {
           payload,
         );
       } catch (postError: any) {
-        // If pickup location failed, retry with fallback 'Primary' or 'NAVYA-SHOP-000001'
+        // If pickup location failed, retry with fallback 'Primary' or 'JIIVAA-SHOP-000001'
         const errMsg = (postError.response?.data?.message || postError.message || '').toLowerCase();
         if (
           errMsg.includes('pickup') ||

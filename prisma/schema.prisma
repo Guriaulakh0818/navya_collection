@@ -1332,7 +1332,7 @@ model ShopReview {
 model PickupLocation {
   id                   String    @id @default(cuid())
   shopId               String
-  locationCode         String    @unique // e.g. NAVYA-SHOP-000001-PKP1
+  locationCode         String    @unique // e.g. JIIVAA-SHOP-000001-PKP1
   name                 String
   addressLine1         String
   addressLine2         String?
