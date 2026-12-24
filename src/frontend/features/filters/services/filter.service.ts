@@ -1,5 +1,8 @@
 import { Prisma } from '@prisma/client';
 
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
+
 import { FilterRepository } from '../repositories/filter.repository';
 import { ProductFilterQueryParams } from '../schemas/filter.schema';
 
@@ -250,10 +253,14 @@ export class FilterService {
           break;
       }
 
+      await ensureProductShowcaseSchema().catch(() => {});
+
       const [products, total] = await Promise.all([
         FilterRepository.filterProducts(where, skip, limit, orderBy),
         FilterRepository.countFilterProducts(where),
       ]);
+
+      const expandedProducts = expandProductsForStorefront(products as any[]);
 
       const totalPages = Math.ceil(total / limit) || 1;
       const hasNextPage = page < totalPages;
@@ -266,7 +273,7 @@ export class FilterService {
             ? 'Filtered products retrieved successfully.'
             : 'No products matched the filter criteria.',
         statusCode: 200,
-        data: products,
+        data: expandedProducts,
         meta: {
           page,
           limit,

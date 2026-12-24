@@ -22,11 +22,14 @@ export function ProductCard({ product }: ProductCardProps) {
   const discount = calculateDiscount(product.price, product.compareAtPrice);
   const primaryImage = product.images?.find((img) => img.isPrimary) || product.images?.[0];
   const defaultImageSrc =
+    (product as any)?.preselectedImageUrl ||
     (primaryImage as any)?.url ||
     (primaryImage as any)?.imageUrl ||
     (typeof primaryImage === 'string' ? primaryImage : undefined) ||
     (product as any)?.imageUrl ||
     (product as any)?.image;
+
+  const productHref = (product as any)?.showcaseHref || `/product/${product.slug}`;
 
   const imageSrc = hoveredImage || defaultImageSrc;
 
@@ -50,7 +53,7 @@ export function ProductCard({ product }: ProductCardProps) {
     <div className="group relative rounded-xl sm:rounded-2xl bg-brand-surface border border-brand-border shadow-card hover:shadow-premium transition-all duration-300 flex flex-col overflow-hidden">
       {/* Product Image Container */}
       <Link
-        href={`/product/${product.slug}`}
+        href={productHref}
         prefetch={true}
         className="relative aspect-[4/5] w-full overflow-hidden bg-white border-b border-slate-100 block cursor-pointer select-none"
       >
@@ -88,11 +91,6 @@ export function ProductCard({ product }: ProductCardProps) {
               className="text-[9px] px-1.5 py-0.5 font-black tracking-tight"
             />
           ) : null}
-          {(product.shop as any)?.hasGst === false && (product.shop as any)?.state ? (
-            <span className="text-[9px] px-1.5 py-0.5 rounded-md font-extrabold bg-amber-100/95 text-amber-900 border border-amber-300 shadow-2xs">
-              {(product.shop as any).state} Only
-            </span>
-          ) : null}
         </div>
 
         {/* Wishlist Button */}
@@ -107,7 +105,7 @@ export function ProductCard({ product }: ProductCardProps) {
       {/* Product Info */}
       <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between space-y-1.5 bg-white">
         <div>
-          <Link href={`/product/${product.slug}`} prefetch={true}>
+          <Link href={productHref} prefetch={true}>
             <h3 className="font-bold text-navy text-xs sm:text-sm group-hover:text-orange transition-colors line-clamp-1 leading-snug">
               {product.name}
             </h3>

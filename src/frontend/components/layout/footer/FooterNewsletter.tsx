@@ -48,8 +48,8 @@ export function FooterNewsletter() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-2 w-full max-w-full">
-      <div className="flex flex-col sm:flex-row gap-2 w-full max-w-full">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-1.5 w-full max-w-full">
+      <div className="flex flex-row gap-2 w-full max-w-full">
         <input
           type="email"
           value={email}
@@ -60,12 +60,12 @@ export function FooterNewsletter() {
           placeholder="Enter your email address"
           required
           disabled={loading}
-          className="w-full sm:flex-1 min-w-0 rounded-xl sm:rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs text-white placeholder:text-white/50 outline-none focus:border-orange focus:ring-2 focus:ring-orange/30 transition-all disabled:opacity-50"
+          className="flex-1 min-w-0 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs text-white placeholder:text-white/50 outline-none focus:border-orange focus:ring-2 focus:ring-orange/30 transition-all disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={loading}
-          className="w-full sm:w-auto rounded-xl sm:rounded-full bg-orange px-5 py-2.5 text-xs font-extrabold text-white hover:bg-orange-hover transition-colors shadow-sm shrink-0 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+          className="rounded-full bg-orange px-4 py-1.5 text-xs font-extrabold text-white hover:bg-orange-hover transition-colors shadow-sm shrink-0 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
         >
           {loading ? (
             <>

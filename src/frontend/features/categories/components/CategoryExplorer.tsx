@@ -319,9 +319,6 @@ export function CategoryExplorer({
                       <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-navy">
                         {section.title}
                       </h2>
-                      <span className="text-[11px] text-slate-400 font-medium">
-                        {section.items.length} items
-                      </span>
                     </div>
 
                     {/* 3-Column Variety Grid (Flipkart/Myntra/Meesho Style Pill Cards) */}

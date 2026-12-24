@@ -29,7 +29,6 @@ export const FeaturedShopsGrid = React.memo(function FeaturedShopsGrid({
           console.error('⚠️ FeaturedShopCard rendered without valid shopId or name:', shop);
         }
 
-        const productCount = shop._count?.products || 0;
         // Permanent luxury brand banner for all current and future boutique cards
         const bannerUrl = '/images/default-shop-banner.png';
         const isNavya =
@@ -94,9 +93,9 @@ export const FeaturedShopsGrid = React.memo(function FeaturedShopsGrid({
                   {shop.city || 'Hisar'}
                 </span>
 
-                <span className="flex items-center gap-1 font-extrabold text-slate-800">
+                <span className="flex items-center gap-1 font-extrabold text-orange">
                   <ShoppingBag className="w-3 h-3 text-orange" />
-                  {productCount} Items
+                  Visit Store →
                 </span>
               </div>
             </div>

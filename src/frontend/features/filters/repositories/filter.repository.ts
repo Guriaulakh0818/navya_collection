@@ -44,6 +44,9 @@ export class FilterRepository {
           isNewArrival: true,
           rating: true,
           reviewCount: true,
+          variantShowcaseMode: true,
+          boostSplitCount: true,
+          boostConfig: true,
           createdAt: true,
           category: {
             select: {
@@ -54,19 +57,24 @@ export class FilterRepository {
           },
           images: {
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-            take: 2,
+            take: 6,
           },
           variants: {
             where: { deletedAt: null, status: 'active' },
             select: {
               id: true,
+              name: true,
               sku: true,
               size: true,
               color: true,
               price: true,
+              compareAtPrice: true,
               stock: true,
               availableStock: true,
               stockStatus: true,
+              imageUrl: true,
+              showAsSeparateCard: true,
+              showcaseTitle: true,
               attributes: true,
             },
           },

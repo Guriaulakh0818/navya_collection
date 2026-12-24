@@ -1,11 +1,13 @@
 import { Prisma } from '@prisma/client';
 
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { prisma } from '@/lib/prisma';
 import {
   canSellerDeliverToState,
   getSellerDeliveryScope,
   isShopGstRegistered,
 } from '@/shared/utils/gst-eligibility';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
 import { ProductRepository } from '../repositories/product.repository';
 import {
@@ -115,6 +117,8 @@ export class ProductService {
         sortOrder,
       } = params;
 
+      await ensureProductShowcaseSchema().catch(() => {});
+
       const skip = (page - 1) * limit;
       const where: Prisma.ProductWhereInput = {};
 
@@ -216,19 +220,21 @@ export class ProductService {
           )
         : rawProducts;
 
-      const products = filteredByState.map((p: any) =>
-        p.shop
-          ? {
-              ...p,
-              shop: {
-                ...p.shop,
-                gstin: undefined,
-                sellerProfile: undefined,
-                hasGst: isShopGstRegistered(p.shop),
-                deliveryScope: getSellerDeliveryScope(p.shop),
-              },
-            }
-          : p,
+      const products = expandProductsForStorefront(
+        filteredByState.map((p: any) =>
+          p.shop
+            ? {
+                ...p,
+                shop: {
+                  ...p.shop,
+                  gstin: undefined,
+                  sellerProfile: undefined,
+                  hasGst: isShopGstRegistered(p.shop),
+                  deliveryScope: getSellerDeliveryScope(p.shop),
+                },
+              }
+            : p,
+        ),
       );
 
       const totalPages = Math.ceil(total / limit) || 1;

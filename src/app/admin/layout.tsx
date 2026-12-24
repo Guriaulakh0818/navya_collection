@@ -18,6 +18,7 @@ const navigation = [
   { name: 'Seller Approvals', href: '/admin/sellers', icon: 'sellers' },
   { name: 'Product Approvals', href: '/admin/products/approvals', icon: 'products' },
   { name: 'Products Catalog', href: '/admin/products', icon: 'products' },
+  { name: 'Variant & Stock Split', href: '/admin/products/variant-showcase', icon: 'layers' },
   { name: 'Orders', href: '/admin/orders', icon: 'orders' },
   { name: 'Returns & Replacements', href: '/admin/returns', icon: 'returns' },
   { name: 'Shipping & Logistics', href: '/admin/shipping', icon: 'shipping' },
@@ -155,6 +156,18 @@ function NavIcon({ type }: { type: string }) {
           strokeLinejoin="round"
           strokeWidth={2}
           d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+        />
+      </svg>
+    );
+  }
+  if (type === 'layers') {
+    return (
+      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"
         />
       </svg>
     );

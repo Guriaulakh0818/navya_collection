@@ -55,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setLocalUser(null);
           clearStore();
+          try {
+            useCartStore.getState().resetLocalCart();
+            useWishlistStore.getState().resetLocalWishlist();
+          } catch {}
         }
       } catch {
         setLocalUser(null);

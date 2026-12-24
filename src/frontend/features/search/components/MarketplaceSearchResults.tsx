@@ -382,7 +382,7 @@ export function MarketplaceSearchResults({
                   : 'border-transparent text-slate-500 hover:text-navy'
               }`}
             >
-              Products ({pagination.total})
+              Products
             </button>
             <button
               type="button"
@@ -396,7 +396,7 @@ export function MarketplaceSearchResults({
                   : 'border-transparent text-slate-500 hover:text-navy'
               }`}
             >
-              Shops & Stores ({shops.length})
+              Shops & Stores
             </button>
           </div>
         </div>
@@ -429,8 +429,7 @@ export function MarketplaceSearchResults({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="font-extrabold text-navy text-sm sm:text-base flex items-center gap-2">
-                      <ShoppingBag className="w-4 h-4 text-orange shrink-0" /> Products (
-                      {pagination.total})
+                      <ShoppingBag className="w-4 h-4 text-orange shrink-0" /> Products
                     </h3>
                     {activeQuery.trim() && (
                       <span className="text-[11px] font-semibold text-slate-500">
@@ -535,8 +534,7 @@ export function MarketplaceSearchResults({
               {shops.length > 0 && (
                 <div className="space-y-3 pt-2">
                   <h3 className="font-extrabold text-navy text-sm sm:text-base flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-orange shrink-0" /> Boutique Stores (
-                    {shops.length})
+                    <Building2 className="w-4 h-4 text-orange shrink-0" /> Boutique Stores
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {shops.map((shop: any) => (
@@ -577,8 +575,7 @@ export function MarketplaceSearchResults({
               {pagination.pages > 1 && (
                 <div className="p-3.5 sm:p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between text-xs text-slate-600 shadow-xs">
                   <span>
-                    Page <strong>{page}</strong> of <strong>{pagination.pages}</strong> (
-                    {pagination.total} Results)
+                    Page <strong>{page}</strong> of <strong>{pagination.pages}</strong>
                   </span>
                   <div className="flex gap-2">
                     <button

@@ -108,7 +108,7 @@ export function FeaturedBoutiquesSection({ shops }: FeaturedBoutiquesSectionProp
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <Link
-            href="/shop"
+            href="/shop?view=shops"
             className="text-[10px] sm:text-xs md:text-sm font-extrabold text-orange hover:text-orange-600 transition-colors flex items-center gap-0.5 sm:gap-1 shrink-0 whitespace-nowrap"
           >
             <span>View All Shops</span>
@@ -143,7 +143,6 @@ export function FeaturedBoutiquesSection({ shops }: FeaturedBoutiquesSectionProp
           className="lg:col-span-8 xl:col-span-9 flex items-stretch gap-4 overflow-x-auto scrollbar-none pb-2 pt-1 -mx-3 px-3 sm:mx-0 sm:px-0 snap-x snap-mandatory"
         >
           {sortedShops.map((shop, index) => {
-            const productCount = shop._count?.products || (shop.products?.length ?? 0);
             const isFollowed =
               followedShopIds.includes(shop.id) ||
               (shop.slug && followedShopIds.includes(shop.slug));
@@ -237,7 +236,7 @@ export function FeaturedBoutiquesSection({ shops }: FeaturedBoutiquesSectionProp
                     href={`/shop/${shop.slug}`}
                     className="w-full text-center py-2.5 px-3 bg-slate-50 hover:bg-orange text-navy-900 hover:text-white font-bold text-xs sm:text-sm rounded-xl border border-slate-200 hover:border-orange transition-all duration-200 block shadow-2xs mt-3"
                   >
-                    Explore {productCount > 0 ? `${productCount} Styles` : 'Collection'} →
+                    Explore Collection →
                   </Link>
                 </div>
               </div>
@@ -277,7 +276,7 @@ export function FeaturedBoutiquesSection({ shops }: FeaturedBoutiquesSectionProp
                 cities.
               </p>
               <Link
-                href="/shop"
+                href="/shop?view=shops"
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange hover:bg-orange-600 text-white text-xs sm:text-sm font-bold shadow-md transition-colors mt-2 w-fit"
               >
                 <span>Browse All Partner Boutiques</span>

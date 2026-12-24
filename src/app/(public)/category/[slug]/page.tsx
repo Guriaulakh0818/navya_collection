@@ -288,9 +288,6 @@ export default async function CategoryPage({ params }: Props) {
             <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight">
               {category.name}
             </h1>
-            <span className="text-xs sm:text-sm font-semibold text-slate-500">
-              ({allProducts.length} items)
-            </span>
           </div>
           {category.description && (
             <p className="text-xs text-slate-500 max-w-xl line-clamp-1 hidden sm:block">

@@ -2,12 +2,14 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { generateShopJsonLdSchemas, generateShopMetadata, JsonLd } from '@/features/seo';
 import { ShopProfileStorefront } from '@/frontend/features/shop/components/ShopProfileStorefront';
 import { prisma } from '@/lib/prisma';
 import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
 export const revalidate = 300; // Incremental Static Revalidation (ISR) every 5 minutes
 export const dynamicParams = true;
@@ -41,6 +43,7 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
   if (!cleanSlug) return null;
 
   try {
+    await ensureProductShowcaseSchema().catch(() => {});
     const shop = await prisma.shop.findFirst({
       where: {
         OR: [{ slug: { equals: cleanSlug, mode: 'insensitive' } }, { id: cleanSlug }],
@@ -97,13 +100,16 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
         stock: true,
         rating: true,
         reviewCount: true,
+        variantShowcaseMode: true,
+        boostSplitCount: true,
+        boostConfig: true,
         images: {
           select: {
             imageUrl: true,
             altText: true,
           },
           orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-          take: 2,
+          take: 6,
         },
         variants: {
           where: { deletedAt: null },
@@ -118,9 +124,11 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
             stock: true,
             availableStock: true,
             imageUrl: true,
+            showAsSeparateCard: true,
+            showcaseTitle: true,
           },
           orderBy: { createdAt: 'asc' },
-          take: 10,
+          take: 12,
         },
         category: {
           select: {
@@ -159,35 +167,42 @@ const getApprovedShopBySlug = cache(async (slug: string) => {
         hasGst: isShopGstRegistered(shop),
         deliveryScope: getSellerDeliveryScope(shop),
       },
-      products: diversifyProductOrder(
-        products.map((p) => ({
-          id: p.id,
-          name: p.name,
-          slug: p.slug,
-          sku: p.sku,
-          price: Number(p.price || 0),
-          compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
-          stock: p.stock || 0,
-          variants: (p.variants || []).map((v) => ({
-            id: v.id,
-            name: v.name || null,
-            sku: v.sku || '',
-            size: v.size || null,
-            color: v.color || null,
-            price: v.price != null ? Number(v.price) : Number(p.price || 0),
-            compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
-            stock: Number(v.availableStock ?? v.stock ?? 0),
-            availableStock: Number(v.availableStock ?? v.stock ?? 0),
-            imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+      products: expandProductsForStorefront(
+        diversifyProductOrder(
+          products.map((p: any) => ({
+            id: p.id,
+            name: p.name,
+            slug: p.slug,
+            sku: p.sku,
+            price: Number(p.price || 0),
+            compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
+            stock: p.stock || 0,
+            variantShowcaseMode: p.variantShowcaseMode || 'NONE',
+            boostSplitCount: Number(p.boostSplitCount || 1),
+            boostConfig: p.boostConfig || null,
+            variants: (p.variants || []).map((v: any) => ({
+              id: v.id,
+              name: v.name || null,
+              sku: v.sku || '',
+              size: v.size || null,
+              color: v.color || null,
+              price: v.price != null ? Number(v.price) : Number(p.price || 0),
+              compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+              stock: Number(v.availableStock ?? v.stock ?? 0),
+              availableStock: Number(v.availableStock ?? v.stock ?? 0),
+              imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+              showAsSeparateCard: Boolean(v.showAsSeparateCard),
+              showcaseTitle: v.showcaseTitle || null,
+            })),
+            rating: p.rating || 0,
+            reviewCount: p.reviewCount || 0,
+            images: (p.images || []).map((img: any) => ({
+              ...img,
+              imageUrl: optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl,
+            })),
+            category: p.category,
           })),
-          rating: p.rating || 0,
-          reviewCount: p.reviewCount || 0,
-          images: (p.images || []).map((img) => ({
-            ...img,
-            imageUrl: optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl,
-          })),
-          category: p.category,
-        })),
+        ),
       ),
       categories,
     };

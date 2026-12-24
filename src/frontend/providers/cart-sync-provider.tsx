@@ -122,14 +122,11 @@ export function CartSyncProvider({ children }: { children: React.ReactNode }) {
       }
     } else {
       hasMergedRef.current = false;
-      if (wasAuthRef.current) {
-        wasAuthRef.current = false;
-        useCartStore.getState().resetLocalCart();
-        useWishlistStore.getState().resetLocalWishlist();
-      } else {
-        useCartStore.getState().setGuestMode(true);
-        useWishlistStore.getState().setGuestMode(true);
-      }
+      wasAuthRef.current = false;
+      // Clear any persisted localStorage cart/wishlist whenever the user is unauthenticated
+      // so stale items from expired or logged-out sessions never appear while logged out.
+      useCartStore.getState().resetLocalCart();
+      useWishlistStore.getState().resetLocalWishlist();
     }
   }, [isAuthenticated, isLoading]);
 

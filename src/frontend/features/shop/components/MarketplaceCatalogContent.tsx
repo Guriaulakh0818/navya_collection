@@ -18,7 +18,7 @@ import {
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
@@ -157,6 +157,7 @@ export function MarketplaceCatalogContent({
   serverNow,
 }: MarketplaceCatalogContentProps = {}) {
   const hasInitialData = Array.isArray(initialShops) && Array.isArray(initialProducts);
+  const router = useRouter();
   const [referenceNow] = useState<number>(() => serverNow ?? Date.now());
   const [isMounted, setIsMounted] = useState<boolean>(false);
   const [urlParams, setUrlParams] = useState<MarketplaceCatalogInitialParams>(() =>
@@ -197,6 +198,24 @@ export function MarketplaceCatalogContent({
     setSortBy(resolveSortFromParams(next.sort, next.filter));
     setActiveView(resolveViewFromParam(next.view));
   }, []);
+
+  const handleSwitchView = useCallback(
+    (nextView: 'products' | 'shops') => {
+      setActiveView(nextView);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('tab');
+        if (nextView === 'shops') {
+          url.searchParams.set('view', 'shops');
+        } else {
+          url.searchParams.delete('view');
+        }
+        const qs = url.searchParams.toString();
+        router.replace(qs ? `${url.pathname}?${qs}` : url.pathname, { scroll: false });
+      }
+    },
+    [router],
+  );
 
   // 1. Confirm client mount for interactive store state (avoid SSR/client hydration mismatch)
   useEffect(() => {
@@ -668,13 +687,6 @@ export function MarketplaceCatalogContent({
               {headerInfo.icon && <headerInfo.icon className="w-5 h-5 text-orange shrink-0" />}
               <span>{headerInfo.title}</span>
             </h1>
-            <span className="text-xs sm:text-sm font-semibold text-slate-500">
-              (
-              {activeView === 'products'
-                ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'}`
-                : `${filteredShops.length} verified boutiques`}
-              )
-            </span>
             {headerInfo.badgeLabel && (
               <Link
                 href="/shop"
@@ -715,7 +727,8 @@ export function MarketplaceCatalogContent({
             {/* View Switcher Tabs */}
             <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start md:self-auto">
               <button
-                onClick={() => setActiveView('products')}
+                type="button"
+                onClick={() => handleSwitchView('products')}
                 className={`px-4 py-2 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
                   activeView === 'products'
                     ? 'bg-white text-navy shadow-sm'
@@ -723,10 +736,11 @@ export function MarketplaceCatalogContent({
                 }`}
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
-                All Products ({products.length})
+                All Products
               </button>
               <button
-                onClick={() => setActiveView('shops')}
+                type="button"
+                onClick={() => handleSwitchView('shops')}
                 className={`px-4 py-2 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer ${
                   activeView === 'shops'
                     ? 'bg-white text-navy shadow-sm'
@@ -734,7 +748,7 @@ export function MarketplaceCatalogContent({
                 }`}
               >
                 <Store className="w-3.5 h-3.5" />
-                Partner Shops ({shops.length})
+                Partner Shops
               </button>
             </div>
           </div>
@@ -881,13 +895,15 @@ export function MarketplaceCatalogContent({
                     : false;
                   const isNew = Boolean(product.isNewArrival || isRecent);
 
+                  const productHref = (product as any).showcaseHref || `/product/${product.slug}`;
+
                   return (
                     <div
-                      key={product.id}
+                      key={(product as any).showcaseKey || product.id}
                       className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                     >
                       <Link
-                        href={`/product/${product.slug}`}
+                        href={productHref}
                         className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none block"
                       >
                         {product.images?.[0]?.imageUrl ? (
@@ -925,7 +941,7 @@ export function MarketplaceCatalogContent({
 
                       <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
                         <div>
-                          <Link href={`/product/${product.slug}`}>
+                          <Link href={productHref}>
                             <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
                               {product.name}
                             </h3>
@@ -997,11 +1013,6 @@ export function MarketplaceCatalogContent({
             ) : sortedShops.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {sortedShops.map((shop, index) => {
-                  const productCount =
-                    shop._count?.products ||
-                    products.filter((p) => p.shopId === shop.id).length ||
-                    0;
-
                   const isFollowed =
                     followedShopIds.includes(shop.id) ||
                     (shop.slug && followedShopIds.includes(shop.slug));
@@ -1056,11 +1067,6 @@ export function MarketplaceCatalogContent({
                               <ShieldCheck className="w-3 h-3 text-emerald-600" />
                               VERIFIED SHOP
                             </span>
-                            {shop.hasGst === false && shop.state && (
-                              <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-                                {shop.state} Only
-                              </span>
-                            )}
                           </div>
                         </div>
 
@@ -1090,9 +1096,9 @@ export function MarketplaceCatalogContent({
                             </span>
                           ) : null}
 
-                          <span className="flex items-center gap-1 font-bold text-slate-900">
+                          <span className="flex items-center gap-1 font-bold text-orange group-hover:translate-x-0.5 transition-transform">
                             <ShoppingBag className="w-3.5 h-3.5 text-orange" />
-                            {productCount} Items
+                            Visit Store →
                           </span>
                         </div>
                       </div>

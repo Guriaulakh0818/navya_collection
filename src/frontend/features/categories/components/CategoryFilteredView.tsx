@@ -1253,15 +1253,6 @@ export function CategoryFilteredView({
                   }`}
                 >
                   <span>{opt.label}</span>
-                  {opt.count > 0 && (
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'
-                      }`}
-                    >
-                      {opt.count}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -1430,7 +1421,7 @@ export function CategoryFilteredView({
           </button>
 
           <p className="text-xs sm:text-sm text-slate-600 font-medium">
-            Showing <strong className="text-navy">{filteredProducts.length}</strong> products
+            Explore Collection
             {activeFilterCount > 0 && (
               <span className="text-orange font-bold"> ({activeFilterCount} active filters)</span>
             )}
@@ -2329,9 +2320,6 @@ export function CategoryFilteredView({
                             {shop.name}
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-400 font-medium shrink-0">
-                          ({shop.count})
-                        </span>
                       </label>
                     );
                   })}
@@ -2596,7 +2584,7 @@ export function CategoryFilteredView({
           {filteredProducts.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5">
               {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard key={(product as any).showcaseKey || product.id} product={product} />
               ))}
             </div>
           ) : (
@@ -2964,7 +2952,6 @@ export function CategoryFilteredView({
                         <span className={checked ? 'font-bold text-navy' : 'text-slate-700'}>
                           {shop.name}
                         </span>
-                        <span className="text-slate-400">({shop.count})</span>
                       </label>
                     );
                   })}

@@ -30,19 +30,10 @@ export function CategoryCard({ category }: CategoryCardProps) {
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
           <div className="absolute bottom-0 left-0 right-0 p-4 text-white">
             <h3 className="font-heading text-xl">{category.name}</h3>
-            {typeof category.productCount === 'number' && (
-              <p className="text-sm text-white/80">{category.productCount} products</p>
-            )}
           </div>
-          {category.productCount !== undefined && (
-            <Badge
-              className={`absolute top-3 right-3 backdrop-blur-md font-bold text-xs shadow-xs ${
-                category.productCount === 0
-                  ? 'bg-orange text-white hover:bg-orange/90'
-                  : 'bg-white/20 text-white hover:bg-white/30'
-              }`}
-            >
-              {category.productCount === 0 ? 'Coming Soon ✨' : `${category.productCount} items`}
+          {category.productCount === 0 && (
+            <Badge className="absolute top-3 right-3 backdrop-blur-md font-bold text-xs shadow-xs bg-orange text-white hover:bg-orange/90">
+              Coming Soon ✨
             </Badge>
           )}
         </div>

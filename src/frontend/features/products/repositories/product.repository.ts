@@ -70,7 +70,7 @@ export class ProductRepository {
             },
           },
           images: {
-            take: 2,
+            take: 6,
             orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
           },
           variants: {

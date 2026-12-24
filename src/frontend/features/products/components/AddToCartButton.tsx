@@ -33,9 +33,16 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
     return items.filter((item) => item.productId === product.id);
   }, [items, product?.id, mounted]);
 
-  // Target variant resolution: prefer variant already in cart; otherwise first in-stock variant
+  // Target variant resolution: prefer explicitly showcased variant, then variant already in cart, else first in-stock
   const defaultVariant = useMemo(() => {
     if (!product?.variants || product.variants.length === 0) return null;
+    const preselectedId = (product as any).preselectedVariantId;
+    if (preselectedId) {
+      const explicit = product.variants.find((v) => v.id === preselectedId);
+      if (explicit && Number((explicit as any).availableStock ?? explicit.stock ?? 0) > 0) {
+        return explicit;
+      }
+    }
     for (const ci of matchingCartItems) {
       if (ci.variantId) {
         const match = product.variants.find((v) => v.id === ci.variantId);
@@ -46,7 +53,7 @@ export function AddToCartButton({ product, className, disabled, compact }: AddTo
       product.variants.find((v) => Number((v as any).availableStock ?? v.stock ?? 0) > 0) ||
       product.variants[0]
     );
-  }, [product?.variants, matchingCartItems]);
+  }, [product, matchingCartItems]);
 
   const cartItem = useMemo(() => {
     if (matchingCartItems.length === 0) return undefined;

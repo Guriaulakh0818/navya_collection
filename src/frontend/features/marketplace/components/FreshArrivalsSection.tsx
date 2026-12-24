@@ -111,12 +111,15 @@ export function FreshArrivalsSection({ products }: FreshArrivalsSectionProps) {
 
           return (
             <div
-              key={p.id}
+              key={(p as any).showcaseKey || p.id}
               className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl overflow-hidden hover:border-orange/60 hover:shadow-lg transition-all duration-300 shadow-xs flex flex-col justify-between w-[180px] xs:w-[200px] sm:w-[220px] md:w-[240px] shrink-0 snap-start group"
             >
               {/* Product Image Container with NEW Badge */}
               <div className="aspect-square bg-white border-b border-slate-100 relative overflow-hidden select-none">
-                <Link href={`/product/${p.slug}`} className="block w-full h-full">
+                <Link
+                  href={(p as any).showcaseHref || `/product/${p.slug}`}
+                  className="block w-full h-full"
+                >
                   <Image
                     src={imageSrc}
                     alt={p.name}
@@ -145,7 +148,7 @@ export function FreshArrivalsSection({ products }: FreshArrivalsSectionProps) {
               {/* Info & Add to Cart */}
               <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
                 <div>
-                  <Link href={`/product/${p.slug}`}>
+                  <Link href={(p as any).showcaseHref || `/product/${p.slug}`}>
                     <h3 className="font-extrabold text-navy-900 text-xs sm:text-sm group-hover:text-orange transition-colors line-clamp-1">
                       {p.name}
                     </h3>

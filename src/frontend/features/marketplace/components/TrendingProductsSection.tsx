@@ -128,12 +128,15 @@ export function TrendingProductsSection({ products }: TrendingProductsSectionPro
 
             return (
               <div
-                key={p.id}
+                key={(p as any).showcaseKey || p.id}
                 className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl overflow-hidden hover:border-orange/60 hover:shadow-lg transition-all duration-300 shadow-xs flex flex-col justify-between w-[200px] xs:w-[220px] sm:w-[240px] shrink-0 snap-start group"
               >
                 {/* Product Image Container with Badges */}
                 <div className="aspect-square bg-white border-b border-slate-100 relative overflow-hidden select-none">
-                  <Link href={`/product/${p.slug}`} className="block w-full h-full">
+                  <Link
+                    href={(p as any).showcaseHref || `/product/${p.slug}`}
+                    className="block w-full h-full"
+                  >
                     <Image
                       src={imageSrc}
                       alt={p.name}
@@ -175,7 +178,7 @@ export function TrendingProductsSection({ products }: TrendingProductsSectionPro
                 {/* Product Info & CTA */}
                 <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
                   <div>
-                    <Link href={`/product/${p.slug}`}>
+                    <Link href={(p as any).showcaseHref || `/product/${p.slug}`}>
                       <h3 className="font-extrabold text-navy-900 text-xs sm:text-sm group-hover:text-orange transition-colors line-clamp-1">
                         {p.name}
                       </h3>

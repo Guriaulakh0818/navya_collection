@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { CouponInputCard } from '@/features/coupons/components/CouponInputCard';
 import { groupCartItemsByShop } from '@/frontend/features/cart/utils/group-cart-by-shop';
+import { useAuth } from '@/providers/auth-provider';
 import { useCartStore } from '@/stores';
 import { formatPrice } from '@/utils/format-price';
 
@@ -29,7 +30,9 @@ type MiniCartDrawerProps = {
 };
 
 export function MiniCartDrawer({ open, onClose }: MiniCartDrawerProps) {
-  const items = useCartStore((s) => s.items);
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const rawItems = useCartStore((s) => s.items);
+  const items = !isAuthLoading && isAuthenticated ? rawItems : [];
   const removeItem = useCartStore((s) => s.removeItem);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
   const clearCart = useCartStore((s) => s.clearCart);
@@ -39,10 +42,10 @@ export function MiniCartDrawer({ open, onClose }: MiniCartDrawerProps) {
   const setAppliedCoupon = useCartStore((s) => s.setAppliedCoupon);
 
   useEffect(() => {
-    if (open) {
+    if (open && isAuthenticated && items.length > 0) {
       validateCart();
     }
-  }, [open, validateCart]);
+  }, [open, isAuthenticated, items.length, validateCart]);
 
   const shopGroups = groupCartItemsByShop(items);
   const availableItems = items.filter((item) => item.isAvailable !== false);

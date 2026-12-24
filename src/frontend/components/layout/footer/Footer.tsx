@@ -16,77 +16,84 @@ export function Footer() {
   const hostname = useCurrentHostname();
   const storefrontHref = (path: string) => resolveStorefrontHref(path, hostname);
 
-  return (
-    <footer className="bg-navy-900 text-white pt-10 sm:pt-12 pb-8 border-t border-navy-800 overflow-hidden">
-      <div className="mx-auto max-w-[1440px] px-4 md:px-6">
-        {/* Main Footer Content */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 pb-8 sm:pb-12">
-          {/* Brand Info - Hidden on mobile, visible on sm+ */}
-          <div className="hidden sm:block sm:col-span-2 lg:col-span-4 space-y-4">
-            <Link href={storefrontHref('/')} className="inline-flex items-center gap-3 group mb-2">
-              <div className="relative w-10 h-10 rounded-full overflow-hidden border border-white/20 shadow-xs shrink-0 bg-white">
-                <Image
-                  src={BRAND_ASSETS.monogram}
-                  alt="JiivaaKart"
-                  fill
-                  className="object-contain p-1"
-                />
-              </div>
+  const policyLinks = [
+    { href: storefrontHref('/privacy-policy'), label: 'Privacy Policy' },
+    { href: storefrontHref('/terms-and-conditions'), label: 'Terms' },
+    { href: storefrontHref('/shipping-policy'), label: 'Shipping' },
+    { href: storefrontHref('/return-policy'), label: 'Returns' },
+    { href: storefrontHref('/cancellation-policy'), label: 'Cancellation' },
+    { href: '/seller-agreement', label: 'Seller Agreement' },
+  ];
 
-              <div className="flex flex-col leading-none">
-                <span className="font-heading text-xl font-bold tracking-wider text-white uppercase">
-                  JIIVAAKART
+  return (
+    <footer className="bg-navy-900 text-white pt-6 sm:pt-7 pb-4 border-t border-navy-800 overflow-hidden">
+      <div className="mx-auto max-w-[1440px] px-4 md:px-6">
+        {/* Compact Main Footer Grid (~55% reduced vertical footprint) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-5 sm:gap-6 pb-4 sm:pb-5">
+          {/* Col 1: Brand + Inline Contact + Follow Us (Hidden on narrow mobile, compact strip below) */}
+          <div className="hidden sm:flex sm:col-span-2 lg:col-span-4 flex-col justify-between space-y-2.5">
+            <div className="space-y-2">
+              <Link href={storefrontHref('/')} className="inline-flex items-center gap-2.5 group">
+                <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 shadow-xs shrink-0 bg-white">
+                  <Image
+                    src={BRAND_ASSETS.monogram}
+                    alt="JiivaaKart"
+                    fill
+                    className="object-contain p-0.5"
+                  />
+                </div>
+                <div className="flex flex-col leading-none">
+                  <span className="font-heading text-base font-bold tracking-wider text-white uppercase">
+                    JIIVAAKART
+                  </span>
+                  <span className="font-heading text-[9px] font-extrabold tracking-[0.18em] text-orange uppercase mt-0.5">
+                    STYLE THAT SPEAKS
+                  </span>
+                </div>
+              </Link>
+
+              <p className="text-[11px] text-white/70 leading-snug max-w-sm">
+                Connecting shoppers across India with verified local boutiques &amp; designer
+                stores.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/80">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-orange shrink-0" />
+                  <span>India</span>
                 </span>
-                <span className="font-heading text-[10px] font-extrabold tracking-[0.2em] text-orange uppercase mt-0.5">
-                  STYLE THAT SPEAKS
-                </span>
-              </div>
-            </Link>
-            <p className="text-xs text-white/70 leading-relaxed max-w-sm">
-              JiivaaKart is a fashion marketplace connecting customers across India with verified
-              local clothing stores, designer boutiques, and regional apparel creators.
-            </p>
-            <div className="pt-2 space-y-2 text-xs text-white/80">
-              <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-orange shrink-0" />
-                <span>India | jiivaakart.com</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-orange shrink-0" />
                 <a
                   href="tel:+919053883125"
-                  className="hover:text-orange transition-colors hover:underline"
+                  className="inline-flex items-center gap-1 hover:text-orange transition-colors"
                 >
-                  Customer Care: +91 9053883125
+                  <Phone className="h-3.5 w-3.5 text-orange shrink-0" />
+                  <span>+91 9053883125</span>
                 </a>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-orange shrink-0" />
                 <a
                   href="mailto:helpdesk@jiivaakart.com"
-                  className="truncate hover:text-orange transition-colors hover:underline"
+                  className="inline-flex items-center gap-1 truncate hover:text-orange transition-colors"
                 >
-                  helpdesk@jiivaakart.com
+                  <Mail className="h-3.5 w-3.5 text-orange shrink-0" />
+                  <span>helpdesk@jiivaakart.com</span>
                 </a>
               </div>
             </div>
 
-            <div className="pt-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/50 mb-2.5">
-                Follow Us
-              </p>
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/50 shrink-0">
+                Follow
+              </span>
               <FooterSocial />
             </div>
           </div>
 
-          {/* Categories & Policies - 1 line (2 columns side-by-side) on mobile */}
-          <div className="col-span-1 sm:col-span-2 lg:col-span-4 grid grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
-            {/* Categories */}
+          {/* Col 2: Quick Categories & Company (Compact 2-column grid, 5 rows max) */}
+          <div className="col-span-1 sm:col-span-1 lg:col-span-4 grid grid-cols-2 gap-4 sm:gap-5">
             <div>
-              <h4 className="font-heading text-sm font-bold text-white tracking-normal mb-3 sm:mb-4">
-                Categories
+              <h4 className="font-heading text-xs font-bold uppercase tracking-wider text-white/90 mb-2">
+                Shop
               </h4>
-              <ul className="space-y-2 sm:space-y-2.5 text-xs text-white/80">
+              <ul className="space-y-1 text-xs text-white/75">
                 <li>
                   <Link
                     href={storefrontHref('/category/women')}
@@ -108,7 +115,7 @@ export function Footer() {
                     href={storefrontHref('/category/kids')}
                     className="hover:text-orange transition-colors"
                   >
-                    Kids&apos; Fashion &amp; Baby
+                    Kids &amp; Baby
                   </Link>
                 </li>
                 <li>
@@ -121,21 +128,20 @@ export function Footer() {
                 </li>
                 <li>
                   <Link
-                    href={storefrontHref('/shop')}
+                    href={storefrontHref('/shop?view=shops')}
                     className="hover:text-orange transition-colors"
                   >
-                    Boutique Stores &amp; Artisans
+                    Partner Boutiques
                   </Link>
                 </li>
               </ul>
             </div>
 
-            {/* Company & Policies */}
             <div>
-              <h4 className="font-heading text-sm font-bold text-white tracking-normal mb-3 sm:mb-4">
-                Company &amp; Policies
+              <h4 className="font-heading text-xs font-bold uppercase tracking-wider text-white/90 mb-2">
+                Explore
               </h4>
-              <ul className="space-y-2 sm:space-y-2.5 text-xs text-white/80">
+              <ul className="space-y-1 text-xs text-white/75">
                 <li>
                   <Link
                     href={storefrontHref('/about')}
@@ -149,15 +155,7 @@ export function Footer() {
                     href={storefrontHref('/blog')}
                     className="hover:text-orange transition-colors"
                   >
-                    Blog &amp; Style Journal
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href={storefrontHref('/contact')}
-                    className="hover:text-orange transition-colors"
-                  >
-                    Contact Us
+                    Style Journal
                   </Link>
                 </li>
                 <li>
@@ -170,99 +168,84 @@ export function Footer() {
                     href={storefrontHref('/faq')}
                     className="hover:text-orange transition-colors"
                   >
-                    FAQ &amp; Help Center
+                    FAQ &amp; Help
                   </Link>
                 </li>
                 <li>
                   <Link
-                    href={storefrontHref('/shipping-policy')}
+                    href={storefrontHref('/contact')}
                     className="hover:text-orange transition-colors"
                   >
-                    Shipping &amp; Delivery
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href={storefrontHref('/return-policy')}
-                    className="hover:text-orange transition-colors"
-                  >
-                    Return &amp; Refund Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href={storefrontHref('/privacy-policy')}
-                    className="hover:text-orange transition-colors"
-                  >
-                    Privacy Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/seller-agreement" className="hover:text-orange transition-colors">
-                    Seller Agreement
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href={storefrontHref('/cancellation-policy')}
-                    className="hover:text-orange transition-colors"
-                  >
-                    Cancellation Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href={storefrontHref('/terms-and-conditions')}
-                    className="hover:text-orange transition-colors"
-                  >
-                    Terms of Service
+                    Contact Us
                   </Link>
                 </li>
               </ul>
             </div>
           </div>
 
-          {/* Newsletter */}
-          <div className="col-span-1 sm:col-span-2 lg:col-span-4 space-y-4">
+          {/* Col 3: Compact VIP Club + Inline AI Row + Mobile Social */}
+          <div className="col-span-1 sm:col-span-1 lg:col-span-4 space-y-2.5">
             <div>
-              <h4 className="font-heading text-sm font-bold text-white tracking-normal mb-3 sm:mb-4">
-                Join Our VIP Club
-              </h4>
-              <p className="text-xs text-white/80 mb-3 leading-relaxed">
-                Subscribe for exclusive discount codes, early access to new launches & insider
-                sales.
-              </p>
+              <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                <h4 className="font-heading text-xs font-bold uppercase tracking-wider text-white/90">
+                  Join Our VIP Club
+                </h4>
+                <span className="text-[10px] text-orange font-semibold hidden sm:inline">
+                  Exclusive drops &amp; offers
+                </span>
+              </div>
               <FooterNewsletter />
             </div>
 
-            {/* Know About JiivaaKart (AI Models Row) directly under Join Our VIP Club */}
-            <KnowAboutJiivaaKartBar />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+              <KnowAboutJiivaaKartBar />
 
-            {/* Mobile-only Social Links */}
-            <div className="sm:hidden pt-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/50 mb-2">
-                Follow JiivaaKart
-              </p>
-              <FooterSocial />
+              <div className="sm:hidden">
+                <FooterSocial />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Footer Bottom */}
-        <div className="pt-6 sm:pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/70">
-          <p className="text-center sm:text-left text-xs">
-            © {new Date().getFullYear()} JiivaaKart Private Limited. All rights reserved.
-          </p>
-          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 sm:gap-3">
-            <span className="bg-white/10 px-2.5 py-1 rounded text-xs font-medium text-white whitespace-nowrap">
-              Razorpay Secured
-            </span>
-            <span className="bg-white/10 px-2.5 py-1 rounded text-xs font-medium text-white whitespace-nowrap">
-              UPI / GPay / PhonePe
-            </span>
-            <span className="bg-white/10 px-2.5 py-1 rounded text-xs font-medium text-white whitespace-nowrap">
-              COD Available
-            </span>
+        {/* Bottom Legal Links, Copyright & Payment Strip */}
+        <div className="pt-3 border-t border-white/10 space-y-2 text-[11px] text-white/65">
+          <div className="flex flex-wrap items-center justify-center sm:justify-between gap-x-3 gap-y-1.5">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
+              {policyLinks.map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="hover:text-orange transition-colors whitespace-nowrap"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <span className="bg-white/10 px-2 py-0.5 rounded text-[10px] font-medium text-white whitespace-nowrap">
+                Razorpay Secured
+              </span>
+              <span className="bg-white/10 px-2 py-0.5 rounded text-[10px] font-medium text-white whitespace-nowrap">
+                UPI / GPay / PhonePe
+              </span>
+              <span className="bg-white/10 px-2 py-0.5 rounded text-[10px] font-medium text-white whitespace-nowrap">
+                COD Available
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-white/55">
+            <p>© {new Date().getFullYear()} JiivaaKart Private Limited. All rights reserved.</p>
+            <div className="flex sm:hidden items-center gap-3 text-[10px] text-white/70">
+              <a href="tel:+919053883125" className="hover:text-orange">
+                +91 9053883125
+              </a>
+              <span>•</span>
+              <a href="mailto:helpdesk@jiivaakart.com" className="hover:text-orange">
+                helpdesk@jiivaakart.com
+              </a>
+            </div>
           </div>
         </div>
       </div>

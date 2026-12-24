@@ -284,7 +284,7 @@ export default async function CityMarketplacePage({ params }: Props) {
         <Breadcrumb
           items={[
             { label: 'Home', href: '/' },
-            { label: 'Marketplace Shops', href: '/shop' },
+            { label: 'Marketplace Shops', href: '/shop?view=shops' },
             { label: cityName },
           ]}
           className="mx-auto max-w-7xl px-4 md:px-6 py-3"
@@ -298,9 +298,6 @@ export default async function CityMarketplacePage({ params }: Props) {
             <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight">
               Fashion Boutiques in {cityName}
             </h1>
-            <span className="text-xs sm:text-sm font-semibold text-slate-500">
-              ({matchingShops.length} shops, {cityProducts.length} styles)
-            </span>
           </div>
           <p className="text-xs text-slate-500 hidden sm:block">
             Verified local clothing boutiques in {locationDisplay}
@@ -324,9 +321,6 @@ export default async function CityMarketplacePage({ params }: Props) {
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:border-orange hover:text-orange shadow-2xs transition-all shrink-0"
                 >
                   <span>{cat.name}</span>
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-100 text-slate-600">
-                    {cat.count}
-                  </span>
                 </Link>
               ))}
             </div>
@@ -342,8 +336,7 @@ export default async function CityMarketplacePage({ params }: Props) {
                 Verified Partner Boutiques in {cityName}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {matchingShops.length} {matchingShops.length === 1 ? 'store' : 'stores'} registered
-                in this city
+                Verified local boutiques delivering from {cityName}
               </p>
             </div>
           </div>
@@ -392,9 +385,7 @@ export default async function CityMarketplacePage({ params }: Props) {
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-600">
-                    {shop._count?.products || 0} Products
-                  </span>
+                  <span className="font-semibold text-emerald-700">Verified Boutique</span>
                   <span className="font-bold text-orange group-hover:translate-x-1 transition-transform flex items-center gap-1">
                     Visit Store <ArrowRight className="w-3.5 h-3.5" />
                   </span>
@@ -421,7 +412,7 @@ export default async function CityMarketplacePage({ params }: Props) {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
               {cityProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard key={(product as any).showcaseKey || product.id} product={product} />
               ))}
             </div>
           </div>

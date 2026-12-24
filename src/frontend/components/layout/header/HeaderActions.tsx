@@ -73,8 +73,8 @@ export function HeaderActions({ className }: HeaderActionsProps) {
     };
   }, [isSellerMenuOpen]);
 
-  const cartCount = isMounted ? cartItems.reduce((sum, item) => sum + item.quantity, 0) : 0;
-  const wishlistCount = isMounted ? wishlistItems.length : 0;
+  const cartCount = isMounted && user ? cartItems.reduce((sum, item) => sum + item.quantity, 0) : 0;
+  const wishlistCount = isMounted && user ? wishlistItems.length : 0;
 
   // Check if user is a verified seller or admin/owner on the platform
   const userRole = String(user?.role || '').toUpperCase();

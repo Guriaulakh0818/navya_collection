@@ -1,10 +1,12 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
 const safeCache = typeof cache === 'function' ? cache : (fn: any) => fn;
 
@@ -45,6 +47,9 @@ function sanitizeProduct(p: any) {
         }
       : null,
     stock: p.stock !== undefined && p.stock !== null ? Number(p.stock) : 0,
+    variantShowcaseMode: p.variantShowcaseMode || 'NONE',
+    boostSplitCount: Number(p.boostSplitCount || 1),
+    boostConfig: p.boostConfig || null,
     variants: (p.variants || []).map((v: any) => ({
       id: String(v.id),
       name: v.name || null,
@@ -66,6 +71,8 @@ function sanitizeProduct(p: any) {
             ? Number(v.stock)
             : 0,
       imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+      showAsSeparateCard: Boolean(v.showAsSeparateCard),
+      showcaseTitle: v.showcaseTitle || null,
     })),
   };
 }
@@ -105,6 +112,7 @@ function sanitizeShop(s: any) {
 
 const fetchMarketplaceHomeData = async () => {
   try {
+    await ensureProductShowcaseSchema().catch(() => {});
     const [featuredShops, trendingProducts, newArrivals, bestSellers] = await Promise.all([
       // 1. Featured Shops
       prisma.shop
@@ -166,6 +174,9 @@ const fetchMarketplaceHomeData = async () => {
             rating: true,
             reviewCount: true,
             stock: true,
+            variantShowcaseMode: true,
+            boostSplitCount: true,
+            boostConfig: true,
             variants: {
               select: {
                 id: true,
@@ -178,12 +189,14 @@ const fetchMarketplaceHomeData = async () => {
                 stock: true,
                 availableStock: true,
                 imageUrl: true,
+                showAsSeparateCard: true,
+                showcaseTitle: true,
               },
-              take: 10,
+              take: 12,
             },
             images: {
               select: { imageUrl: true },
-              take: 1,
+              take: 6,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
             },
             shop: {
@@ -221,6 +234,9 @@ const fetchMarketplaceHomeData = async () => {
             rating: true,
             reviewCount: true,
             stock: true,
+            variantShowcaseMode: true,
+            boostSplitCount: true,
+            boostConfig: true,
             variants: {
               select: {
                 id: true,
@@ -233,12 +249,14 @@ const fetchMarketplaceHomeData = async () => {
                 stock: true,
                 availableStock: true,
                 imageUrl: true,
+                showAsSeparateCard: true,
+                showcaseTitle: true,
               },
-              take: 10,
+              take: 12,
             },
             images: {
               select: { imageUrl: true },
-              take: 1,
+              take: 6,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
             },
             shop: {
@@ -307,17 +325,20 @@ const fetchMarketplaceHomeData = async () => {
       )
       .filter(isNonNullable);
 
-    const diversifiedTrending = diversifyProductOrder(
-      (trendingProducts || []).map(sanitizeProduct).filter(isNonNullable),
-      { limit: 8 },
+    const expandedTrending = expandProductsForStorefront(
+      diversifyProductOrder((trendingProducts || []).map(sanitizeProduct).filter(isNonNullable), {
+        limit: 12,
+      }),
     );
-    const trendingIds = diversifiedTrending.map((p) => p.id);
+    const trendingIds = expandedTrending.map((p) => p.id);
 
-    const diversifiedNewArrivals = diversifyProductOrder(
-      (newArrivals || []).map(sanitizeProduct).filter(isNonNullable),
-      { limit: 12, preferDistinctFromIds: trendingIds },
+    const expandedNewArrivals = expandProductsForStorefront(
+      diversifyProductOrder((newArrivals || []).map(sanitizeProduct).filter(isNonNullable), {
+        limit: 16,
+        preferDistinctFromIds: trendingIds,
+      }),
     );
-    const seenIds = [...trendingIds, ...diversifiedNewArrivals.map((p) => p.id)];
+    const seenIds = [...trendingIds, ...expandedNewArrivals.map((p) => p.id)];
 
     const diversifiedBestSellers = diversifyProductOrder(
       (bestSellers || []).map(sanitizeProduct).filter(isNonNullable),
@@ -327,8 +348,8 @@ const fetchMarketplaceHomeData = async () => {
     return {
       featuredShops: sanitizedShops,
       recentShops: [],
-      trendingProducts: diversifiedTrending,
-      newArrivals: diversifiedNewArrivals,
+      trendingProducts: expandedTrending,
+      newArrivals: expandedNewArrivals,
       bestSellers: diversifiedBestSellers,
       categories: [],
       offers: [],

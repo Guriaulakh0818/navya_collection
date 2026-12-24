@@ -20,13 +20,16 @@ import { Button } from '@/components/ui/button';
 import { CouponInputCard, type AppliedCoupon } from '@/features/coupons/components/CouponInputCard';
 import { groupCartItemsByShop } from '@/frontend/features/cart/utils/group-cart-by-shop';
 import { useRewardsSettings } from '@/frontend/features/rewards/hooks/useRewardsSettings';
+import { useAuth } from '@/providers/auth-provider';
 import { calculateMaxSpendableCoins } from '@/shared/config/rewards.config';
 import { useCartStore, useRewardsStore } from '@/stores';
 import { formatPrice } from '@/utils/format-price';
 
 export default function MultiVendorCartPage() {
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { settings } = useRewardsSettings();
-  const items = useCartStore((s) => s.items);
+  const rawItems = useCartStore((s) => s.items);
+  const items = !isAuthLoading && isAuthenticated ? rawItems : [];
   const updateQuantity = useCartStore((s) => s.updateQuantity);
   const removeItem = useCartStore((s) => s.removeItem);
   const clearCart = useCartStore((s) => s.clearCart);
@@ -83,8 +86,10 @@ export default function MultiVendorCartPage() {
   };
 
   useEffect(() => {
-    validateCart();
-  }, [validateCart]);
+    if (isAuthenticated && items.length > 0) {
+      validateCart();
+    }
+  }, [isAuthenticated, items.length, validateCart]);
 
   // Group items by Boutique Shop
   const shopGroups = groupCartItemsByShop(items);

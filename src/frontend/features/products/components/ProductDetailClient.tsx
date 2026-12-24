@@ -133,6 +133,40 @@ export function ProductDetailClient({
   }, []);
 
   const [selectedVariant, setSelectedVariant] = useState<string>(product?.variants?.[0]?.id || '');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !product?.variants?.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const paramVariantId = params.get('variant');
+    const paramColor = params.get('color')?.trim().toLowerCase();
+
+    if (paramVariantId) {
+      const exact = product.variants.find((v: any) => v.id === paramVariantId);
+      if (exact) {
+        setSelectedVariant(exact.id);
+        return;
+      }
+    }
+    if (paramColor) {
+      const byColorInStock = product.variants.find((v: any) => {
+        const c = String(v.color || v.colorName || v.attributes?.color || '')
+          .trim()
+          .toLowerCase();
+        return c === paramColor && Number(v.availableStock ?? v.stock ?? 1) > 0;
+      });
+      const byColorAny =
+        byColorInStock ||
+        product.variants.find((v: any) => {
+          const c = String(v.color || v.colorName || v.attributes?.color || '')
+            .trim()
+            .toLowerCase();
+          return c === paramColor;
+        });
+      if (byColorAny) {
+        setSelectedVariant(byColorAny.id);
+      }
+    }
+  }, [product?.id, product?.variants]);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [activeTab, setActiveTab] = useState<'specs' | 'reviews' | 'shipping'>('specs');

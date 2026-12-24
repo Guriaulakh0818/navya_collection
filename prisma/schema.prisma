@@ -420,6 +420,11 @@ model Product {
   taxRate Decimal? @default(0) @db.Decimal(5, 2)
   hsnCode String?
 
+  // Storefront Variant Split & High-Stock Boost Display (Admin-controlled)
+  variantShowcaseMode String @default("NONE") // NONE, BY_COLOR, CUSTOM
+  boostSplitCount     Int    @default(1) // 1 = single card, 2 = 2x cards, 3 = 3x cards
+  boostConfig         Json? // { minStockThreshold?: number, slots?: Array<{ title?: string, imageUrl?: string, variantId?: string }> }
+
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
@@ -524,8 +529,10 @@ model ProductVariant {
   weight            Float?
   dimensions        String?
   attributes        Json? // Flexible JSON structure for future attributes (fabric, fit, season, pattern, etc.)
-  status            String    @default("active") // active, inactive
-  createdAt         DateTime  @default(now())
+  status             String    @default("active") // active, inactive
+  showAsSeparateCard Boolean   @default(false)
+  showcaseTitle      String?
+  createdAt          DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   deletedAt         DateTime?
 

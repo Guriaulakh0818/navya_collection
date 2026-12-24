@@ -103,7 +103,7 @@ export function ShopProfileStorefront({
             <Home className="w-3.5 h-3.5" /> Home
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-          <Link href="/shop" className="hover:text-navy transition-colors">
+          <Link href="/shop?view=shops" className="hover:text-navy transition-colors">
             Marketplace Shops
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -154,12 +154,6 @@ export function ShopProfileStorefront({
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-50 text-amber-900 border border-amber-300 flex items-center gap-1 shadow-xs">
                       <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                       Founding Seller {shop.foundingSlotNumber ? `#${shop.foundingSlotNumber}` : ''}
-                    </span>
-                  )}
-                  {shop.hasGst === false && shop.state && (
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-950 border border-amber-300 flex items-center gap-1 shadow-xs">
-                      <MapPin className="w-3.5 h-3.5 text-amber-700" />
-                      Delivers in {shop.state} Only
                     </span>
                   )}
                 </div>
@@ -217,10 +211,6 @@ export function ShopProfileStorefront({
                       {[shop.city, shop.state].filter(Boolean).join(', ')}
                     </span>
                   )}
-                  <span className="flex items-center gap-1 text-slate-500 font-mono font-bold">
-                    <ShoppingBag className="w-3.5 h-3.5 text-orange" />
-                    {products.length} Products Available
-                  </span>
                   <span className="flex items-center gap-1 text-slate-600 font-bold">
                     <Users className="w-3.5 h-3.5 text-orange" />
                     <span>
@@ -276,7 +266,7 @@ export function ShopProfileStorefront({
                   : 'border-transparent text-slate-500 hover:text-navy'
               }`}
             >
-              <ShoppingBag className="w-4 h-4" /> Shop Catalog ({products.length})
+              <ShoppingBag className="w-4 h-4" /> Shop Catalog
             </button>
             <button
               onClick={() => setActiveTab('policies')}
@@ -387,11 +377,11 @@ export function ShopProfileStorefront({
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
                 {products.map((product: any) => (
                   <div
-                    key={product.id}
+                    key={(product as any).showcaseKey || product.id}
                     className="group bg-white border border-slate-200 rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                   >
                     <Link
-                      href={`/product/${product.slug}`}
+                      href={(product as any).showcaseHref || `/product/${product.slug}`}
                       className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none block"
                     >
                       {product.images?.[0]?.imageUrl ? (
@@ -414,7 +404,7 @@ export function ShopProfileStorefront({
 
                     <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between space-y-2">
                       <div>
-                        <Link href={`/product/${product.slug}`}>
+                        <Link href={(product as any).showcaseHref || `/product/${product.slug}`}>
                           <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
                             {product.name}
                           </h3>
