@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
+import {
+  buildSmartShowcaseUpdateForProduct,
+  ensureProductShowcaseSchema,
+} from '@/backend/lib/product-showcase-schema-guard';
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
 import {
   expandProductsForStorefront,
   getEffectiveProductStock,
 } from '@/shared/utils/product-showcase';
+import {
+  generateBoostCardTitles,
+  generateVariantCardTitle,
+} from '@/shared/utils/showcase-title-generator';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +27,7 @@ function revalidateStorefrontCatalog() {
       revalidatePath('/shop');
       revalidatePath('/category');
       revalidatePath('/search');
+      revalidateTag('marketplace-catalog');
       revalidateTag('marketplace-home');
       revalidateTag('products');
     });
@@ -78,6 +86,8 @@ export async function GET(request: NextRequest) {
           price: true,
           compareAtPrice: true,
           stock: true,
+          fabric: true,
+          occasion: true,
           variantShowcaseMode: true,
           boostSplitCount: true,
           boostConfig: true,
@@ -392,6 +402,134 @@ export async function POST(request: NextRequest) {
         success: true,
         message: `Enabled ${targetBoostCount}x boost on ${highStockIds.length} product(s) with stock >= ${targetThreshold}.`,
         updatedCount: highStockIds.length,
+      });
+    }
+
+    if (action === 'BULK_SMART_EXPAND') {
+      const targetThreshold = Math.max(1, Number(minStock) || 30);
+      const targetBoostCount = Math.min(3, Math.max(2, Number(boostCount) || 3));
+
+      const products = await prisma.product.findMany({
+        where: baseWhere,
+        select: {
+          id: true,
+          name: true,
+          stock: true,
+          fabric: true,
+          occasion: true,
+          boostConfig: true,
+          category: { select: { name: true, slug: true } },
+          images: {
+            select: { imageUrl: true },
+            orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+            take: 6,
+          },
+          variants: {
+            where: { deletedAt: null, status: 'active' },
+            select: { color: true, availableStock: true, stock: true, imageUrl: true },
+          },
+        },
+      });
+
+      let colorOnlyCount = 0;
+      let boostOnlyCount = 0;
+      let combinedBothCount = 0;
+
+      for (const p of products) {
+        const smartUpdate = buildSmartShowcaseUpdateForProduct(
+          p,
+          targetThreshold,
+          targetBoostCount,
+        );
+        if (!smartUpdate) continue;
+
+        await prisma.product.update({
+          where: { id: p.id },
+          data: smartUpdate,
+        });
+
+        const hasColor = Boolean(smartUpdate.variantShowcaseMode);
+        const hasBoost = Boolean(smartUpdate.boostSplitCount && smartUpdate.boostSplitCount > 1);
+        if (hasColor && hasBoost) combinedBothCount++;
+        else if (hasColor) colorOnlyCount++;
+        else if (hasBoost) boostOnlyCount++;
+      }
+
+      const totalUpdated = colorOnlyCount + boostOnlyCount + combinedBothCount;
+      revalidateStorefrontCatalog();
+      return NextResponse.json({
+        success: true,
+        message: `Smart Expand enabled on ${totalUpdated} product(s): ${colorOnlyCount} Color Split, ${boostOnlyCount} High-Stock Boost, and ${combinedBothCount} Both (Color + Boost) with distinct titles.`,
+        updatedCount: totalUpdated,
+        breakdown: { colorOnlyCount, boostOnlyCount, combinedBothCount },
+      });
+    }
+
+    if (action === 'BULK_AUTO_TITLES') {
+      const products = await prisma.product.findMany({
+        where: {
+          ...baseWhere,
+          OR: [{ variantShowcaseMode: { not: 'NONE' } }, { boostSplitCount: { gt: 1 } }],
+        },
+        select: {
+          id: true,
+          name: true,
+          fabric: true,
+          occasion: true,
+          boostSplitCount: true,
+          boostConfig: true,
+          category: { select: { name: true, slug: true } },
+          images: {
+            select: { imageUrl: true },
+            orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+            take: 6,
+          },
+          variants: {
+            where: { deletedAt: null, status: 'active' },
+            select: { id: true, name: true, color: true, size: true, showcaseTitle: true },
+          },
+        },
+      });
+
+      for (const p of products) {
+        const count = Math.min(3, Math.max(2, Number(p.boostSplitCount || 3)));
+        const titles = generateBoostCardTitles(p, count);
+        const existingCfg: any =
+          p.boostConfig && typeof p.boostConfig === 'object' ? p.boostConfig : {};
+        const existingSlots: any[] = Array.isArray(existingCfg.slots) ? existingCfg.slots : [];
+        const imgUrls = (p.images || []).map((i: any) => i.imageUrl).filter(Boolean);
+
+        const nextSlots = titles.map((t, idx) => ({
+          title: t,
+          imageUrl:
+            existingSlots[idx]?.imageUrl || imgUrls[idx % Math.max(1, imgUrls.length)] || '',
+        }));
+
+        await prisma.product.update({
+          where: { id: p.id },
+          data: {
+            boostConfig: {
+              minStockThreshold: existingCfg.minStockThreshold ?? 5,
+              slots: nextSlots,
+            },
+          },
+        });
+
+        for (const [vIdx, v] of (p.variants || []).entries()) {
+          if (!v.showcaseTitle) {
+            await prisma.productVariant.update({
+              where: { id: v.id },
+              data: { showcaseTitle: generateVariantCardTitle(p, v, vIdx) },
+            });
+          }
+        }
+      }
+
+      revalidateStorefrontCatalog();
+      return NextResponse.json({
+        success: true,
+        message: `Generated distinct SEO titles for ${products.length} split/boosted product(s).`,
+        updatedCount: products.length,
       });
     }
 

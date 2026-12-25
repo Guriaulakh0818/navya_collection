@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
 
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import {
@@ -8,6 +9,7 @@ import {
   isShopGstRegistered,
 } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
 export interface MarketplaceCatalogPayload {
   shops: any[];
@@ -285,8 +287,13 @@ function normalizeProductRecord(p: any) {
           stock: Number(v.availableStock ?? v.stock ?? 0),
           availableStock: Number(v.availableStock ?? v.stock ?? 0),
           imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+          showAsSeparateCard: Boolean(v.showAsSeparateCard),
+          showcaseTitle: v.showcaseTitle || null,
         }))
       : [],
+    variantShowcaseMode: p.variantShowcaseMode || 'NONE',
+    boostSplitCount: Number(p.boostSplitCount || 1),
+    boostConfig: p.boostConfig || null,
     createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : null,
     gender: g,
     category: resolvedCategory,
@@ -311,6 +318,7 @@ const getCachedRawCatalog = unstable_cache(
     let dbCategories: any[] = [];
 
     try {
+      await ensureProductShowcaseSchema().catch(() => {});
       [dbShops, dbProducts, dbCategories] = await Promise.all([
         // 1. Fetch ALL APPROVED non-deleted shops across the entire marketplace
         prisma.shop.findMany({
@@ -371,12 +379,15 @@ const getCachedRawCatalog = unstable_cache(
             reviewCount: true,
             isNewArrival: true,
             isFeatured: true,
+            variantShowcaseMode: true,
+            boostSplitCount: true,
+            boostConfig: true,
             shopId: true,
             categoryId: true,
             createdAt: true,
             images: {
               select: { imageUrl: true },
-              take: 2,
+              take: 6,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
             },
             variants: {
@@ -392,6 +403,8 @@ const getCachedRawCatalog = unstable_cache(
                 stock: true,
                 availableStock: true,
                 imageUrl: true,
+                showAsSeparateCard: true,
+                showcaseTitle: true,
               },
               orderBy: { createdAt: 'asc' },
               take: 10,
@@ -470,7 +483,7 @@ const getCachedRawCatalog = unstable_cache(
       }),
     ) as { shops: any[]; products: any[]; categories: any[] };
   },
-  ['marketplace-catalog-raw-v4'],
+  ['marketplace-catalog-raw-v5'],
   {
     revalidate: 120,
     tags: ['marketplace-catalog'],
@@ -511,7 +524,7 @@ export async function fetchPublicStoreCatalog(
         : null,
     }));
 
-  const diversifiedProducts = diversifyProductOrder(eligibleProducts);
+  const diversifiedProducts = expandProductsForStorefront(diversifyProductOrder(eligibleProducts));
 
   return {
     shops: eligibleShops,

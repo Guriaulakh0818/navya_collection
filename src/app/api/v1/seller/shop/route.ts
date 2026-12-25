@@ -318,6 +318,13 @@ export async function PUT(req: Request) {
       }
     }
 
+    // Capture previous tax values before update to audit any Enrolment ID / GSTIN additions or edits
+    const prevGstin = (shop.gstin || shop.sellerProfile?.gstin || '').trim().toUpperCase() || null;
+    const prevEnrollmentId =
+      normalizeEnrollmentId(shop.enrollmentId || shop.sellerProfile?.enrollmentId) || null;
+    const prevEnrollmentCert =
+      shop.enrollmentCertificateUrl || shop.sellerProfile?.enrollmentCertificateUrl || null;
+
     // 1. Update shop details
     const updatedShop = await prisma.shop.update({
       where: { id: shop.id },
@@ -453,6 +460,75 @@ export async function PUT(req: Request) {
           shiprocketStatus: 'PENDING',
         },
       });
+    }
+
+    // 3b. Record AuditLog + Admin In-App Notification whenever GSTIN or Enrolment ID is added/updated
+    const newGstin = (updatedShop.gstin || '').trim().toUpperCase() || null;
+    const newEnrollmentId = normalizeEnrollmentId(updatedShop.enrollmentId) || null;
+    const newEnrollmentCert = updatedShop.enrollmentCertificateUrl || null;
+    const taxFieldsChanged =
+      newGstin !== prevGstin ||
+      newEnrollmentId !== prevEnrollmentId ||
+      newEnrollmentCert !== prevEnrollmentCert;
+
+    if (taxFieldsChanged) {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            adminId: userId,
+            action: 'SELLER_TAX_COMPLIANCE_UPDATED',
+            entity: 'Shop',
+            entityId: updatedShop.id,
+            metadata: {
+              shopId: updatedShop.id,
+              shopName: updatedShop.name,
+              previousGstin: prevGstin,
+              newGstin,
+              previousEnrollmentId: prevEnrollmentId,
+              newEnrollmentId,
+              hasCertificate: Boolean(newEnrollmentCert),
+              updatedByRole: userRole,
+            },
+          },
+        });
+
+        const adminUsers = await prisma.user.findMany({
+          where: {
+            role: { in: ['OWNER', 'ADMIN', 'SUPER_ADMIN'] as any },
+            deletedAt: null,
+          },
+          select: { id: true },
+          take: 10,
+        });
+
+        const taxSummaryLabel = newGstin
+          ? `GSTIN (${newGstin})`
+          : newEnrollmentId
+            ? `Enrolment ID (${newEnrollmentId})`
+            : 'Tax details cleared';
+
+        if (adminUsers.length > 0) {
+          await prisma.notification.createMany({
+            data: adminUsers.map((adm) => ({
+              userId: adm.id,
+              channel: 'IN_APP',
+              type: 'SYSTEM',
+              status: 'SENT',
+              sentAt: new Date(),
+              title: `Tax Update: ${updatedShop.name}`,
+              message: `${updatedShop.name} updated compliance details: ${taxSummaryLabel}.`,
+              link: `/admin/sellers/${updatedShop.id}`,
+              metadata: {
+                shopId: updatedShop.id,
+                newGstin,
+                newEnrollmentId,
+              },
+            })),
+          });
+        }
+      } catch (auditErr) {
+        console.warn('[SELLER_TAX_AUDIT_LOG_WARN]', auditErr);
+      }
     }
 
     // 4. Trigger background sync with primary logistics provider (BharatShip / Shiprocket secondary)

@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Drawer } from '@/components/ui/drawer';
+import { recordProductInterest } from '@/frontend/lib/browse-interests';
 import { useToast } from '@/providers';
 import { FOOTWEAR_CONVERSION_CHART } from '@/shared/config/footwear-sizes';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
@@ -131,6 +132,16 @@ export function ProductDetailClient({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    recordProductInterest({
+      productId: String(product.id),
+      name: String(product.name || ''),
+      categorySlug: product.category?.slug || null,
+      categoryName: product.category?.name || null,
+    });
+  }, [product?.id, product?.name, product?.category?.slug, product?.category?.name]);
 
   const [selectedVariant, setSelectedVariant] = useState<string>(product?.variants?.[0]?.id || '');
 

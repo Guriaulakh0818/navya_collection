@@ -1,3 +1,5 @@
+import { generateColorCardTitle, generateVariantCardTitle } from './showcase-title-generator';
+
 export interface BoostSlotConfig {
   title?: string;
   imageUrl?: string;
@@ -118,6 +120,8 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
 
     let generatedCards: T[] = [];
 
+    const baseVariantCards: T[] = [];
+
     // 1. Existing Variant Split — BY_COLOR
     if (mode === 'BY_COLOR' && variants.length > 0) {
       const colorGroups = new Map<string, { label: string; variants: any[] }>();
@@ -132,16 +136,23 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
         colorGroups.get(key)!.variants.push(v);
       }
 
+      let colorIdx = 0;
       for (const [colorKey, group] of Array.from(colorGroups.entries())) {
         const repVariant =
           group.variants.find((v) => Boolean(v.imageUrl || v.image)) || group.variants[0];
         const cardImg = repVariant?.imageUrl || repVariant?.image || baseImage;
         const colorStock = group.variants.reduce((sum, v) => sum + getVariantStock(v), 0);
         const query = `variant=${encodeURIComponent(repVariant.id)}&color=${encodeURIComponent(group.label)}`;
+        const explicitColorTitle = group.variants
+          .map((v) => String(v?.showcaseTitle || '').trim())
+          .find(Boolean);
+        const resolvedColorTitle =
+          explicitColorTitle || generateColorCardTitle(product, group.label, colorIdx);
+        colorIdx += 1;
 
-        generatedCards.push({
+        baseVariantCards.push({
           ...product,
-          name: `${product.name} - ${group.label}`,
+          name: resolvedColorTitle,
           price:
             repVariant?.price !== undefined && repVariant?.price !== null
               ? Number(repVariant.price)
@@ -168,14 +179,17 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
         (v: any) => Boolean(v?.showAsSeparateCard) && getVariantStock(v) > 0,
       );
 
+      let varIdx = 0;
       for (const v of selectedVariants) {
         const vImg = v.imageUrl || v.image || v.attributes?.imageUrl || baseImage;
         const label = formatVariantLabel(v);
         const color = getVariantColor(v);
-        const customTitle = String(v.showcaseTitle || '').trim() || `${product.name} (${label})`;
+        const customTitle =
+          String(v.showcaseTitle || '').trim() || generateVariantCardTitle(product, v, varIdx);
+        varIdx += 1;
         const query = `variant=${encodeURIComponent(v.id)}${color ? `&color=${encodeURIComponent(color)}` : ''}`;
 
-        generatedCards.push({
+        baseVariantCards.push({
           ...product,
           name: customTitle,
           price: v.price !== undefined && v.price !== null ? Number(v.price) : product.price,
@@ -195,14 +209,14 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
       }
     }
 
-    // 3. High-Stock Boost (2x / 3x Cards from shared backend stock pool)
+    // 3. High-Stock Boost — Works Standalone OR Combined ("Both") with Variant Split!
     const boostCount = Math.min(3, Math.max(1, Number(product.boostSplitCount || 1)));
     const boostConfig: ProductBoostConfig =
       product.boostConfig && typeof product.boostConfig === 'object' ? product.boostConfig : {};
     const minThreshold = Math.max(1, Number(boostConfig.minStockThreshold ?? 5));
+    const slots = Array.isArray(boostConfig.slots) ? boostConfig.slots : [];
 
-    if (generatedCards.length === 0 && boostCount > 1 && effectiveStock >= minThreshold) {
-      const slots = Array.isArray(boostConfig.slots) ? boostConfig.slots : [];
+    if (baseVariantCards.length === 0 && boostCount > 1 && effectiveStock >= minThreshold) {
       for (let idx = 0; idx < boostCount; idx++) {
         const slotCfg = slots[idx] || {};
         const slotImage =
@@ -231,6 +245,41 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
           preselectedImageUrl: slotImage,
         } as T);
       }
+    } else if (baseVariantCards.length > 0) {
+      generatedCards = [...baseVariantCards];
+
+      // Combined "Both" Mode: expand high-stock variant/color cards across distinct gallery angles
+      if (boostCount > 1 && effectiveStock >= minThreshold && galleryUrls.length > 1) {
+        const maxCombinedCards = 6;
+        let round = 1;
+        while (round < boostCount && generatedCards.length < maxCombinedCards) {
+          for (let cIdx = 0; cIdx < baseVariantCards.length; cIdx++) {
+            if (generatedCards.length >= maxCombinedCards) break;
+            const parentCard = baseVariantCards[cIdx] as any;
+            if (Number(parentCard.stock || 0) < minThreshold) continue;
+
+            const altCandidates = galleryUrls.filter((u) => u !== parentCard.preselectedImageUrl);
+            if (altCandidates.length === 0) continue;
+            const altImg = altCandidates[(cIdx + round - 1) % altCandidates.length];
+            const slotCfg = slots[round] || {};
+            const colorTag = parentCard.preselectedColor ? ` (${parentCard.preselectedColor})` : '';
+            const extraTitle = slotCfg.title?.trim()
+              ? `${slotCfg.title.trim()}${colorTag}`
+              : `${parentCard.name} • Look ${round + 1}`;
+            const sep = String(parentCard.showcaseHref || '').includes('?') ? '&' : '?';
+
+            generatedCards.push({
+              ...parentCard,
+              name: extraTitle,
+              images: buildDisplayImages(altImg, product),
+              showcaseKey: `${parentCard.showcaseKey}::b${round}`,
+              showcaseHref: `${parentCard.showcaseHref}${sep}img=${encodeURIComponent(altImg)}`,
+              preselectedImageUrl: altImg,
+            } as T);
+          }
+          round += 1;
+        }
+      }
     }
 
     // Fallback: single original card
@@ -251,11 +300,57 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
     }
   }
 
-  // Weave extra rounds evenly after primaryCards so boosted/split cards are well-spaced
-  const merged: T[] = [...primaryCards];
+  // Distribute extra split/boost cards evenly across the catalog with minimum gap
+  // from any card sharing the same backend `id` so duplicate angles/colors never clump.
+  const allExtras: T[] = [];
   for (const roundCards of extraRounds) {
     if (!roundCards || roundCards.length === 0) continue;
-    merged.push(...roundCards);
+    allExtras.push(...roundCards);
+  }
+
+  let merged: T[];
+  if (primaryCards.length <= 4 || allExtras.length === 0) {
+    merged = [...primaryCards, ...allExtras];
+  } else {
+    merged = [...primaryCards];
+    const minSameIdGap = Math.min(8, Math.max(4, Math.floor(primaryCards.length / 4)));
+    const startOffset = Math.min(
+      6,
+      Math.max(2, Math.floor(primaryCards.length / (allExtras.length + 2))),
+    );
+    const stride = Math.max(
+      minSameIdGap + 1,
+      Math.floor((merged.length - startOffset) / (allExtras.length + 1)),
+    );
+
+    let cursor = startOffset;
+    for (const extraCard of allExtras) {
+      const targetId = String(extraCard.id || '');
+      let insertAt = Math.min(merged.length, cursor);
+
+      // Advance forward if a nearby card within `minSameIdGap` has the same product id
+      let attempts = 0;
+      while (insertAt < merged.length && attempts < merged.length) {
+        const windowStart = Math.max(0, insertAt - minSameIdGap);
+        const windowEnd = Math.min(merged.length, insertAt + minSameIdGap);
+        let conflict = false;
+        for (let k = windowStart; k < windowEnd; k++) {
+          if (String(merged[k]?.id || '') === targetId) {
+            conflict = true;
+            break;
+          }
+        }
+        if (!conflict) break;
+        insertAt += 1;
+        attempts += 1;
+      }
+
+      merged.splice(insertAt, 0, extraCard);
+      cursor = insertAt + stride;
+      if (cursor > merged.length) {
+        cursor = Math.min(merged.length, minSameIdGap + (cursor % Math.max(1, merged.length)));
+      }
+    }
   }
 
   if (options?.limit && options.limit > 0) {

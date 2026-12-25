@@ -1,8 +1,10 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { findCategoryBySlug } from '@/features/categories/constants/category.constants';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
 function optimizeCloudinaryUrl(url?: string | null, width: number = 500): string {
   if (!url) return '';
@@ -792,6 +794,8 @@ const getCachedCategoryPageData = unstable_cache(
       category?.id === 'group_kids' ||
       category?.parentId === 'group_kids';
 
+    await ensureProductShowcaseSchema().catch(() => {});
+
     const rawProducts = await prisma.product.findMany({
       where: {
         status: 'active',
@@ -807,7 +811,26 @@ const getCachedCategoryPageData = unstable_cache(
         images: {
           select: { id: true, imageUrl: true, isPrimary: true, altText: true },
           orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-          take: 2,
+          take: 6,
+        },
+        variants: {
+          where: { deletedAt: null, status: 'active' },
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            size: true,
+            color: true,
+            price: true,
+            compareAtPrice: true,
+            stock: true,
+            availableStock: true,
+            imageUrl: true,
+            showAsSeparateCard: true,
+            showcaseTitle: true,
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 15,
         },
         shop: { select: { id: true, name: true, slug: true } },
         category: { select: { id: true, name: true, slug: true } },
@@ -937,6 +960,25 @@ const getCachedCategoryPageData = unstable_cache(
         deletedAt: p.deletedAt instanceof Date ? p.deletedAt.toISOString() : null,
         shopId: p.shopId || null,
         pickupLocationId: p.pickupLocationId || null,
+        variantShowcaseMode: p.variantShowcaseMode || 'NONE',
+        boostSplitCount: Number(p.boostSplitCount || 1),
+        boostConfig: p.boostConfig || null,
+        variants: Array.isArray(p.variants)
+          ? p.variants.map((v: any) => ({
+              id: String(v.id),
+              name: v.name || null,
+              sku: v.sku || '',
+              size: v.size || null,
+              color: v.color || null,
+              price: v.price != null ? Number(v.price) : Number(p.price || 0),
+              compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+              stock: Number(v.availableStock ?? v.stock ?? 0),
+              availableStock: Number(v.availableStock ?? v.stock ?? 0),
+              imageUrl: optimizeCloudinaryUrl(v.imageUrl || null, 500),
+              showAsSeparateCard: Boolean(v.showAsSeparateCard),
+              showcaseTitle: v.showcaseTitle || null,
+            }))
+          : [],
         images: (p.images || []).map((img: any) => {
           const opt = optimizeCloudinaryUrl(img.imageUrl, 500);
           return {
@@ -967,10 +1009,10 @@ const getCachedCategoryPageData = unstable_cache(
       };
     });
 
-    const diversifiedProducts = diversifyProductOrder(products);
+    const diversifiedProducts = expandProductsForStorefront(diversifyProductOrder(products));
     return { dbCategory, category, products: diversifiedProducts };
   },
-  ['category-page-data-v2'],
+  ['category-page-data-v3'],
   { revalidate: 300, tags: ['products', 'categories'] },
 );
 

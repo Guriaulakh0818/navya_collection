@@ -259,16 +259,34 @@ export function ProductDescriptionShowcase({
     return null;
   }
 
-  // COMPACT VARIANT: For the Buy Box above Add to Cart (Clean, concise, balanced height)
+  // COMPACT VARIANT: For the Buy Box above Add to Cart (Shows complete description cleanly)
   if (variant === 'compact') {
+    const hasExtraSections = Boolean(
+      parsed.craftsmanship || parsed.styling || parsed.care || allSpecs.length > 4,
+    );
     return (
       <div className={`space-y-2 pt-1 border-t border-slate-100 ${className}`}>
-        {/* Story Hook / Lead */}
+        {/* Full Story Hook / Lead (never truncated with ellipsis) */}
         {parsed.hook && (
-          <div className="relative pl-2.5 border-l-2 border-orange/80 py-0.5">
-            <p className="font-medium text-slate-700 leading-relaxed text-xs line-clamp-2">
+          <div className="relative pl-2.5 border-l-2 border-orange/80 py-0.5 space-y-1.5">
+            <p className="font-medium text-slate-700 leading-relaxed text-xs whitespace-pre-line">
               {parsed.hook}
             </p>
+            {isExpanded && parsed.craftsmanship && (
+              <p className="font-normal text-slate-600 leading-relaxed text-xs whitespace-pre-line">
+                {parsed.craftsmanship}
+              </p>
+            )}
+            {isExpanded && parsed.styling && (
+              <p className="font-normal text-slate-600 leading-relaxed text-xs whitespace-pre-line">
+                <strong className="text-navy">Styling:</strong> {parsed.styling}
+              </p>
+            )}
+            {isExpanded && parsed.care && (
+              <p className="font-normal text-slate-600 leading-relaxed text-xs whitespace-pre-line">
+                <strong className="text-navy">Wash Care:</strong> {parsed.care}
+              </p>
+            )}
           </div>
         )}
 
@@ -287,17 +305,33 @@ export function ProductDescriptionShowcase({
           </div>
         )}
 
-        {/* Quick jump link to full tabs below */}
-        {onViewMore && (
-          <button
-            type="button"
-            onClick={onViewMore}
-            className="inline-flex items-center gap-1 text-[11px] font-extrabold text-orange hover:text-orange-600 transition-colors cursor-pointer pt-0.5"
-          >
-            <span>View All Specifications, Styling &amp; Wash Care</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        )}
+        {/* Inline Expand + Quick jump link to full tabs below */}
+        <div className="flex flex-wrap items-center gap-3 pt-0.5">
+          {hasExtraSections && (
+            <button
+              type="button"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1 text-[11px] font-extrabold text-navy hover:text-orange transition-colors cursor-pointer"
+            >
+              <span>{isExpanded ? 'Show Less Description' : 'Read Full Description'}</span>
+              {isExpanded ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
+          {onViewMore && (
+            <button
+              type="button"
+              onClick={onViewMore}
+              className="inline-flex items-center gap-1 text-[11px] font-extrabold text-orange hover:text-orange-600 transition-colors cursor-pointer"
+            >
+              <span>View All Specifications, Styling &amp; Wash Care</span>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
     );
   }

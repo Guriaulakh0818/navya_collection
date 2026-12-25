@@ -14,6 +14,13 @@ export interface SendEmailPayload {
 
 export class OrderEmailNotificationService {
   /**
+   * Public wrapper for dispatching branded Brevo emails across platform services.
+   */
+  static async sendTransactionalEmail(payload: SendEmailPayload): Promise<boolean> {
+    return this.sendBrevoEmail(payload);
+  }
+
+  /**
    * Dispatches a single transactional email via Brevo API with graceful dev/fallback support.
    */
   private static async sendBrevoEmail(payload: SendEmailPayload): Promise<boolean> {

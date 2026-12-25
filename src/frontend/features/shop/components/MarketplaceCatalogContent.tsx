@@ -26,7 +26,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShopAvatar } from '@/frontend/components/ui/default-profile-avatar';
 import { AddToCartButton } from '@/frontend/features/products/components/AddToCartButton';
+import { getBrowseInterests, INTERESTS_UPDATED_EVENT } from '@/frontend/lib/browse-interests';
 import { canSellerDeliverToState } from '@/shared/utils/gst-eligibility';
+import {
+  rankProductsByInterests,
+  type UserBrowseInterests,
+} from '@/shared/utils/personalization-ranking';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 import { useAuthStore, useLocationStore } from '@/stores';
 
@@ -160,6 +165,7 @@ export function MarketplaceCatalogContent({
   const router = useRouter();
   const [referenceNow] = useState<number>(() => serverNow ?? Date.now());
   const [isMounted, setIsMounted] = useState<boolean>(false);
+  const [browseInterests, setBrowseInterests] = useState<UserBrowseInterests | null>(null);
   const [urlParams, setUrlParams] = useState<MarketplaceCatalogInitialParams>(() =>
     normalizeUrlParams(initialParams),
   );
@@ -220,6 +226,10 @@ export function MarketplaceCatalogContent({
   // 1. Confirm client mount for interactive store state (avoid SSR/client hydration mismatch)
   useEffect(() => {
     setIsMounted(true);
+    setBrowseInterests(getBrowseInterests());
+    const onUpdate = () => setBrowseInterests(getBrowseInterests());
+    window.addEventListener(INTERESTS_UPDATED_EVENT, onUpdate);
+    return () => window.removeEventListener(INTERESTS_UPDATED_EVENT, onUpdate);
   }, []);
 
   // 2. Sync search query & view state when server searchParams props change or browser history pops
@@ -534,8 +544,8 @@ export function MarketplaceCatalogContent({
     );
   });
 
-  // Sort Products
-  const sortedProducts =
+  // Sort Products (personalize top matches when using default Recommended order)
+  const baseSortedProducts =
     sortBy === 'featured'
       ? diversifyProductOrder(filteredProducts)
       : [...filteredProducts].sort((a, b) => {
@@ -552,6 +562,11 @@ export function MarketplaceCatalogContent({
           }
           return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
         });
+
+  const sortedProducts =
+    isMounted && sortBy === 'featured' && browseInterests
+      ? rankProductsByInterests(baseSortedProducts, browseInterests).rerankedProducts
+      : baseSortedProducts;
 
   // Filter Shops
   const filteredShops = shops.filter((s) => {

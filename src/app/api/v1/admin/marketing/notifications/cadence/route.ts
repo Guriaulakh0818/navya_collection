@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getCurrentUser } from '@/backend/lib/session';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
+import { PersonalizedRetargetingService } from '@/backend/services/personalized-retargeting.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
 
 export const dynamic = 'force-dynamic';
@@ -60,6 +61,9 @@ async function handleCadence(request: NextRequest) {
 
     const result = await PushNotificationService.dispatchCadence();
     const sellerReminders = await OrderEmailNotificationService.notifyPendingSellerShippingDates();
+    const retargetingDigest = await PersonalizedRetargetingService.runDailyDigest().catch(
+      (err) => ({ success: false, error: err?.message }),
+    );
 
     return NextResponse.json({
       success: result.success,
@@ -67,6 +71,7 @@ async function handleCadence(request: NextRequest) {
       data: {
         ...result,
         sellerShippingDateReminders: sellerReminders,
+        personalizedRetargeting: retargetingDigest,
       },
     });
   } catch (error: any) {

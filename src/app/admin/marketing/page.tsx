@@ -87,6 +87,7 @@ export default function AdminMarketingPage() {
   >('TRENDING');
   const [isQueueingCatalog, setIsQueueingCatalog] = useState(false);
   const [isScanningRecovery, setIsScanningRecovery] = useState(false);
+  const [isRunningRetargeting, setIsRunningRetargeting] = useState(false);
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [isProcessingCadence, setIsProcessingCadence] = useState(false);
@@ -235,6 +236,31 @@ export default function AdminMarketingPage() {
       setFeedback({ type: 'error', message: 'Network error triggering scan.' });
     } finally {
       setIsScanningRecovery(false);
+    }
+  };
+
+  const handleRunRetargetingDigest = async () => {
+    try {
+      setIsRunningRetargeting(true);
+      setFeedback(null);
+      const res = await fetch('/api/v1/admin/marketing/retargeting/run', { method: 'POST' });
+      const json = await res.json();
+      if (json.success) {
+        setFeedback({
+          type: 'success',
+          message: json.message || 'Personalized retargeting emails & push alerts dispatched.',
+        });
+        fetchQueueAndSettings();
+      } else {
+        setFeedback({ type: 'error', message: json.message || 'Retargeting dispatch failed.' });
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Network error dispatching personalized retargeting.',
+      });
+    } finally {
+      setIsRunningRetargeting(false);
     }
   };
 
@@ -1113,14 +1139,28 @@ export default function AdminMarketingPage() {
                     </span>
                   </div>
 
-                  <button
-                    onClick={handleScanRecovery}
-                    disabled={isScanningRecovery}
-                    className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 shrink-0"
-                  >
-                    <ShoppingCart className="w-3.5 h-3.5" />
-                    {isScanningRecovery ? 'Scanning...' : 'Scan Abandoned Carts Now'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      onClick={handleScanRecovery}
+                      disabled={isScanningRecovery}
+                      className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5" />
+                      {isScanningRecovery ? 'Scanning...' : 'Scan Abandoned Carts Now'}
+                    </button>
+
+                    <button
+                      onClick={handleRunRetargetingDigest}
+                      disabled={isRunningRetargeting}
+                      className="px-3.5 py-1.5 bg-navy hover:bg-navy/90 text-white rounded-lg text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                      title="Send 2x/day browse & search personalized emails + push notifications"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-orange" />
+                      {isRunningRetargeting
+                        ? 'Dispatching...'
+                        : 'Send Personalized Retargeting (Email + Push)'}
+                    </button>
+                  </div>
                 </div>
               </div>
 

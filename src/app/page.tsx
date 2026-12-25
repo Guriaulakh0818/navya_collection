@@ -5,6 +5,7 @@ import { FeaturedBoutiquesSection } from '@/frontend/features/marketplace/compon
 import { FreshArrivalsSection } from '@/frontend/features/marketplace/components/FreshArrivalsSection';
 import { HowNavyaWorksSection } from '@/frontend/features/marketplace/components/HowNavyaWorksSection';
 import { MarketplaceHero } from '@/frontend/features/marketplace/components/MarketplaceHero';
+import { PersonalizedRecommendationsSection } from '@/frontend/features/marketplace/components/PersonalizedRecommendationsSection';
 import { SellerStorySection } from '@/frontend/features/marketplace/components/SellerStorySection';
 import { ShopByBudgetSection } from '@/frontend/features/marketplace/components/ShopByBudgetSection';
 import { ShopByCategorySection } from '@/frontend/features/marketplace/components/ShopByCategorySection';
@@ -94,6 +95,9 @@ export default async function MultiVendorMarketplaceHomePage() {
 
         {/* 3. SHOP BY BUDGET (Under ₹499, ₹999, ₹1499, Premium Picks) */}
         <ShopByBudgetSection />
+
+        {/* 3b. PERSONALIZED FOR USER'S RECENT BROWSING / SEARCHES */}
+        <PersonalizedRecommendationsSection products={[...trendingProducts, ...newArrivals]} />
 
         {/* 4. TRENDING MARKETPLACE ITEMS (Real Database Products) */}
         <TrendingProductsSection products={trendingProducts} />

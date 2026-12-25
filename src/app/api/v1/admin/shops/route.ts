@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureSellerComplianceSchema } from '@/backend/lib/seller-schema-guard';
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
-import { hasValidGst } from '@/shared/utils/gst-eligibility';
+import { resolveShopTaxSummary } from '@/shared/utils/gst-eligibility';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,10 +24,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    await ensureSellerComplianceSchema().catch(() => {});
+
     const { searchParams } = new URL(request.url);
-    const search = searchParams.get('search') || '';
+    const search = (searchParams.get('search') || '').trim();
     const statusFilter = searchParams.get('status') || 'ALL';
-    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '50', 10), 1), 100);
+    const taxFilter = (searchParams.get('taxStatus') || 'ALL').toUpperCase();
+    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '100', 10), 1), 200);
 
     const where: any = {
       deletedAt: null,
@@ -38,6 +42,10 @@ export async function GET(request: NextRequest) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
         { slug: { contains: search, mode: 'insensitive' } },
+        { gstin: { contains: search, mode: 'insensitive' } },
+        { enrollmentId: { contains: search, mode: 'insensitive' } },
+        { sellerProfile: { gstin: { contains: search, mode: 'insensitive' } } },
+        { sellerProfile: { enrollmentId: { contains: search, mode: 'insensitive' } } },
       ];
     }
 
@@ -63,6 +71,17 @@ export async function GET(request: NextRequest) {
         include: {
           owner: {
             select: { name: true, email: true, mobile: true },
+          },
+          sellerProfile: {
+            select: {
+              gstin: true,
+              enrollmentId: true,
+              enrollmentCertificateUrl: true,
+              panNumber: true,
+            },
+          },
+          documents: {
+            select: { documentType: true, fileUrl: true },
           },
           _count: {
             select: { products: true, orderItems: true },
@@ -110,6 +129,85 @@ export async function GET(request: NextRequest) {
       suspendedShops = shopsList.filter((s) => s.status === 'SUSPENDED').length;
     }
 
+    // Attach latest SELLER_TAX_COMPLIANCE_UPDATED audit record per shop
+    const shopIds = shopsList.map((s) => s.id).filter(Boolean);
+    const recentTaxLogs =
+      shopIds.length > 0
+        ? await prisma.auditLog
+            .findMany({
+              where: {
+                action: 'SELLER_TAX_COMPLIANCE_UPDATED',
+                entity: 'Shop',
+                entityId: { in: shopIds },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 200,
+              select: { entityId: true, metadata: true, createdAt: true },
+            })
+            .catch(() => [])
+        : [];
+
+    const latestTaxLogByShop = new Map<string, any>();
+    for (const log of recentTaxLogs) {
+      if (log.entityId && !latestTaxLogByShop.has(log.entityId)) {
+        latestTaxLogByShop.set(log.entityId, {
+          updatedAt: log.createdAt ? new Date(log.createdAt).toISOString() : null,
+          ...(typeof log.metadata === 'object' && log.metadata !== null ? log.metadata : {}),
+        });
+      }
+    }
+
+    const mappedShops = shopsList.map((s) => {
+      const taxSummary = resolveShopTaxSummary(s);
+      return {
+        id: s.id,
+        name: s.name,
+        slug: s.slug,
+        city: s.city || '',
+        state: s.state || '',
+        hasGst: taxSummary.hasGst,
+        hasEnrollmentId: taxSummary.hasEnrollmentId,
+        taxStatus: taxSummary.taxStatus,
+        gstin: taxSummary.gstin,
+        enrollmentId: taxSummary.enrollmentId,
+        panNumber: taxSummary.panNumber,
+        gstDocumentUrl: taxSummary.gstDocumentUrl,
+        enrollmentCertificateUrl: taxSummary.enrollmentCertificateUrl,
+        deliveryScope: taxSummary.deliveryScope,
+        lastTaxUpdate: latestTaxLogByShop.get(s.id) || null,
+        status: s.status,
+        commissionRate: Number(s.commissionRate || 10.0),
+        verificationBadge: s.verificationBadge || 'NONE',
+        productCount: s._count?.products ?? 0,
+        ordersCount: s._count?.orderItems ?? 0,
+        ownerName: s.owner?.name || 'Store Owner',
+        ownerEmail: s.owner?.email || 'N/A',
+        ownerMobile: s.owner?.mobile || 'N/A',
+        createdAt: s.createdAt ? new Date(s.createdAt).toISOString() : new Date().toISOString(),
+      };
+    });
+
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const isRecentlyUpdated = (s: any) =>
+      Boolean(
+        s.lastTaxUpdate?.updatedAt && new Date(s.lastTaxUpdate.updatedAt).getTime() >= sevenDaysAgo,
+      );
+
+    const taxCounts = {
+      ALL: mappedShops.length,
+      GST: mappedShops.filter((s) => s.taxStatus === 'GST').length,
+      ENROLMENT: mappedShops.filter((s) => s.taxStatus === 'ENROLMENT').length,
+      MISSING: mappedShops.filter((s) => s.taxStatus === 'MISSING').length,
+      RECENTLY_UPDATED: mappedShops.filter(isRecentlyUpdated).length,
+    };
+
+    const filteredShops =
+      taxFilter === 'ALL'
+        ? mappedShops
+        : taxFilter === 'RECENTLY_UPDATED'
+          ? mappedShops.filter(isRecentlyUpdated)
+          : mappedShops.filter((s) => s.taxStatus === taxFilter);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -119,23 +217,8 @@ export async function GET(request: NextRequest) {
           pendingShops,
           suspendedShops,
         },
-        shops: shopsList.map((s) => ({
-          id: s.id,
-          name: s.name,
-          slug: s.slug,
-          city: s.city || '',
-          state: s.state || '',
-          hasGst: hasValidGst(s.gstin),
-          status: s.status,
-          commissionRate: Number(s.commissionRate || 10.0),
-          verificationBadge: s.verificationBadge || 'NONE',
-          productCount: s._count?.products ?? 0,
-          ordersCount: s._count?.orderItems ?? 0,
-          ownerName: s.owner?.name || 'Store Owner',
-          ownerEmail: s.owner?.email || 'N/A',
-          ownerMobile: s.owner?.mobile || 'N/A',
-          createdAt: s.createdAt ? new Date(s.createdAt).toISOString() : new Date().toISOString(),
-        })),
+        taxCounts,
+        shops: filteredShops,
       },
     });
   } catch (error: any) {

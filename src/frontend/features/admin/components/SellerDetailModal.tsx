@@ -19,6 +19,7 @@ import {
 import { useState } from 'react';
 import Link from 'next/link';
 
+import { resolveShopTaxSummary } from '@/shared/utils/gst-eligibility';
 import { useAdminAuthStore } from '@/stores';
 
 interface SellerDetailModalProps {
@@ -55,6 +56,7 @@ export function SellerDetailModal({
   const addresses = shop.addresses || [];
   const primaryAddress = addresses[0] || {};
   const documents = shop.documents || [];
+  const taxSummary = shop.taxSummary || resolveShopTaxSummary(shop);
 
   const handleConfirmApprove = async () => {
     setIsSubmitting(true);
@@ -220,11 +222,46 @@ export function SellerDetailModal({
 
               {/* Tax & Business Structure */}
               <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-4 space-y-3">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-orange" />
-                  Business Tax & Legal Registration
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-orange" />
+                    Business Tax &amp; Legal Registration
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    {taxSummary.taxStatus === 'GST' ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                        GST Registered (Pan-India)
+                      </span>
+                    ) : taxSummary.taxStatus === 'ENROLMENT' ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-800 border border-indigo-300">
+                        Enrolment ID (Intra-State Only)
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-800 border border-rose-300">
+                        Missing GSTIN &amp; Enrolment ID
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {shop.lastTaxUpdate?.updatedAt && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold flex items-center gap-2">
+                    <Clock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span>
+                      Tax details updated on{' '}
+                      <strong>
+                        {new Date(shop.lastTaxUpdate.updatedAt).toLocaleString('en-IN')}
+                      </strong>
+                      {shop.lastTaxUpdate.newGstin
+                        ? ` — GSTIN: ${shop.lastTaxUpdate.newGstin}`
+                        : shop.lastTaxUpdate.newEnrollmentId
+                          ? ` — Enrolment ID: ${shop.lastTaxUpdate.newEnrollmentId}`
+                          : ''}
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                   <div>
                     <span className="text-slate-500 block text-[11px] font-medium">
                       Legal Registered Name
@@ -234,7 +271,7 @@ export function SellerDetailModal({
                   <div>
                     <span className="text-slate-500 block text-[11px] font-medium">PAN Number</span>
                     <span className="font-mono font-extrabold text-navy">
-                      {profile.panNumber || shop.panNumber || 'N/A'}
+                      {taxSummary.panNumber || 'N/A'}
                     </span>
                   </div>
                   <div>
@@ -242,8 +279,36 @@ export function SellerDetailModal({
                       GSTIN Number
                     </span>
                     <span className="font-mono font-extrabold text-navy">
-                      {profile.gstin || shop.gstin || 'N/A'}
+                      {taxSummary.gstin || 'N/A'}
                     </span>
+                    {taxSummary.gstDocumentUrl && (
+                      <a
+                        href={taxSummary.gstDocumentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-[10px] font-bold text-orange hover:underline mt-0.5"
+                      >
+                        View GST Cert ↗
+                      </a>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px] font-medium">
+                      Enrolment ID (Non-GST)
+                    </span>
+                    <span className="font-mono font-extrabold text-indigo-800">
+                      {taxSummary.enrollmentId || 'N/A'}
+                    </span>
+                    {taxSummary.enrollmentCertificateUrl && (
+                      <a
+                        href={taxSummary.enrollmentCertificateUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block text-[10px] font-bold text-orange hover:underline mt-0.5"
+                      >
+                        View Enrolment Proof ↗
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>

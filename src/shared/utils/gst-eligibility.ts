@@ -656,3 +656,72 @@ export function doIndianNamesMatch(nameA?: string | null, nameB?: string | null)
   }
   return matches === shorter.length || (matches >= 2 && matches / shorter.length >= 0.66);
 }
+
+export type ShopTaxStatus = 'GST' | 'ENROLMENT' | 'MISSING';
+
+export interface ShopTaxSummary {
+  taxStatus: ShopTaxStatus;
+  hasGst: boolean;
+  hasEnrollmentId: boolean;
+  gstin: string | null;
+  enrollmentId: string | null;
+  panNumber: string | null;
+  gstDocumentUrl: string | null;
+  enrollmentCertificateUrl: string | null;
+  deliveryScope: SellerDeliveryScope;
+}
+
+/**
+ * Resolves unified tax compliance status (GST vs Enrolment ID vs Missing) across
+ * Shop, SellerProfile, and uploaded SellerDocuments for Admin monitoring.
+ */
+export function resolveShopTaxSummary(shop: any): ShopTaxSummary {
+  const profile = shop?.sellerProfile || {};
+  const docs = Array.isArray(shop?.documents) ? shop.documents : [];
+
+  const rawGstin = String(shop?.gstin || profile?.gstin || '')
+    .trim()
+    .toUpperCase();
+  const gstin = rawGstin || null;
+  const gstValid = hasValidGst(gstin);
+
+  const rawEnrol = normalizeEnrollmentId(shop?.enrollmentId || profile?.enrollmentId);
+  const enrollmentId = rawEnrol || null;
+  const enrolValid = hasValidEnrollmentId(enrollmentId);
+
+  const rawPan = String(shop?.panNumber || profile?.panNumber || '')
+    .trim()
+    .toUpperCase();
+  const panNumber = rawPan || null;
+
+  const gstDocFromList = docs.find((d: any) => d?.documentType === 'GST_CERTIFICATE')?.fileUrl;
+  const enrolDocFromList = docs.find(
+    (d: any) => d?.documentType === 'ENROLMENT_CERTIFICATE',
+  )?.fileUrl;
+
+  const gstDocumentUrl = String(profile?.gstDocumentUrl || gstDocFromList || '').trim() || null;
+  const enrollmentCertificateUrl =
+    String(
+      shop?.enrollmentCertificateUrl || profile?.enrollmentCertificateUrl || enrolDocFromList || '',
+    ).trim() || null;
+
+  const taxStatus: ShopTaxStatus = gstValid
+    ? 'GST'
+    : enrollmentId
+      ? 'ENROLMENT'
+      : gstin
+        ? 'GST'
+        : 'MISSING';
+
+  return {
+    taxStatus,
+    hasGst: gstValid,
+    hasEnrollmentId: enrolValid || (!gstValid && Boolean(enrollmentId)),
+    gstin,
+    enrollmentId,
+    panNumber,
+    gstDocumentUrl,
+    enrollmentCertificateUrl,
+    deliveryScope: gstValid ? 'PAN_INDIA' : 'INTRA_STATE',
+  };
+}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
+import { syncVisitorInterestsWithUser } from '@/frontend/lib/browse-interests';
 import { useAuth } from '@/providers/auth-provider';
 import { useCartStore } from '@/stores/cart.store';
 import { useWishlistStore } from '@/stores/wishlist.store';
@@ -25,6 +26,7 @@ export function CartSyncProvider({ children }: { children: React.ReactNode }) {
       wasAuthRef.current = true;
       if (!hasMergedRef.current) {
         hasMergedRef.current = true;
+        syncVisitorInterestsWithUser();
 
         // Perform guest merge ONLY if stores are currently in guest mode, otherwise simply fetch server cart
         const cartState = useCartStore.getState();

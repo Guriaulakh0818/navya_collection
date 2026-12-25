@@ -4,14 +4,17 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Eye,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Store,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { resolveShopTaxSummary } from '@/shared/utils/gst-eligibility';
 import { useAdminAuthStore } from '@/stores';
 
 import { SellerDetailModal } from './SellerDetailModal';
@@ -28,6 +31,20 @@ export function SellerApprovalTable() {
     SUSPENDED: 0,
   });
   const [activeTab, setActiveTab] = useState<string>('ALL');
+  const [taxFilter, setTaxFilter] = useState<string>('ALL');
+  const [taxCounts, setTaxCounts] = useState<{
+    ALL: number;
+    GST: number;
+    ENROLMENT: number;
+    MISSING: number;
+    RECENTLY_UPDATED: number;
+  }>({
+    ALL: 0,
+    GST: 0,
+    ENROLMENT: 0,
+    MISSING: 0,
+    RECENTLY_UPDATED: 0,
+  });
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSendingAlerts, setIsSendingAlerts] = useState<boolean>(false);
@@ -44,6 +61,7 @@ export function SellerApprovalTable() {
       const url = new URL('/api/v1/admin/sellers', window.location.origin);
       url.searchParams.set('_t', String(Date.now()));
       url.searchParams.set('status', activeTab);
+      if (taxFilter !== 'ALL') url.searchParams.set('taxStatus', taxFilter);
       if (searchQuery) url.searchParams.set('q', searchQuery);
 
       const res = await fetch(url.toString(), { cache: 'no-store' });
@@ -51,6 +69,9 @@ export function SellerApprovalTable() {
 
       if (res.ok && data?.success) {
         setShops(data.data || []);
+        if (data.taxCounts) {
+          setTaxCounts(data.taxCounts);
+        }
         if (data.counts) {
           setCounts(data.counts);
           // If pending has 0 items but approved or all has items, gracefully view active merchants
@@ -77,7 +98,7 @@ export function SellerApprovalTable() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeTab, searchQuery]);
+  }, [activeTab, taxFilter, searchQuery]);
 
   useEffect(() => {
     fetchSellers();
@@ -250,6 +271,49 @@ export function SellerApprovalTable() {
           })}
         </div>
 
+        {/* Tax Compliance Quick Filter Strip */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
+          <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1">
+            Tax Filter:
+          </span>
+          {[
+            { id: 'ALL', label: 'All Tax Modes', count: taxCounts.ALL },
+            { id: 'GST', label: 'GST Verified', count: taxCounts.GST },
+            { id: 'ENROLMENT', label: 'Enrolment ID Only', count: taxCounts.ENROLMENT },
+            { id: 'MISSING', label: 'Missing Tax ID', count: taxCounts.MISSING },
+            {
+              id: 'RECENTLY_UPDATED',
+              label: 'Recently Updated (7d)',
+              count: taxCounts.RECENTLY_UPDATED,
+            },
+          ].map((tf) => {
+            const active = taxFilter === tf.id;
+            return (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => setTaxFilter(tf.id)}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-navy text-white border-navy shadow-2xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-navy'
+                }`}
+              >
+                <span>{tf.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white text-slate-700 border border-slate-200'
+                  }`}
+                >
+                  {tf.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Live Search Form & Compliance Reminder Action */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <form onSubmit={handleSearchSubmit} className="flex gap-2 flex-1 max-w-lg">
@@ -257,7 +321,7 @@ export function SellerApprovalTable() {
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
                 type="text"
-                placeholder="Search by shop name, owner email, GSTIN, PAN..."
+                placeholder="Search shop name, email, GSTIN, Enrolment ID, PAN..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-orange focus:outline-none font-semibold"
@@ -309,7 +373,7 @@ export function SellerApprovalTable() {
                     Owner & Legal Name
                   </th>
                   <th className="py-3.5 px-4 border-r border-slate-200 whitespace-nowrap">
-                    GSTIN / PAN
+                    Tax / Enrolment / PAN
                   </th>
                   <th className="py-3.5 px-4 border-r border-slate-200 whitespace-nowrap">
                     Location
@@ -324,6 +388,13 @@ export function SellerApprovalTable() {
                 {shops.map((shop) => {
                   const owner = shop.owner || {};
                   const profile = shop.sellerProfile || {};
+                  const tax = shop.taxSummary || resolveShopTaxSummary(shop);
+                  const recentUpdateDate = shop.lastTaxUpdate?.updatedAt
+                    ? new Date(shop.lastTaxUpdate.updatedAt)
+                    : null;
+                  const proofUrl =
+                    tax.taxStatus === 'GST' ? tax.gstDocumentUrl : tax.enrollmentCertificateUrl;
+
                   return (
                     <tr key={shop.id} className="hover:bg-slate-50/80 transition-colors">
                       {/* Shop Info */}
@@ -358,19 +429,62 @@ export function SellerApprovalTable() {
                         )}
                       </td>
 
-                      {/* GSTIN / PAN */}
-                      <td className="py-3.5 px-4 border-r border-slate-200 whitespace-nowrap font-mono text-[11px]">
-                        <div>
-                          PAN:{' '}
-                          <span className="text-navy font-extrabold">
-                            {shop.panNumber || profile.panNumber || 'N/A'}
-                          </span>
+                      {/* Tax / Enrolment / PAN */}
+                      <td className="py-3.5 px-4 border-r border-slate-200 whitespace-nowrap font-mono text-[11px] space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap font-sans">
+                          {tax.taxStatus === 'GST' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                              GST Verified
+                            </span>
+                          ) : tax.taxStatus === 'ENROLMENT' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-800 border border-indigo-300">
+                              Enrolment ID
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-800 border border-rose-300">
+                              Missing Tax ID
+                            </span>
+                          )}
+
+                          {recentUpdateDate && (
+                            <span
+                              title={`Tax details updated on ${recentUpdateDate.toLocaleDateString('en-IN')}`}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300"
+                            >
+                              <Sparkles className="w-2.5 h-2.5 text-amber-700" />
+                              Updated
+                            </span>
+                          )}
                         </div>
-                        <div>
-                          GSTIN:{' '}
-                          <span className="text-slate-700 font-bold">
-                            {shop.gstin || profile.gstin || 'N/A'}
+
+                        {tax.gstin ? (
+                          <div>
+                            GSTIN: <span className="text-navy font-extrabold">{tax.gstin}</span>
+                          </div>
+                        ) : tax.enrollmentId ? (
+                          <div>
+                            Enrol:{' '}
+                            <span className="text-indigo-800 font-extrabold">
+                              {tax.enrollmentId}
+                            </span>
+                          </div>
+                        ) : null}
+
+                        <div className="flex items-center gap-2 text-slate-600">
+                          <span>
+                            PAN: <strong className="text-navy">{tax.panNumber || 'N/A'}</strong>
                           </span>
+                          {proofUrl && (
+                            <a
+                              href={proofUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-sans text-[10px] font-extrabold text-orange hover:underline inline-flex items-center gap-0.5"
+                            >
+                              Proof <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          )}
                         </div>
                       </td>
 

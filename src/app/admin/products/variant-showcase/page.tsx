@@ -18,6 +18,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/providers';
+import {
+  generateBoostCardTitles,
+  generateVariantCardTitle,
+} from '@/shared/utils/showcase-title-generator';
 import { useAdminAuthStore } from '@/stores';
 import { formatPrice } from '@/utils/format-price';
 
@@ -203,7 +207,12 @@ export default function AdminVariantShowcasePage() {
   };
 
   const handleBulkAction = async (
-    action: 'BULK_SPLIT_BY_COLOR' | 'BULK_BOOST_HIGH_STOCK' | 'RESET_ALL',
+    action:
+      | 'BULK_SPLIT_BY_COLOR'
+      | 'BULK_BOOST_HIGH_STOCK'
+      | 'BULK_SMART_EXPAND'
+      | 'BULK_AUTO_TITLES'
+      | 'RESET_ALL',
   ) => {
     setIsBulkRunning(true);
     try {
@@ -324,6 +333,16 @@ export default function AdminVariantShowcasePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              disabled={isBulkRunning}
+              onClick={() => handleBulkAction('BULK_SMART_EXPAND')}
+              className="rounded-xl bg-navy hover:bg-navy/90 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+              title="Enable Color Split, High-Stock Boost (30+), and Both combined with distinct titles"
+            >
+              <Sparkles className="w-3.5 h-3.5 mr-1 text-orange" />
+              Smart Expand All (Color + Stock + Both)
+            </Button>
             {activeTab === 'VARIANTS' && (
               <Button
                 size="sm"
@@ -331,7 +350,7 @@ export default function AdminVariantShowcasePage() {
                 onClick={() => handleBulkAction('BULK_SPLIT_BY_COLOR')}
                 className="rounded-xl bg-orange hover:bg-orange/90 text-white text-xs font-extrabold cursor-pointer"
               >
-                Auto Split All Multi-Color
+                Split Multi-Color Only
               </Button>
             )}
             {activeTab === 'HIGH_STOCK' && (
@@ -344,6 +363,16 @@ export default function AdminVariantShowcasePage() {
                 Boost All {minStock}+ Stock (3x)
               </Button>
             )}
+            {activeTab === 'ACTIVE_SPLITS' && (
+              <Button
+                size="sm"
+                disabled={isBulkRunning}
+                onClick={() => handleBulkAction('BULK_AUTO_TITLES')}
+                className="rounded-xl bg-orange hover:bg-orange/90 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Auto-Title All Splits
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -351,7 +380,7 @@ export default function AdminVariantShowcasePage() {
               onClick={() => handleBulkAction('RESET_ALL')}
               className="rounded-xl text-xs font-bold text-slate-600 cursor-pointer"
             >
-              Reset All to Single
+              Reset All
             </Button>
             <button
               type="button"
@@ -466,6 +495,12 @@ export default function AdminVariantShowcasePage() {
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-orange/10 text-orange">
                             1 Product → {product.storefrontCardCount} Website Card(s)
                           </span>
+                          {product.variantShowcaseMode !== 'NONE' &&
+                            product.boostSplitCount > 1 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                Both (Variant + Boost)
+                              </span>
+                            )}
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5 font-mono">
                           {formatPrice(product.price)} • Shared Stock:{' '}
@@ -578,28 +613,60 @@ export default function AdminVariantShowcasePage() {
                       {/* 2. Individual Existing Variants Checkboxes */}
                       {product.variants.length > 0 && (
                         <div className="space-y-2.5">
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <h4 className="text-xs font-extrabold uppercase tracking-wider text-navy">
                               Existing Variants ({product.variants.length}) — Tick Variants to Split
                               Individually
                             </h4>
-                            <Button
-                              size="sm"
-                              disabled={isSaving}
-                              onClick={() =>
-                                handleSaveProductConfig(product, {
-                                  variantShowcaseMode: 'CUSTOM',
-                                  variants: product.variants.map((v) => ({
-                                    id: v.id,
-                                    showAsSeparateCard: Boolean(variantDrafts[v.id]?.checked),
-                                    showcaseTitle: variantDrafts[v.id]?.title || '',
-                                  })),
-                                })
-                              }
-                              className="rounded-xl bg-navy hover:bg-navy/90 text-white text-xs font-extrabold cursor-pointer"
-                            >
-                              {isSaving ? 'Saving...' : 'Save Custom Variants'}
-                            </Button>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setVariantDrafts((prev) => {
+                                    const next = { ...prev };
+                                    for (const v of product.variants) {
+                                      const existing = next[v.id] || {
+                                        checked: v.showAsSeparateCard,
+                                        title: v.showcaseTitle || '',
+                                      };
+                                      next[v.id] = {
+                                        ...existing,
+                                        checked: true,
+                                        title: generateVariantCardTitle(product, v),
+                                      };
+                                    }
+                                    return next;
+                                  });
+                                  toast(
+                                    'Generated clean titles for all variants — click Save!',
+                                    'info',
+                                  );
+                                }}
+                                className="rounded-xl text-xs font-bold border-orange/40 text-orange hover:bg-orange/10 cursor-pointer"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 mr-1" />
+                                Auto-Generate Titles
+                              </Button>
+                              <Button
+                                size="sm"
+                                disabled={isSaving}
+                                onClick={() =>
+                                  handleSaveProductConfig(product, {
+                                    variantShowcaseMode: 'CUSTOM',
+                                    variants: product.variants.map((v) => ({
+                                      id: v.id,
+                                      showAsSeparateCard: Boolean(variantDrafts[v.id]?.checked),
+                                      showcaseTitle: variantDrafts[v.id]?.title || '',
+                                    })),
+                                  })
+                                }
+                                className="rounded-xl bg-navy hover:bg-navy/90 text-white text-xs font-extrabold cursor-pointer"
+                              >
+                                {isSaving ? 'Saving...' : 'Save Custom Variants'}
+                              </Button>
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -676,19 +743,49 @@ export default function AdminVariantShowcasePage() {
                               buying from the same {product.effectiveStock}-unit shared stock.
                             </p>
                           </div>
-                          <Button
-                            size="sm"
-                            disabled={isSaving}
-                            onClick={() =>
-                              handleSaveProductConfig(product, {
-                                boostSplitCount: Math.max(2, product.boostSplitCount || 2),
-                                boostConfig: boostDraft,
-                              })
-                            }
-                            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
-                          >
-                            {isSaving ? 'Saving...' : 'Save Boost Cards'}
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                const titles = generateBoostCardTitles(product, 3);
+                                const imgs = product.images.map((i) => i.imageUrl).filter(Boolean);
+                                const nextSlots = [0, 1, 2].map((idx) => ({
+                                  title: titles[idx] || product.name,
+                                  imageUrl:
+                                    imgs[idx % Math.max(1, imgs.length)] ||
+                                    boostDraft.slots[idx]?.imageUrl ||
+                                    '',
+                                }));
+                                setBoostSlotDrafts((prev) => ({
+                                  ...prev,
+                                  [product.id]: { ...boostDraft, slots: nextSlots },
+                                }));
+                                toast(
+                                  'Generated 3 distinct titles & picked photos — click Save Boost Cards!',
+                                  'info',
+                                );
+                              }}
+                              className="rounded-xl text-xs font-bold border-orange/40 text-orange hover:bg-orange/10 cursor-pointer"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 mr-1" />
+                              Auto-Generate 3 Titles
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={isSaving}
+                              onClick={() =>
+                                handleSaveProductConfig(product, {
+                                  boostSplitCount: Math.max(2, product.boostSplitCount || 2),
+                                  boostConfig: boostDraft,
+                                })
+                              }
+                              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                            >
+                              {isSaving ? 'Saving...' : 'Save Boost Cards'}
+                            </Button>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

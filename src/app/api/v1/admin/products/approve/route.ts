@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { handleApiError } from '@/backend/lib/api-error-handler';
 import { revalidateMarketplaceCatalog } from '@/backend/lib/catalog-cache';
+import { applySmartShowcaseOnProductApproval } from '@/backend/lib/product-showcase-schema-guard';
 import { getAdminUser } from '@/backend/lib/session';
 import { prisma } from '@/lib/prisma';
 
@@ -49,6 +50,9 @@ export async function POST(request: NextRequest) {
           status: 'active',
         },
       });
+
+      // 1b. Auto-enable Color Split & High-Stock Boost when eligible
+      await applySmartShowcaseOnProductApproval(tx, productId);
 
       // 2. Send Notification to Seller Owner
       if (product.shop?.ownerId) {

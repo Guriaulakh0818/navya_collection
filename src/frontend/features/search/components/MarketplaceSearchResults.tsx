@@ -19,6 +19,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { AddToCartButton } from '@/frontend/features/products/components/AddToCartButton';
+import { recordSearchInterest } from '@/frontend/lib/browse-interests';
 
 const DEFAULT_MAX_PRICE = 50000;
 
@@ -60,6 +61,9 @@ export function MarketplaceSearchResults({
 
   const executeSearch = useCallback(async () => {
     setIsLoading(true);
+    if (activeQuery.trim().length >= 2 || (selectedCategory && selectedCategory !== 'all')) {
+      recordSearchInterest(activeQuery, selectedCategory);
+    }
     try {
       const url = new URL('/api/v1/search', window.location.origin);
       if (activeQuery.trim()) url.searchParams.set('q', activeQuery.trim());

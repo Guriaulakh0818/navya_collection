@@ -2,10 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 import { GET, PATCH, POST } from '../../src/app/api/v1/admin/products/variant-showcase/route';
+import { buildSmartShowcaseUpdateForProduct } from '../../src/backend/lib/product-showcase-schema-guard';
 import {
   expandProductsForStorefront,
   getEffectiveProductStock,
 } from '../../src/shared/utils/product-showcase';
+import {
+  generateBoostCardTitles,
+  generateColorCardTitle,
+  generateVariantCardTitle,
+} from '../../src/shared/utils/showcase-title-generator';
 
 const {
   mockGetAdminUser,
@@ -31,9 +37,13 @@ vi.mock('@/backend/lib/session', () => ({
   getAdminUser: mockGetAdminUser,
 }));
 
-vi.mock('@/backend/lib/product-showcase-schema-guard', () => ({
-  ensureProductShowcaseSchema: mockEnsureSchema,
-}));
+vi.mock('@/backend/lib/product-showcase-schema-guard', async (importOriginal) => {
+  const actual = await importOriginal<any>();
+  return {
+    ...actual,
+    ensureProductShowcaseSchema: mockEnsureSchema,
+  };
+});
 
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
@@ -137,7 +147,8 @@ describe('Variant Showcase & High-Stock Split', () => {
     expect(cards).toHaveLength(2);
 
     expect(cards[0].id).toBe('prod-kurti-1');
-    expect(cards[0].name).toBe('Cotton Kurti - Red');
+    expect(cards[0].name).toContain('Red');
+    expect(cards[0].name).not.toBe('Cotton Kurti');
     expect(cards[0].stock).toBe(9);
     expect(cards[0].preselectedVariantId).toBe('var-red-m');
     expect(cards[0].preselectedColor).toBe('Red');
@@ -146,7 +157,8 @@ describe('Variant Showcase & High-Stock Split', () => {
     expect(cards[0].showcaseKey).toBe('prod-kurti-1::clr::red');
 
     expect(cards[1].id).toBe('prod-kurti-1');
-    expect(cards[1].name).toBe('Cotton Kurti - Blue');
+    expect(cards[1].name).toContain('Blue');
+    expect(cards[1].name).not.toBe(cards[0].name);
     expect(cards[1].price).toBe(849);
     expect(cards[1].stock).toBe(6);
     expect(cards[1].preselectedVariantId).toBe('var-blue-m');
@@ -279,6 +291,104 @@ describe('Variant Showcase & High-Stock Split', () => {
 
     const limited = expandProductsForStorefront([p1, p2], { limit: 3 });
     expect(limited).toHaveLength(3);
+  });
+
+  it('spaces extra boost cards evenly across larger catalogs so cards never sit adjacent', () => {
+    const catalog = Array.from({ length: 24 }, (_, idx) => ({
+      id: `prod-${idx}`,
+      name: `Item ${idx}`,
+      slug: `item-${idx}`,
+      stock: idx === 0 ? 50 : 12,
+      boostSplitCount: idx === 0 ? 3 : 1,
+      images: [
+        { imageUrl: `https://cdn.example.com/${idx}-1.jpg`, isPrimary: true },
+        { imageUrl: `https://cdn.example.com/${idx}-2.jpg` },
+        { imageUrl: `https://cdn.example.com/${idx}-3.jpg` },
+      ],
+      variants: [],
+    }));
+
+    const expanded = expandProductsForStorefront(catalog);
+    expect(expanded).toHaveLength(26);
+
+    const boostedIndices = expanded
+      .map((item, pos) => (item.id === 'prod-0' ? pos : -1))
+      .filter((pos) => pos !== -1);
+
+    expect(boostedIndices).toHaveLength(3);
+    expect(boostedIndices[1] - boostedIndices[0]).toBeGreaterThanOrEqual(4);
+    expect(boostedIndices[2] - boostedIndices[1]).toBeGreaterThanOrEqual(4);
+  });
+
+  it('supports combined Both mode (Color Split + High-Stock Boost) with distinct gallery angles & smart titles', () => {
+    const bagProduct = {
+      id: 'prod-handbag-both',
+      name: 'Latest Premium Women Handbag | Trendy Designer Shoulder Bag',
+      slug: 'premium-handbag',
+      price: 699,
+      stock: 80,
+      fabric: 'PU Leather',
+      category: { name: 'Handbags & Purses', slug: 'women-bags' },
+      variantShowcaseMode: 'BY_COLOR',
+      boostSplitCount: 2,
+      images: [
+        { imageUrl: 'https://cdn.example.com/mint.jpg', isPrimary: true },
+        { imageUrl: 'https://cdn.example.com/model.jpg' },
+        { imageUrl: 'https://cdn.example.com/side.jpg' },
+      ],
+      variants: [
+        {
+          id: 'v-mint',
+          color: 'Mint Green',
+          size: 'Free Size',
+          stock: 40,
+          availableStock: 40,
+          imageUrl: 'https://cdn.example.com/mint.jpg',
+        },
+        {
+          id: 'v-tan',
+          color: 'Tan Brown',
+          size: 'Free Size',
+          stock: 40,
+          availableStock: 40,
+          imageUrl: 'https://cdn.example.com/side.jpg',
+        },
+      ],
+    };
+
+    const titles = generateBoostCardTitles(bagProduct, 3);
+    expect(titles).toHaveLength(3);
+    expect(new Set(titles).size).toBe(3);
+    expect(titles[1]).toContain('Shoulder');
+
+    const varTitle = generateVariantCardTitle(bagProduct, bagProduct.variants[0]);
+    expect(varTitle).toContain('Mint Green');
+
+    const redShirtTitle = generateColorCardTitle(
+      { name: "Men's Brown Casual Shirt", category: { name: 'Shirts', slug: 'men-shirts' } },
+      'Blue',
+      0,
+    );
+    const blackShirtTitle = generateColorCardTitle(
+      { name: "Men's Brown Casual Shirt", category: { name: 'Shirts', slug: 'men-shirts' } },
+      'Black',
+      1,
+    );
+    expect(redShirtTitle).toContain('Blue');
+    expect(redShirtTitle).not.toContain('Brown');
+    expect(blackShirtTitle).toContain('Black');
+    expect(blackShirtTitle.slice(0, 12)).not.toBe(redShirtTitle.slice(0, 12));
+
+    const smartUpdate = buildSmartShowcaseUpdateForProduct(bagProduct, 30, 3);
+    expect(smartUpdate?.variantShowcaseMode).toBe('BY_COLOR');
+    expect(smartUpdate?.boostSplitCount).toBe(3);
+    expect(smartUpdate?.boostConfig?.slots).toHaveLength(3);
+
+    const cards = expandProductsForStorefront([bagProduct]);
+    // 2 colors x 2 boost angles = 4 distinct storefront cards sharing backend id
+    expect(cards).toHaveLength(4);
+    expect(cards.every((c) => c.id === 'prod-handbag-both')).toBe(true);
+    expect(new Set(cards.map((c) => c.showcaseKey)).size).toBe(4);
   });
 
   describe('Admin Variant Showcase API (/api/v1/admin/products/variant-showcase)', () => {
