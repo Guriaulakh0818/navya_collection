@@ -45,6 +45,8 @@ export default function SellerOrdersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
+  const [liveTrackData, setLiveTrackData] = useState<any | null>(null);
+  const [isLoadingLiveTrack, setIsLoadingLiveTrack] = useState(false);
   const [packDetailOrder, setPackDetailOrder] = useState<any | null>(null);
   const [shippingDateOrder, setShippingDateOrder] = useState<any | null>(null);
   const [shippingDateInput, setShippingDateInput] = useState('');
@@ -160,6 +162,36 @@ export default function SellerOrdersPage() {
       fetchOrders();
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  const openLiveTrackingModal = async (order: any, refresh = true) => {
+    setTrackingOrder(order);
+    setIsLoadingLiveTrack(true);
+    const primaryShipment = order?.shipments?.[0];
+    const targetId = primaryShipment?.id || order?.awbCode || order?.id;
+    if (!targetId) {
+      setLiveTrackData(null);
+      setIsLoadingLiveTrack(false);
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `/api/v1/shipping/track/${encodeURIComponent(targetId)}${refresh ? '?refresh=true' : ''}`,
+        { cache: 'no-store' },
+      );
+      const json = await res.json().catch(() => null);
+      if (json?.success && json?.data) {
+        setLiveTrackData(json.data);
+        if (refresh) fetchOrders();
+      } else {
+        setLiveTrackData(null);
+      }
+    } catch {
+      setLiveTrackData(null);
+    } finally {
+      setIsLoadingLiveTrack(false);
     }
   };
 
@@ -647,17 +679,29 @@ export default function SellerOrdersPage() {
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                               : order.status === 'SHIPPED'
                                 ? 'bg-sky-50 text-sky-800 border-sky-300'
-                                : order.status === 'CONFIRMED'
-                                  ? 'bg-blue-50 text-blue-800 border-blue-300'
-                                  : order.status === 'PROCESSING'
-                                    ? 'bg-orange/10 text-orange border-orange/30'
-                                    : order.status === 'CANCELLED'
-                                      ? 'bg-rose-50 text-rose-800 border-rose-300'
-                                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                                : order.status === 'RTO'
+                                  ? 'bg-purple-50 text-purple-800 border-purple-300'
+                                  : order.status === 'CONFIRMED'
+                                    ? 'bg-blue-50 text-blue-800 border-blue-300'
+                                    : order.status === 'PROCESSING'
+                                      ? 'bg-orange/10 text-orange border-orange/30'
+                                      : order.status === 'CANCELLED'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200'
                           }`}
                         >
                           {order.status}
                         </span>
+                        {order.shippingStatus && order.shippingStatus !== 'PENDING' && (
+                          <span className="block mt-1 text-[10px] font-bold text-slate-500">
+                            Logistics: {String(order.shippingStatus).replace(/_/g, ' ')}
+                          </span>
+                        )}
+                        {(order.awbCode || order.shipments?.[0]?.awbCode) && (
+                          <span className="block mt-0.5 text-[10px] font-mono text-navy/70">
+                            AWB: {order.awbCode || order.shipments?.[0]?.awbCode}
+                          </span>
+                        )}
                       </td>
 
                       {/* Actions */}
@@ -734,9 +778,9 @@ export default function SellerOrdersPage() {
 
                           {/* Track Button */}
                           <button
-                            onClick={() => setTrackingOrder(order)}
+                            onClick={() => openLiveTrackingModal(order, true)}
                             className="p-1.5 inline-flex bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-900 border border-slate-200 rounded-xl transition-colors shadow-2xs cursor-pointer"
-                            title="Live Track Shipment"
+                            title="Live Track Shipment (BharatShip)"
                           >
                             <Truck className="w-4 h-4 text-emerald-600" />
                           </button>
@@ -1177,76 +1221,169 @@ export default function SellerOrdersPage() {
         </div>
       )}
 
-      {/* TRACKING TIMELINE MODAL */}
+      {/* LIVE BHARATSHIP TRACKING TIMELINE MODAL */}
       {trackingOrder && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-lg w-full space-y-6 shadow-2xl relative">
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            setTrackingOrder(null);
+            setLiveTrackData(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-5 shadow-2xl relative"
+          >
             <button
-              onClick={() => setTrackingOrder(null)}
-              className="absolute top-4 right-4 p-1 text-slate-400 hover:text-white rounded-full bg-slate-800"
+              onClick={() => {
+                setTrackingOrder(null);
+                setLiveTrackData(null);
+              }}
+              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
-              <Truck className="w-6 h-6 text-orange" />
-              <div>
-                <h3 className="font-extrabold text-white text-base">Shipment Tracking Timeline</h3>
-                <p className="text-xs text-slate-400 font-mono">
-                  AWB: {trackingOrder.awbCode || `AWB-${trackingOrder.vendorOrderNumber.slice(-8)}`}
-                </p>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4 pr-8">
+              <div className="flex items-center gap-3">
+                <Truck className="w-6 h-6 text-orange shrink-0" />
+                <div>
+                  <h3 className="font-extrabold text-white text-base">Live BharatShip Tracking</h3>
+                  <p className="text-xs text-slate-400 font-mono">
+                    AWB:{' '}
+                    {(liveTrackData?.awbCode && liveTrackData.awbCode !== 'N/A'
+                      ? liveTrackData.awbCode
+                      : trackingOrder.awbCode || trackingOrder.shipments?.[0]?.awbCode) ||
+                      'Pending AWB Assignment'}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Courier:{' '}
+                    <span className="text-white font-semibold">
+                      {liveTrackData?.courierName ||
+                        trackingOrder.courierName ||
+                        trackingOrder.shipments?.[0]?.courierName ||
+                        'Assigning Courier'}
+                    </span>
+                    {liveTrackData?.etd ? ` • ETA: ${liveTrackData.etd}` : ''}
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                disabled={isLoadingLiveTrack}
+                onClick={() => openLiveTrackingModal(trackingOrder, true)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-orange border border-slate-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingLiveTrack ? 'animate-spin' : ''}`} />
+                Sync
+              </button>
             </div>
 
-            {/* Step-by-Step Progress Bar */}
-            <div className="space-y-4 text-xs">
-              {[
-                {
-                  title: 'Order Placed & Confirmed',
-                  desc: 'Customer placed multi-vendor order',
-                  done: true,
-                },
-                {
-                  title: 'Boutique Packed',
-                  desc: 'Merchant packed items for dispatch',
-                  done: trackingOrder.status !== 'PENDING',
-                },
-                {
-                  title: 'Courier Pickup',
-                  desc: 'Courier picked up package from warehouse',
-                  done: trackingOrder.status === 'SHIPPED' || trackingOrder.status === 'DELIVERED',
-                },
-                {
-                  title: 'Delivered to Customer',
-                  desc: 'Package delivered at buyer destination',
-                  done: trackingOrder.status === 'DELIVERED',
-                },
-              ].map((step, idx) => (
-                <div key={idx} className="flex items-start gap-3">
-                  <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${
-                      step.done
-                        ? 'bg-emerald-500 text-white shadow-xs shadow-emerald-500/50'
-                        : 'bg-slate-800 text-slate-500 border border-slate-700'
-                    }`}
-                  >
-                    {step.done ? '✓' : idx + 1}
-                  </div>
-                  <div>
-                    <p className={`font-bold ${step.done ? 'text-white' : 'text-slate-400'}`}>
-                      {step.title}
-                    </p>
-                    <p className="text-slate-500 text-[11px]">{step.desc}</p>
-                  </div>
+            {isLoadingLiveTrack && !liveTrackData ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                <RefreshCw className="w-5 h-5 animate-spin text-orange mx-auto mb-2" />
+                Fetching live BharatShip tracking updates...
+              </div>
+            ) : (
+              <>
+                <div className="space-y-3 text-xs">
+                  {(
+                    liveTrackData?.timeline || [
+                      {
+                        label: 'Order Placed',
+                        description: 'Customer placed order',
+                        isCompleted: true,
+                        isCurrent: trackingOrder.status === 'PENDING',
+                      },
+                      {
+                        label: 'Packed & Manifested',
+                        description: 'Prepared at boutique warehouse',
+                        isCompleted: trackingOrder.status !== 'PENDING',
+                        isCurrent:
+                          trackingOrder.status === 'CONFIRMED' ||
+                          trackingOrder.status === 'PROCESSING',
+                      },
+                      {
+                        label: 'In Transit',
+                        description: 'Handed over to courier',
+                        isCompleted:
+                          trackingOrder.status === 'SHIPPED' ||
+                          trackingOrder.status === 'DELIVERED',
+                        isCurrent: trackingOrder.status === 'SHIPPED',
+                      },
+                      {
+                        label: 'Delivered',
+                        description: 'Delivered to customer',
+                        isCompleted: trackingOrder.status === 'DELIVERED',
+                        isCurrent: trackingOrder.status === 'DELIVERED',
+                      },
+                    ]
+                  ).map((step: any, idx: number) => (
+                    <div key={idx} className="flex items-start gap-3">
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 ${
+                          step.isCompleted
+                            ? 'bg-emerald-500 text-white shadow-xs shadow-emerald-500/50'
+                            : step.isCurrent
+                              ? 'bg-orange text-white'
+                              : 'bg-slate-800 text-slate-500 border border-slate-700'
+                        }`}
+                      >
+                        {step.isCompleted ? '✓' : idx + 1}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`font-bold ${step.isCompleted || step.isCurrent ? 'text-white' : 'text-slate-400'}`}
+                        >
+                          {step.label}
+                        </p>
+                        <p className="text-slate-400 text-[11px]">
+                          {step.activity || step.description}
+                          {step.location ? ` • ${step.location}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+
+                {Array.isArray(liveTrackData?.checkpoints) &&
+                  liveTrackData.checkpoints.length > 0 && (
+                    <div className="border-t border-slate-800 pt-4 space-y-2">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                        Courier Scan History ({liveTrackData.checkpoints.length})
+                      </p>
+                      <div className="space-y-2 max-h-44 overflow-y-auto pr-1 text-[11px]">
+                        {liveTrackData.checkpoints.map((cp: any, i: number) => (
+                          <div
+                            key={i}
+                            className="rounded-xl bg-slate-800/70 border border-slate-800 p-2.5"
+                          >
+                            <div className="flex justify-between gap-2 text-white font-semibold">
+                              <span>{cp.activity || cp.sr_status_label || cp.status}</span>
+                              <span className="text-slate-400 font-mono text-[10px] shrink-0">
+                                {cp.date ? new Date(cp.date).toLocaleString('en-IN') : ''}
+                              </span>
+                            </div>
+                            {cp.location && (
+                              <p className="text-slate-400 text-[10px] mt-0.5">{cp.location}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </>
+            )}
 
             <div className="flex justify-end pt-2 border-t border-slate-800">
               <Button
                 variant="outline"
-                onClick={() => setTrackingOrder(null)}
-                className="bg-slate-800 hover:bg-slate-700 text-white border-slate-700 text-xs rounded-xl"
+                onClick={() => {
+                  setTrackingOrder(null);
+                  setLiveTrackData(null);
+                }}
+                className="bg-slate-800 hover:bg-slate-700 text-white border-slate-700 text-xs rounded-xl cursor-pointer"
               >
                 Close
               </Button>

@@ -42,6 +42,7 @@ export default function AdminShippingPage() {
   const [isSyncingPickups, setIsSyncingPickups] = useState(false);
   const [syncingShopId, setSyncingShopId] = useState<string | null>(null);
   const [syncingShipmentId, setSyncingShipmentId] = useState<string | null>(null);
+  const [isSyncingAllTracking, setIsSyncingAllTracking] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
   const primaryProvider = logisticsHealth?.primaryProvider || 'BHARATSHIP';
@@ -151,6 +152,39 @@ export default function AdminShippingPage() {
     }
   };
 
+  const handleSyncTracking = async (shipmentId?: string, shipmentNumber?: string) => {
+    if (shipmentId) {
+      setSyncingShipmentId(shipmentId);
+    } else {
+      setIsSyncingAllTracking(true);
+    }
+    setSyncFeedback(null);
+    try {
+      const res = await fetch('/api/v1/admin/shipping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SYNC_TRACKING',
+          ...(shipmentId ? { shipmentId } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSyncFeedback(
+          `${shipmentNumber ? `${shipmentNumber}: ` : ''}${data.message || 'Tracking synced with BharatShip.'}`,
+        );
+      } else {
+        setSyncFeedback(data.message || 'Tracking sync could not update this shipment yet.');
+      }
+      await fetchShippingData();
+    } catch (err: any) {
+      setSyncFeedback(err.message || 'Error syncing live tracking.');
+    } finally {
+      setSyncingShipmentId(null);
+      setIsSyncingAllTracking(false);
+    }
+  };
+
   useEffect(() => {
     fetchShippingData();
   }, [fetchShippingData]);
@@ -180,6 +214,15 @@ export default function AdminShippingPage() {
             {isSyncingPickups
               ? `Syncing All with ${primaryLabel}...`
               : `⚡ Push All to ${primaryLabel}`}
+          </button>
+
+          <button
+            onClick={() => handleSyncTracking()}
+            disabled={isSyncingAllTracking}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60 active:scale-95"
+          >
+            <Truck className={`w-3.5 h-3.5 ${isSyncingAllTracking ? 'animate-pulse' : ''}`} />
+            {isSyncingAllTracking ? 'Syncing Live Tracking...' : `Sync ${primaryLabel} Tracking`}
           </button>
 
           <button
@@ -295,10 +338,16 @@ export default function AdminShippingPage() {
             {isSyncingPickups ? 'Registering...' : 'Push All Pickup Hubs'}
           </button>
           <div className="text-right">
-            <p className="text-slate-400 text-[11px]">Webhook Endpoint</p>
+            <p className="text-slate-400 text-[11px]">Webhook &amp; Last Sync</p>
             <code className="text-orange font-mono text-[11px]">
               {logisticsHealth?.webhookEndpoint || '/api/v1/webhooks/logistics'}
             </code>
+            <p className="text-[10px] text-slate-400 mt-0.5">
+              Last Sync:{' '}
+              {logisticsHealth?.bharatship?.lastTrackingSyncAt
+                ? new Date(logisticsHealth.bharatship.lastTrackingSyncAt).toLocaleString('en-IN')
+                : 'Awaiting first webhook / cron scan'}
+            </p>
           </div>
         </div>
       </div>
@@ -741,6 +790,20 @@ export default function AdminShippingPage() {
                                 </span>
                               )}
 
+                              {shp.awbCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSyncTracking(shp.id, shp.shipmentNumber)}
+                                  disabled={syncingShipmentId === shp.id}
+                                  className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                  title="Pull live status from BharatShip now"
+                                >
+                                  <RefreshCw
+                                    className={`w-3 h-3 ${syncingShipmentId === shp.id ? 'animate-spin' : ''}`}
+                                  />
+                                  Sync
+                                </button>
+                              )}
                               {shp.awbCode && shp.logisticsProvider === 'SHIPROCKET' && (
                                 <a
                                   href={`https://shiprocket.co/tracking/${shp.awbCode}`}
@@ -925,8 +988,53 @@ export default function AdminShippingPage() {
               </div>
             </div>
 
+            {/* Recent Tracking Events */}
+            {Array.isArray(selectedShipment.trackingEvents) &&
+              selectedShipment.trackingEvents.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="font-extrabold text-xs text-navy">
+                    Latest Courier Tracking Events ({selectedShipment.trackingEvents.length})
+                  </p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {selectedShipment.trackingEvents.map((ev: any) => (
+                      <div
+                        key={ev.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-navy">{ev.status}</span>
+                          {ev.activity ? ` — ${ev.activity}` : ''}
+                          {ev.location ? ` (${ev.location})` : ''}
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                          {ev.eventTimestamp
+                            ? new Date(ev.eventTimestamp).toLocaleString('en-IN')
+                            : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             {/* Action Buttons in Modal */}
             <div className="flex items-center gap-3 pt-2">
+              {selectedShipment.awbCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSyncTracking(selectedShipment.id, selectedShipment.shipmentNumber);
+                    setSelectedShipment(null);
+                  }}
+                  disabled={syncingShipmentId === selectedShipment.id}
+                  className="flex-1 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-95"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${syncingShipmentId === selectedShipment.id ? 'animate-spin' : ''}`}
+                  />
+                  <span>Sync Live Tracking</span>
+                </button>
+              )}
               {!(selectedShipment.bharatshipOrderId || selectedShipment.shiprocketOrderId) && (
                 <button
                   onClick={() => {

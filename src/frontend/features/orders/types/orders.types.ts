@@ -15,7 +15,14 @@ export interface TrackingEvent {
   status: 'completed' | 'active' | 'pending';
 }
 
-export type OrderStatus = 'Processing' | 'Shipped' | 'Out for Delivery' | 'Delivered' | 'Cancelled';
+export type OrderStatus =
+  | 'Confirmed'
+  | 'Processing'
+  | 'Shipped'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Cancelled'
+  | 'Returned to Origin';
 
 export interface Order {
   id: string;

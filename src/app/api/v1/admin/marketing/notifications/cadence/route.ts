@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/backend/lib/session';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
 import { PersonalizedRetargetingService } from '@/backend/services/personalized-retargeting.service';
 import { PushNotificationService } from '@/backend/services/push-notification.service';
+import { ShippingStatusSyncService } from '@/backend/services/shipping/shipping-status-sync.service';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +65,9 @@ async function handleCadence(request: NextRequest) {
     const retargetingDigest = await PersonalizedRetargetingService.runDailyDigest().catch(
       (err) => ({ success: false, error: err?.message }),
     );
+    const bharatshipSync = await ShippingStatusSyncService.syncActiveBharatShipShipments({
+      limit: 50,
+    }).catch((err) => ({ success: false, error: err?.message }));
 
     return NextResponse.json({
       success: result.success,
@@ -72,6 +76,7 @@ async function handleCadence(request: NextRequest) {
         ...result,
         sellerShippingDateReminders: sellerReminders,
         personalizedRetargeting: retargetingDigest,
+        bharatshipSync,
       },
     });
   } catch (error: any) {

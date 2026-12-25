@@ -129,6 +129,7 @@ export default function AdminOrdersPage() {
   const [pickupFilter, setPickupFilter] = useState('ALL');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
+  const [isSyncingTracking, setIsSyncingTracking] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<RealOrderData | null>(null);
   const [remindingVoId, setRemindingVoId] = useState<string | null>(null);
   const [dispatchingVoId, setDispatchingVoId] = useState<string | null>(null);
@@ -285,6 +286,37 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleSyncBharatShipTracking = async (orderId?: string, shipmentId?: string) => {
+    setIsSyncingTracking(true);
+    try {
+      const token = useAdminAuthStore.getState().token;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/v1/admin/orders', {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: JSON.stringify({
+          action: 'SYNC_BHARATSHIP_TRACKING',
+          ...(orderId ? { orderId } : {}),
+          ...(shipmentId ? { shipmentId } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        toast(json.message || 'BharatShip tracking synced!', 'success');
+        fetchRealOrders();
+      } else {
+        toast(json?.message || 'Could not sync BharatShip tracking.', 'info');
+      }
+    } catch {
+      toast('Network error syncing BharatShip tracking.', 'error');
+    } finally {
+      setIsSyncingTracking(false);
+    }
+  };
+
   const handleUpdateStatus = async (orderId: string, nextStatus: string) => {
     setUpdatingId(orderId);
     try {
@@ -350,6 +382,16 @@ export default function AdminOrdersPage() {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
             {isReconciling ? 'Syncing...' : 'Sync Razorpay'}
+          </button>
+
+          <button
+            onClick={() => handleSyncBharatShipTracking()}
+            disabled={isSyncingTracking}
+            className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors cursor-pointer text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
+            title="Fetch live courier statuses from BharatShip for all active shipments"
+          >
+            <Truck className={`w-3.5 h-3.5 ${isSyncingTracking ? 'animate-pulse' : ''}`} />
+            {isSyncingTracking ? 'Syncing...' : 'Sync BharatShip'}
           </button>
 
           <button
@@ -901,6 +943,23 @@ export default function AdminOrdersPage() {
                             >
                               <Truck className="w-3.5 h-3.5 mr-1" />
                               {dispatchingVoId === vo.id ? 'Booking...' : 'Book Pickup'}
+                            </Button>
+                          )}
+
+                          {vo.shipment?.awbCode && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={isSyncingTracking}
+                              onClick={() =>
+                                handleSyncBharatShipTracking(selectedOrder.id, vo.shipment?.id)
+                              }
+                              className="rounded-xl text-xs font-bold border-sky-300 text-sky-800 bg-sky-50 hover:bg-sky-100 cursor-pointer"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 mr-1 ${isSyncingTracking ? 'animate-spin' : ''}`}
+                              />
+                              Sync Tracking
                             </Button>
                           )}
                         </div>

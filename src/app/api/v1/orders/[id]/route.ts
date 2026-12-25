@@ -51,20 +51,24 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       );
     }
 
+    const hasOfd =
+      order.shippingStatus === 'OUT_FOR_DELIVERY' ||
+      order.shipments?.some((s: any) => s.status === 'OUT_FOR_DELIVERY');
+
+    let uiStatus = 'Processing';
+    if (order.orderStatus === 'DELIVERED') uiStatus = 'Delivered';
+    else if (order.orderStatus === 'CANCELLED') uiStatus = 'Cancelled';
+    else if (order.orderStatus === 'RTO' || order.orderStatus === 'RETURNED')
+      uiStatus = order.orderStatus === 'RTO' ? 'RTO' : 'Returned';
+    else if (hasOfd) uiStatus = 'Out for Delivery';
+    else if (order.orderStatus === 'SHIPPED') uiStatus = 'Shipped';
+    else if (order.orderStatus === 'CONFIRMED') uiStatus = 'Confirmed';
+
     const formattedOrder = {
       id: order.id,
       orderNumber: order.orderNumber,
       date: order.createdAt.toISOString(),
-      status:
-        order.orderStatus === 'CONFIRMED'
-          ? 'Processing'
-          : order.orderStatus === 'DELIVERED'
-            ? 'Delivered'
-            : order.orderStatus === 'SHIPPED'
-              ? 'Shipped'
-              : order.orderStatus === 'CANCELLED'
-                ? 'Cancelled'
-                : 'Processing',
+      status: uiStatus,
       total: Number(order.finalAmount),
       subtotal: Number(order.totalAmount),
       tax: Number(order.taxAmount || 0),

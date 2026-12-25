@@ -7,6 +7,8 @@ import { LoyaltyService } from '@/backend/services/loyalty.service';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
 import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
 import { PickupService } from '@/backend/services/shipping/pickup.service';
+import { ShippingStatusSyncService } from '@/backend/services/shipping/shipping-status-sync.service';
+import { TrackingService } from '@/backend/services/shipping/tracking.service';
 import { prisma } from '@/lib/prisma';
 import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 
@@ -30,6 +32,12 @@ export async function GET(request: NextRequest) {
     }
 
     await ensureOrderSchemaSynced().catch(() => {});
+
+    // Auto-sync stale BharatShip shipments (max once per 5 min, 2.5s bound)
+    await Promise.race([
+      ShippingStatusSyncService.syncIfStale(),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]).catch(() => {});
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('search') || '').trim();
@@ -381,6 +389,50 @@ export async function PATCH(request: NextRequest) {
       data: updateData,
     });
 
+    if (orderStatus) {
+      const targetShipmentStatus =
+        orderStatus === 'DELIVERED'
+          ? 'DELIVERED'
+          : orderStatus === 'SHIPPED'
+            ? 'IN_TRANSIT'
+            : orderStatus === 'PROCESSING'
+              ? 'PACKED'
+              : orderStatus === 'CANCELLED'
+                ? 'CANCELLED'
+                : orderStatus === 'CONFIRMED'
+                  ? 'CONFIRMED'
+                  : null;
+
+      await prisma.vendorOrder
+        .updateMany({
+          where: { masterOrderId: orderId },
+          data: {
+            status: orderStatus,
+            ...(updateData.shippingStatus ? { shippingStatus: updateData.shippingStatus } : {}),
+          },
+        })
+        .catch(() => {});
+
+      if (targetShipmentStatus) {
+        await prisma.shipment
+          .updateMany({
+            where: {
+              masterOrderId: orderId,
+              status: { notIn: ['DELIVERED', 'CANCELLED', 'RTO_DELIVERED'] },
+            },
+            data: {
+              status: targetShipmentStatus,
+              trackingStatus: targetShipmentStatus,
+              ...(orderStatus === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
+              ...(orderStatus === 'SHIPPED' ? { shippedAt: new Date() } : {}),
+            },
+          })
+          .catch(() => {});
+      }
+
+      TrackingService.clearCache();
+    }
+
     // Trigger customer email notification on status change asynchronously
     try {
       if (orderStatus) {
@@ -525,6 +577,20 @@ export async function POST(request: NextRequest) {
         },
         { status: dispatchRes?.success ? 200 : 400 },
       );
+    }
+
+    if (action === 'SYNC_BHARATSHIP_TRACKING') {
+      if (orderId || shipmentId || vendorOrderId) {
+        const targetId = String(shipmentId || orderId || vendorOrderId);
+        const res = await ShippingStatusSyncService.syncSingleFromBharatShip(targetId);
+        return NextResponse.json(res, { status: res.success ? 200 : 400 });
+      }
+      const bulk = await ShippingStatusSyncService.syncActiveBharatShipShipments({ limit: 50 });
+      return NextResponse.json({
+        success: true,
+        message: `Synced ${bulk.checkedCount} active shipment(s); ${bulk.updatedCount} updated.`,
+        data: bulk,
+      });
     }
 
     return NextResponse.json({ success: false, message: 'Unsupported action.' }, { status: 400 });

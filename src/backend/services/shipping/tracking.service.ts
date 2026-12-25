@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { BharatShipTrackingService } from './bharatship-tracking.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import { ShiprocketLogger } from './logger';
-import { StatusAggregatorService } from './status-aggregator.service';
+import { ShippingStatusSyncService } from './shipping-status-sync.service';
 import type {
   NormalizedTrackingStatus,
   OrderTimelineItem,
@@ -314,16 +314,21 @@ export class TrackingService {
           liveCourierName = bsTrack.courierName;
           liveEtd = bsTrack.etd;
 
-          await prisma.shipment.update({
-            where: { id: shipment.id },
-            data: {
-              status: currentStatusNormalized,
-              trackingStatus: currentStatusNormalized,
-              ...(bsTrack.rtoStatus ? { rtoStatus: bsTrack.rtoStatus } : {}),
-              ...(liveCourierName ? { courierName: liveCourierName } : {}),
-              ...(currentStatusNormalized === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
-            },
-          });
+          const latestCp = bsTrack.checkpoints[0];
+          const cpTime = latestCp?.date ? new Date(latestCp.date) : new Date();
+          await ShippingStatusSyncService.syncShipmentUpdate({
+            shipmentId: shipment.id,
+            normalizedStatus: bsTrack.normalizedStatus,
+            rtoStatus: bsTrack.rtoStatus,
+            awbCode: bsTrack.awb,
+            courierName: bsTrack.courierName,
+            eventTime: Number.isNaN(cpTime.getTime()) ? new Date() : cpTime,
+            activity: latestCp?.activity || bsTrack.statusTitle,
+            location: latestCp?.location || null,
+            checkpoints: bsTrack.checkpoints,
+            rawData: bsTrack.raw,
+            source: 'LIVE_TRACK',
+          }).catch(() => {});
 
           if (bsTrack.checkpoints.length > 0) {
             checkpoints = bsTrack.checkpoints;

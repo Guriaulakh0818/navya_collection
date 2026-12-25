@@ -9,12 +9,14 @@ import { ProtectedRoute } from '@/features/auth/components/protected-route';
 import type { Order } from '@/features/orders/types/orders.types';
 
 const STATUS_STYLE: Record<Order['status'], string> = {
+  Confirmed: 'rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700',
   Delivered: 'rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700',
   Shipped: 'rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700',
   Processing:
     'rounded-full bg-orange/10 px-3 py-1 text-xs font-semibold text-orange border border-orange/30',
   'Out for Delivery': 'rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700',
   Cancelled: 'rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700',
+  'Returned to Origin': 'rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700',
 };
 
 export default function OrdersPage() {

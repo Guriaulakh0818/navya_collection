@@ -5,6 +5,7 @@ import { getAdminUser } from '@/backend/lib/session';
 import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { getShiprocketMetrics } from '@/backend/lib/shiprocket';
 import { getBharatShipTokenStatus } from '@/backend/services/shipping/bharatship-auth';
+import { ShippingStatusSyncService } from '@/backend/services/shipping/shipping-status-sync.service';
 import { prisma } from '@/lib/prisma';
 import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
 import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
@@ -33,6 +34,10 @@ export async function GET(request: NextRequest) {
     await Promise.all([
       ensureBharatShipShippingSchema(),
       ensureOrderSchemaSynced().catch(() => {}),
+      Promise.race([
+        ShippingStatusSyncService.syncIfStale(),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]).catch(() => {}),
     ]);
     const isBharatShipPrimary = LOGISTICS_PROVIDER_CONFIG.primary === 'BHARATSHIP';
 
@@ -327,6 +332,12 @@ export async function GET(request: NextRequest) {
     );
     const metrics = getShiprocketMetrics();
     const bharatshipTokenStatus = getBharatShipTokenStatus();
+    const latestTrackingEvent = await prisma.shipmentTrackingEvent
+      .findFirst({
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true, status: true },
+      })
+      .catch(() => null);
 
     return NextResponse.json({
       success: true,
@@ -353,6 +364,8 @@ export async function GET(request: NextRequest) {
             isConfigured: hasBharatShipCredentials,
             status: hasBharatShipCredentials ? 'ACTIVE' : 'PENDING_CREDENTIALS',
             baseUrl: BHARATSHIP_CONFIG.baseUrl,
+            lastTrackingSyncAt: latestTrackingEvent?.createdAt?.toISOString() || null,
+            lastTrackingStatus: latestTrackingEvent?.status || null,
             ...bharatshipTokenStatus,
           },
           shiprocket: {
@@ -452,6 +465,21 @@ export async function POST(request: NextRequest) {
         success: true,
         message: 'RTO initiated successfully.',
         data: initiated,
+      });
+    }
+
+    if (action === 'SYNC_TRACKING') {
+      if (body.shipmentId) {
+        const res = await ShippingStatusSyncService.syncSingleFromBharatShip(
+          String(body.shipmentId),
+        );
+        return NextResponse.json(res, { status: res.success ? 200 : 400 });
+      }
+      const bulk = await ShippingStatusSyncService.syncActiveBharatShipShipments({ limit: 50 });
+      return NextResponse.json({
+        success: true,
+        message: `Synced ${bulk.checkedCount} active BharatShip shipment(s); updated ${bulk.updatedCount}.`,
+        data: bulk,
       });
     }
 

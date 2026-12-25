@@ -106,7 +106,11 @@ export default function OrderDetailPage() {
           const shps = orderJson.data.shipments || [];
           shps.forEach((shp: any) => {
             if (shp?.id) {
-              fetch(`/api/v1/shipping/track/${shp.id}`)
+              const isTerminal = ['DELIVERED', 'CANCELLED', 'RTO_DELIVERED'].includes(
+                String(shp.status || '').toUpperCase(),
+              );
+              const refreshQuery = shp.awbCode && !isTerminal ? '?refresh=true' : '';
+              fetch(`/api/v1/shipping/track/${shp.id}${refreshQuery}`)
                 .then((r) => r.json())
                 .then((tj) => {
                   if (tj?.success && tj?.data) {

@@ -725,13 +725,11 @@ export class OrderEmailNotificationService {
       const statusNormalized = String(newStatus).toUpperCase();
       const trackingAwb =
         options?.trackingNumber || order.awbCode || order.trackingNumber || 'AWB-PENDING';
-      const courier = options?.courierName || order.courierName || 'Shiprocket Partner';
+      const courier = options?.courierName || order.courierName || 'BharatShip Partner';
       const liveTrackingUrl =
         options?.trackingUrl ||
         order.trackingUrl ||
-        (trackingAwb !== 'AWB-PENDING'
-          ? `https://jiivaakart.com/tracking?awb=${trackingAwb}`
-          : `${appBaseUrl}/account/orders`);
+        `${appBaseUrl.replace(/\/+$/, '')}/account/orders/${orderNumber}`;
 
       let emailSubject = '';
       let badgeLabel = '';
@@ -739,16 +737,30 @@ export class OrderEmailNotificationService {
       let titleMessage = '';
       let bodyText = '';
       let ctaLabel = 'View Order History →';
-      let ctaLink = `${appBaseUrl}/account/orders`;
+      let ctaLink = `${appBaseUrl.replace(/\/+$/, '')}/account/orders/${orderNumber}`;
 
       switch (statusNormalized) {
         case 'CONFIRMED':
         case 'PROCESSING':
+        case 'PACKED':
           emailSubject = `✅ Order Confirmed & Being Prepared - #${orderNumber}`;
           badgeLabel = 'Order Accepted';
           badgeColor = '#059669';
           titleMessage = 'Your order is being carefully packed!';
           bodyText = `Hi ${customerName}, your order <strong>#${orderNumber}</strong> has been accepted by our boutiques and is currently being inspected, packed, and prepared for dispatch.`;
+          break;
+
+        case 'PICKUP_SCHEDULED':
+          emailSubject = `📦 Courier Pickup Scheduled for Order #${orderNumber}`;
+          badgeLabel = 'Pickup Scheduled';
+          badgeColor = '#183A73';
+          titleMessage = 'Your parcel is packed and pickup is scheduled!';
+          bodyText = `
+            Hi ${customerName}, your order <strong>#${orderNumber}</strong> is packed and assigned to <strong>${courier}</strong> for courier pickup.
+            ${trackingAwb !== 'AWB-PENDING' ? `<div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin: 16px 0; font-size: 13px;"><strong>Tracking / AWB Number:</strong> <code style="color: #F15A25; font-size: 14px; font-weight: 800; font-family: monospace;">${trackingAwb}</code></div>` : ''}
+          `;
+          ctaLabel = 'Track Order Status →';
+          ctaLink = liveTrackingUrl;
           break;
 
         case 'SHIPPED':
@@ -781,6 +793,34 @@ export class OrderEmailNotificationService {
           ctaLink = liveTrackingUrl;
           break;
 
+        case 'UNDELIVERED':
+          emailSubject = `⚠️ Delivery Attempt Missed - Order #${orderNumber}`;
+          badgeLabel = 'Delivery Attempted';
+          badgeColor = '#d97706';
+          titleMessage = 'Courier attempted delivery today';
+          bodyText = `
+            Hi ${customerName}, our courier partner <strong>${courier}</strong> attempted to deliver order <strong>#${orderNumber}</strong>${options?.reason ? ` (${options.reason})` : ''}. Another delivery attempt will be made soon — please keep your phone reachable.
+          `;
+          ctaLabel = 'Check Live Tracking →';
+          ctaLink = liveTrackingUrl;
+          break;
+
+        case 'RTO':
+        case 'RTO_INITIATED':
+        case 'RTO_IN_TRANSIT':
+        case 'RTO_DELIVERED':
+          emailSubject = `↩️ Shipment Return to Origin Update - #${orderNumber}`;
+          badgeLabel = 'Returning to Store';
+          badgeColor = '#7c3aed';
+          titleMessage = 'Shipment is returning to boutique';
+          bodyText = `
+            Hi ${customerName}, your shipment for order <strong>#${orderNumber}</strong> could not be delivered and is returning to the boutique.
+            ${order.paymentMethod !== 'COD' ? '<p>For prepaid orders, an automatic refund is initiated once the return reaches the boutique.</p>' : ''}
+          `;
+          ctaLabel = 'View Order Status →';
+          ctaLink = liveTrackingUrl;
+          break;
+
         case 'DELIVERED':
           emailSubject = `🎉 Package Delivered! Thank you for shopping with JiivaaKart - #${orderNumber}`;
           badgeLabel = 'Successfully Delivered';
@@ -790,8 +830,8 @@ export class OrderEmailNotificationService {
             Hi ${customerName}, your order <strong>#${orderNumber}</strong> was marked delivered today. We hope you love your new pieces!
             <p>If you have a moment, please share your thoughts and rate the items to help our boutique artisans.</p>
           `;
-          ctaLabel = 'Write a Product Review →';
-          ctaLink = `${appBaseUrl}/account/orders`;
+          ctaLabel = 'View Order & Review →';
+          ctaLink = `${appBaseUrl.replace(/\/+$/, '')}/account/orders/${orderNumber}`;
           break;
 
         case 'CANCELLED':

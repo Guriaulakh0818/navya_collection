@@ -4,6 +4,10 @@
     {
       "path": "/api/v1/admin/marketing/notifications/cadence",
       "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/v1/cron/bharatship-sync",
+      "schedule": "0 6 * * *"
     }
   ]
 }

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { BHARATSHIP_CONFIG, formatBharatShipWeight } from '@/shared/config/bharatship';
 
 import { PickupLocationService } from './pickup-location.service';
+import { ShippingStatusSyncService } from './shipping-status-sync.service';
 
 export interface BharatShipCreateOrderOptions {
   courierCode?: string;
@@ -110,6 +111,7 @@ export class BharatShipOrderService {
             }
           }
         }
+        await ShippingStatusSyncService.syncDispatchToVendorAndMasterOrder(currentShipment.id);
         return {
           success: true,
           message: 'Shipment is already registered with BharatShip.',
@@ -359,6 +361,8 @@ export class BharatShipOrderService {
           })
           .catch(() => {});
       }
+
+      await ShippingStatusSyncService.syncDispatchToVendorAndMasterOrder(updated.id);
 
       return {
         success: true,

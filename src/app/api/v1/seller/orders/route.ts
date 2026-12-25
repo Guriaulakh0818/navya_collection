@@ -15,6 +15,7 @@ import { AwbService } from '@/backend/services/shipping/awb.service';
 import { LabelService } from '@/backend/services/shipping/label.service';
 import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
 import { PickupService } from '@/backend/services/shipping/pickup.service';
+import { ShippingStatusSyncService } from '@/backend/services/shipping/shipping-status-sync.service';
 import { StatusAggregatorService } from '@/backend/services/shipping/status-aggregator.service';
 import { ensureOrderSchemaSynced } from '@/lib/order-schema-guard';
 import { prisma } from '@/lib/prisma';
@@ -120,6 +121,10 @@ function getValidShippingStatus(status: string, explicitShippingStatus?: string)
 export async function GET(request: NextRequest) {
   try {
     await ensureOrderSchemaSynced().catch(() => {});
+    await Promise.race([
+      ShippingStatusSyncService.syncIfStale(),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]).catch(() => {});
 
     // 1. Resolve user token from cookies or Authorization header
     const cookieStore = await cookies();
