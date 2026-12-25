@@ -69,8 +69,8 @@ const megaCategoriesData = [
     title: 'Footwear',
     href: '/category/footwear',
     items: [
-      { name: "Men's Footwear", href: '/category/footwear?gender=men' },
-      { name: "Women's Footwear", href: '/category/footwear?gender=women' },
+      { name: "Men's Footwear", href: '/category/footwear' },
+      { name: "Women's Footwear", href: '/category/footwear' },
       { name: 'Sneakers & Casual', href: '/category/men-casual-shoes' },
       { name: 'Sports & Running', href: '/category/men-sports-shoes' },
       { name: 'Formal & Loafers', href: '/category/men-formal-shoes' },
@@ -83,8 +83,8 @@ const megaCategoriesData = [
     title: 'Accessories',
     href: '/category/accessories',
     items: [
-      { name: "Women's Accessories", href: '/category/accessories?gender=women' },
-      { name: "Men's Accessories", href: '/category/accessories?gender=men' },
+      { name: "Women's Accessories", href: '/category/accessories' },
+      { name: "Men's Accessories", href: '/category/accessories' },
       { name: 'Handbags & Potlis', href: '/category/women-bags' },
       { name: 'Ethnic Jewellery', href: '/category/women-jewellery' },
       { name: 'Watches (Men & Women)', href: '/category/men-watches' },

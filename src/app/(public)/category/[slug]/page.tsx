@@ -228,7 +228,10 @@ export default async function CategoryPage({ params }: Props) {
 
   const breadcrumbItems: { label: string; href?: string }[] = [
     { label: 'Home', href: '/' },
-    { label: 'Categories', href: `/category?group=${groupParam}` },
+    {
+      label: 'Categories',
+      href: groupParam && groupParam !== 'spotlight' ? `/category/${groupParam}` : '/category',
+    },
   ];
 
   if (category.parentName && category.parentSlug) {

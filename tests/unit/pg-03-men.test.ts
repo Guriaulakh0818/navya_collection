@@ -407,7 +407,7 @@ describe('PG-03 — MEN PUBLIC PAGE FORENSIC PRODUCTION AUDIT SUITE', () => {
       expect((metadata.robots as any)?.index).toBe(true);
     });
 
-    it('21b. Empty 0-product category is marked noindex, follow and keeps its own canonical without falling back to root homepage', () => {
+    it('21b. Active category stays indexable (index, follow) during stock updates and keeps its own canonical', () => {
       const emptyCategory = {
         name: 'Ethnic Juttis & Mojaris',
         slug: 'men-ethnic-footwear',
@@ -417,7 +417,7 @@ describe('PG-03 — MEN PUBLIC PAGE FORENSIC PRODUCTION AUDIT SUITE', () => {
       const metadata = generateCategoryMetadata(emptyCategory as any, {
         hasPublicProducts: false,
       });
-      expect((metadata.robots as any)?.index).toBe(false);
+      expect((metadata.robots as any)?.index).toBe(true);
       expect((metadata.robots as any)?.follow).toBe(true);
       expect(metadata.alternates?.canonical).toBe(
         `${SEO_CONSTANTS.SITE_URL}/category/men-ethnic-footwear`,

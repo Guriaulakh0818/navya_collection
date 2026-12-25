@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { logSecurityEvent } from '@/backend/security/audit-logger';
 import { validateCsrfOrigin } from '@/backend/security/csrf-protection';
 import { checkRateLimit, RATE_LIMIT_POLICIES } from '@/backend/security/rate-limiter';
+import { CATEGORY_ALIAS_MAP } from '@/config/categories.config';
 import {
   CANONICAL_ADMIN_ORIGIN,
   CANONICAL_SELLER_ORIGIN,
@@ -275,6 +276,59 @@ export default async function middleware(req: NextRequest) {
     const targetUrl = new URL(`/shop/${pathname.slice('/shops/'.length)}`, req.url);
     req.nextUrl.searchParams.forEach((val, key) => targetUrl.searchParams.set(key, val));
     return NextResponse.redirect(targetUrl, 308);
+  }
+
+  // Canonicalize query-parameter category/shop URLs so Google Search Console never flags
+  // "Alternate page with proper canonical tag" on /category?group=... or /shop?gender=...&category=...
+  if (!isAdminSubdomain && !isSellerSubdomain) {
+    const sp = req.nextUrl.searchParams;
+
+    if (pathname === '/category' && (sp.has('group') || sp.has('tab'))) {
+      const rawGroup = (sp.get('group') || sp.get('tab') || '')
+        .replace(/^group_/, '')
+        .toLowerCase()
+        .trim();
+      const destination = ['men', 'women', 'kids', 'footwear', 'accessories'].includes(rawGroup)
+        ? `/category/${rawGroup}`
+        : rawGroup === 'shops'
+          ? '/shop'
+          : '/category';
+      return NextResponse.redirect(new URL(destination, req.url), 308);
+    }
+
+    if (pathname.startsWith('/category/') && sp.has('gender') && sp.size === 1) {
+      return NextResponse.redirect(new URL(pathname, req.url), 308);
+    }
+
+    if (pathname === '/shop') {
+      const hasInteractiveFilters =
+        sp.has('q') ||
+        sp.has('search') ||
+        sp.has('minPrice') ||
+        sp.has('maxPrice') ||
+        sp.has('sort') ||
+        sp.has('filter') ||
+        sp.has('view') ||
+        sp.has('tab') ||
+        sp.has('occasion') ||
+        sp.has('style') ||
+        sp.has('collection');
+
+      if (!hasInteractiveFilters) {
+        const catParam = (sp.get('category') || '').toLowerCase().trim();
+        const genderParam = (sp.get('gender') || '').toLowerCase().trim();
+
+        if (catParam && catParam !== 'all') {
+          const resolvedSlug = CATEGORY_ALIAS_MAP[catParam] || catParam;
+          const dest = resolvedSlug === 'shop' ? '/shop' : `/category/${resolvedSlug}`;
+          return NextResponse.redirect(new URL(dest, req.url), 308);
+        }
+
+        if (['men', 'women', 'kids'].includes(genderParam)) {
+          return NextResponse.redirect(new URL(`/category/${genderParam}`, req.url), 308);
+        }
+      }
+    }
   }
 
   let effectivePathname = pathname;

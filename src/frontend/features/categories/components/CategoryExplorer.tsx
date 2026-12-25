@@ -58,15 +58,11 @@ export function CategoryExplorer({
     }
   }, [initialActiveId]);
 
-  // Handle tab switch and update URL without full page reload
+  // Handle tab switch in client state without mutating canonical URL query string
   const handleSelectGroup = (groupId: string) => {
     setActiveGroupId(groupId);
     if (typeof window !== 'undefined') {
       sessionStorage.setItem('navya_active_category_group', groupId);
-      const groupSlug = groupId.replace('group_', '');
-      const url = new URL(window.location.href);
-      url.searchParams.set('group', groupSlug);
-      window.history.replaceState(null, '', url.pathname + url.search);
     }
   };
 

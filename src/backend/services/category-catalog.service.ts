@@ -172,10 +172,27 @@ async function buildCategoryConditions(
     const teensDescendants = await getDescendantCategoryIds(prisma, 'teens-fashion');
     teensDescendants.forEach((id) => matchingIds.add(id));
   }
-  if (cleanSlug === 'kids-ethnic-wear') {
+  if (cleanSlug === 'kids-ethnic-wear' || cleanSlug === 'kids-ethnic-girls') {
     matchingIds.add('cat_boys_ethnic');
     matchingIds.add('cat_girls_ethnic');
     matchingIds.add('cat_kids_ethnic_wear');
+    matchingIds.add('cat_kids_ethnic_girls');
+  }
+  if (cleanSlug === 'men-formal-shirts') {
+    matchingIds.add('cat_men_formal_shirts');
+    matchingIds.add('cat_men_shirts');
+  }
+  if (cleanSlug === 'men-kurtas' || cleanSlug === 'men-kurta-sets') {
+    matchingIds.add('cat_men_kurtas');
+    matchingIds.add('cat_men_kurta_sets');
+  }
+  if (cleanSlug === 'women-shirts') {
+    matchingIds.add('cat_women_shirts');
+    matchingIds.add('cat_women_tops_tees');
+  }
+  if (cleanSlug === 'men-casual-shoes') {
+    matchingIds.add('cat_fw_men_casual');
+    matchingIds.add('cat_fw_men_sneakers');
   }
   if (cleanSlug === 'kids-essentials') {
     matchingIds.add('cat_kids_essentials');

@@ -427,44 +427,13 @@ export class ProductRepository {
   }
 
   /**
-   * Resolves a safe SEO 308 redirect path for removed/archived or duplicate-suffixed product slugs
-   * so Google Search Console avoids 404 errors when catalog items are discontinued or deduplicated.
+   * Resolves a canonical 1-to-1 SEO 308 redirect ONLY when a duplicate numeric-suffixed slug
+   * (e.g. `-1`, `-2`) maps to an active base product (`/product/<slug>`).
+   * Discontinued/deleted products with no active replacement return `null` so ProductPage
+   * serves HTTP 404 instead of triggering Google Search Console "Page with redirect" errors.
    */
   static async findFallbackRedirectTarget(idOrSlug: string): Promise<string | null> {
     try {
-      // 1. Check if the slug belongs to an archived/soft-deleted product with a live category or shop
-      const archived = await prisma.product.findFirst({
-        where: {
-          OR: [{ id: idOrSlug }, { slug: idOrSlug }],
-        },
-        select: {
-          category: {
-            select: { slug: true, status: true, deletedAt: true },
-          },
-          shop: {
-            select: { slug: true, status: true, deletedAt: true },
-          },
-        },
-      });
-
-      if (archived) {
-        if (
-          archived.category?.slug &&
-          archived.category.status === 'active' &&
-          !archived.category.deletedAt
-        ) {
-          return `/category/${archived.category.slug}`;
-        }
-        if (
-          archived.shop?.slug &&
-          archived.shop.status === 'APPROVED' &&
-          !archived.shop.deletedAt
-        ) {
-          return `/shop/${archived.shop.slug}`;
-        }
-      }
-
-      // 2. If slug ends with a duplicate numeric suffix (e.g. -1, -2), redirect to the active base slug if present
       const strippedSlug = idOrSlug.replace(/-\d+$/, '');
       if (strippedSlug && strippedSlug !== idOrSlug) {
         const activeBase = await prisma.product.findFirst({

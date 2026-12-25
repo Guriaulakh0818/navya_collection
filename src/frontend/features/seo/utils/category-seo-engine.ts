@@ -74,8 +74,9 @@ export function generateCategoryMetadata(
   const fullTitle = category.metaTitle || `${category.name} | ${SEO_CONSTANTS.SITE_NAME}`;
   const description = buildNaturalCategoryDescription(category, options?.parentName);
   const imageUrl = category.banner || category.image || SEO_CONSTANTS.DEFAULT_OG_IMAGE;
-  // Do not index empty (0-product) category placeholders to prevent thin/duplicate-canonical SEO issues
-  const isIndexable = category.status !== 'inactive' && options?.hasPublicProducts !== false;
+  // Keep active taxonomy category pages indexable even during stock updates so Google Search Console
+  // never reports "Excluded by 'noindex' tag" on internal links or fallback category targets.
+  const isIndexable = category.status !== 'inactive';
 
   return {
     title: { absolute: fullTitle },
