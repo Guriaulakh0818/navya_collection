@@ -143,7 +143,12 @@ export function ProductDetailClient({
     });
   }, [product?.id, product?.name, product?.category?.slug, product?.category?.name]);
 
-  const [selectedVariant, setSelectedVariant] = useState<string>(product?.variants?.[0]?.id || '');
+  const [selectedVariant, setSelectedVariant] = useState<string>(
+    () =>
+      product?.variants?.find((v: any) => Number(v.availableStock ?? v.stock ?? 0) > 0)?.id ||
+      product?.variants?.[0]?.id ||
+      '',
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || !product?.variants?.length) return;
@@ -1208,7 +1213,7 @@ export function ProductDetailClient({
                     <button
                       type="button"
                       onClick={() => setIsSizeGuideOpen(true)}
-                      className="inline-flex items-center text-xs font-bold text-orange hover:text-orange/80 gap-1 cursor-pointer transition-colors"
+                      className="inline-flex items-center px-2.5 py-1 rounded-full bg-orange/10 border border-orange/25 text-xs font-extrabold text-orange hover:bg-orange/15 gap-1 cursor-pointer transition-colors shrink-0"
                     >
                       <HelpCircle className="h-3.5 w-3.5" /> Size Chart Guide
                     </button>
@@ -1245,11 +1250,13 @@ export function ProductDetailClient({
                               handleSelectSize(sz);
                             }
                           }}
-                          className={`min-w-8.5 h-8 sm:min-w-10 sm:h-9 px-2.5 rounded-lg border text-xs font-extrabold flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-95 ${
-                            isSelected
-                              ? 'border-navy bg-navy text-white shadow-xs ring-2 ring-navy/20'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                          } ${isOut ? 'opacity-35 line-through cursor-not-allowed bg-slate-50 text-slate-400' : ''}`}
+                          className={`min-w-8.5 h-8 sm:min-w-10 sm:h-9 px-2.5 rounded-lg border text-xs font-extrabold flex items-center justify-center transition-all shrink-0 active:scale-95 ${
+                            isOut
+                              ? 'border-slate-300 bg-slate-100 text-slate-600 line-through cursor-not-allowed'
+                              : isSelected
+                                ? 'border-navy bg-navy text-white shadow-xs ring-2 ring-navy/20 cursor-pointer'
+                                : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50 cursor-pointer'
+                          }`}
                         >
                           {sz}
                         </button>
@@ -1276,11 +1283,13 @@ export function ProductDetailClient({
                             type="button"
                             disabled={isOut}
                             onClick={() => setSelectedVariant(v.id)}
-                            className={`px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-lg border text-xs font-bold transition-all shrink-0 cursor-pointer active:scale-95 ${
-                              isSelected
-                                ? 'border-navy bg-navy text-white shadow-xs ring-2 ring-navy/20'
-                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                            } ${isOut ? 'opacity-35 line-through cursor-not-allowed bg-slate-50' : ''}`}
+                            className={`px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-lg border text-xs font-bold transition-all shrink-0 active:scale-95 ${
+                              isOut
+                                ? 'border-slate-300 bg-slate-100 text-slate-600 line-through cursor-not-allowed'
+                                : isSelected
+                                  ? 'border-navy bg-navy text-white shadow-xs ring-2 ring-navy/20 cursor-pointer'
+                                  : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50 cursor-pointer'
+                            }`}
                           >
                             {label}
                           </button>
@@ -2006,12 +2015,23 @@ export function ProductDetailClient({
         onClose={() => setIsSizeGuideOpen(false)}
         title="Size Chart & Fit Guide"
       >
-        <div className="space-y-4 text-xs">
-          <p className="text-slate-600 font-medium">
-            {isFootwear
-              ? 'International Footwear Conversion Chart (UK / IND, US, Euro EU & Foot Length in CM):'
-              : 'Standard Indian sizing measurements in inches for this product category:'}
-          </p>
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 bg-white text-slate-800 space-y-4 text-xs">
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-navy text-white">
+              {isFootwear
+                ? 'Footwear Conversion Guide'
+                : isBottomwear
+                  ? 'Bottomwear & Waist Guide'
+                  : isKids
+                    ? "Kids' Growth & Fit Guide"
+                    : 'Apparel Standard Fit Guide'}
+            </span>
+            <p className="text-slate-600 font-medium leading-relaxed">
+              {isFootwear
+                ? 'International Footwear Conversion Chart (UK / IND, US, Euro EU & Foot Length in CM):'
+                : 'Standard Indian sizing measurements in inches for this product category:'}
+            </p>
+          </div>
 
           {isFootwear ? (
             (() => {
@@ -2024,8 +2044,8 @@ export function ProductDetailClient({
               const rows = FOOTWEAR_CONVERSION_CHART[footwearGroup];
               return (
                 <div className="space-y-3">
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full text-left text-xs border-collapse">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+                    <table className="w-full text-left text-xs border-collapse text-slate-700 bg-white">
                       <thead className="bg-slate-100 text-navy font-extrabold">
                         <tr>
                           <th className="p-2.5 border-r border-b border-slate-200">UK / IND</th>
@@ -2034,31 +2054,35 @@ export function ProductDetailClient({
                           <th className="p-2.5 border-b border-slate-200">Foot Length (CM)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200">
+                      <tbody className="divide-y divide-slate-200 bg-white">
                         {rows.map((r) => (
-                          <tr key={r.uk}>
-                            <td className="p-2.5 border-r border-slate-200 font-bold text-navy">
+                          <tr key={r.uk} className="even:bg-slate-50/70">
+                            <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
                               {r.uk}
                             </td>
-                            <td className="p-2.5 border-r border-slate-200">{r.us}</td>
-                            <td className="p-2.5 border-r border-slate-200">{r.eu}</td>
-                            <td className="p-2.5">{r.cm}</td>
+                            <td className="p-2.5 border-r border-slate-200 text-slate-700">
+                              {r.us}
+                            </td>
+                            <td className="p-2.5 border-r border-slate-200 text-slate-700">
+                              {r.eu}
+                            </td>
+                            <td className="p-2.5 text-slate-700 font-semibold">{r.cm}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <p className="text-[11px] text-slate-500">
-                    Tip: Stand barefoot on a sheet of paper against a wall, mark the longest toe,
-                    and measure heel-to-toe length in centimeters (CM) to pick your exact UK/US/EU
-                    size.
+                  <p className="text-[11px] text-slate-600 bg-orange/5 border border-orange/20 rounded-xl p-3 leading-relaxed">
+                    <strong className="text-navy">Fit Tip:</strong> Stand barefoot on a sheet of
+                    paper against a wall, mark the longest toe, and measure heel-to-toe length in
+                    centimeters (CM) to pick your exact UK/US/EU size.
                   </p>
                 </div>
               );
             })()
           ) : isBottomwear ? (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs border-collapse">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+              <table className="w-full text-left text-xs border-collapse text-slate-700 bg-white">
                 <thead className="bg-slate-100 text-navy font-extrabold">
                   <tr>
                     <th className="p-2.5 border-r border-b border-slate-200">Waist (Inches)</th>
@@ -2067,39 +2091,39 @@ export function ProductDetailClient({
                     <th className="p-2.5 border-b border-slate-200">Length (Inches)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">28</td>
+                <tbody className="divide-y divide-slate-200 bg-white">
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">28</td>
                     <td className="p-2.5 border-r border-slate-200">36 in</td>
                     <td className="p-2.5 border-r border-slate-200">21 in</td>
                     <td className="p-2.5">39 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">30</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">30</td>
                     <td className="p-2.5 border-r border-slate-200">38 in</td>
                     <td className="p-2.5 border-r border-slate-200">22 in</td>
                     <td className="p-2.5">40 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">32</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">32</td>
                     <td className="p-2.5 border-r border-slate-200">40 in</td>
                     <td className="p-2.5 border-r border-slate-200">23 in</td>
                     <td className="p-2.5">40 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">34</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">34</td>
                     <td className="p-2.5 border-r border-slate-200">42 in</td>
                     <td className="p-2.5 border-r border-slate-200">24 in</td>
                     <td className="p-2.5">41 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">36</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">36</td>
                     <td className="p-2.5 border-r border-slate-200">44 in</td>
                     <td className="p-2.5 border-r border-slate-200">25 in</td>
                     <td className="p-2.5">41 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">38</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">38</td>
                     <td className="p-2.5 border-r border-slate-200">46 in</td>
                     <td className="p-2.5 border-r border-slate-200">26 in</td>
                     <td className="p-2.5">42 in</td>
@@ -2108,8 +2132,8 @@ export function ProductDetailClient({
               </table>
             </div>
           ) : isKids ? (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs border-collapse">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+              <table className="w-full text-left text-xs border-collapse text-slate-700 bg-white">
                 <thead className="bg-slate-100 text-navy font-extrabold">
                   <tr>
                     <th className="p-2.5 border-r border-b border-slate-200">Age Group</th>
@@ -2118,33 +2142,43 @@ export function ProductDetailClient({
                     <th className="p-2.5 border-b border-slate-200">Weight (kg)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">0-6 Months</td>
+                <tbody className="divide-y divide-slate-200 bg-white">
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      0-6 Months
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">18 in</td>
                     <td className="p-2.5 border-r border-slate-200">60-68 cm</td>
                     <td className="p-2.5">4-7 kg</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">1-2 Years</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      1-2 Years
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">20 in</td>
                     <td className="p-2.5 border-r border-slate-200">80-90 cm</td>
                     <td className="p-2.5">10-13 kg</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">3-4 Years</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      3-4 Years
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">22 in</td>
                     <td className="p-2.5 border-r border-slate-200">98-104 cm</td>
                     <td className="p-2.5">15-18 kg</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">5-6 Years</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      5-6 Years
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">24 in</td>
                     <td className="p-2.5 border-r border-slate-200">110-116 cm</td>
                     <td className="p-2.5">19-22 kg</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">7-8 Years</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      7-8 Years
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">26 in</td>
                     <td className="p-2.5 border-r border-slate-200">122-128 cm</td>
                     <td className="p-2.5">23-27 kg</td>
@@ -2153,8 +2187,8 @@ export function ProductDetailClient({
               </table>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs border-collapse">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+              <table className="w-full text-left text-xs border-collapse text-slate-700 bg-white">
                 <thead className="bg-slate-100 text-navy font-extrabold">
                   <tr>
                     <th className="p-2.5 border-r border-b border-slate-200">Size</th>
@@ -2163,45 +2197,49 @@ export function ProductDetailClient({
                     <th className="p-2.5 border-b border-slate-200">Length</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">XS</td>
+                <tbody className="divide-y divide-slate-200 bg-white">
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">XS</td>
                     <td className="p-2.5 border-r border-slate-200">34-36 in</td>
                     <td className="p-2.5 border-r border-slate-200">28-30 in</td>
                     <td className="p-2.5">27 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">S</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">S</td>
                     <td className="p-2.5 border-r border-slate-200">36-38 in</td>
                     <td className="p-2.5 border-r border-slate-200">30-32 in</td>
                     <td className="p-2.5">28 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">M</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">M</td>
                     <td className="p-2.5 border-r border-slate-200">38-40 in</td>
                     <td className="p-2.5 border-r border-slate-200">32-34 in</td>
                     <td className="p-2.5">29 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">L</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">L</td>
                     <td className="p-2.5 border-r border-slate-200">40-42 in</td>
                     <td className="p-2.5 border-r border-slate-200">34-36 in</td>
                     <td className="p-2.5">30 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">XL</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">XL</td>
                     <td className="p-2.5 border-r border-slate-200">42-44 in</td>
                     <td className="p-2.5 border-r border-slate-200">36-38 in</td>
                     <td className="p-2.5">31 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">XXL</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      XXL
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">44-46 in</td>
                     <td className="p-2.5 border-r border-slate-200">38-40 in</td>
                     <td className="p-2.5">32 in</td>
                   </tr>
-                  <tr>
-                    <td className="p-2.5 border-r border-slate-200 font-bold">3XL</td>
+                  <tr className="even:bg-slate-50/70">
+                    <td className="p-2.5 border-r border-slate-200 font-extrabold text-navy">
+                      3XL
+                    </td>
                     <td className="p-2.5 border-r border-slate-200">46-48 in</td>
                     <td className="p-2.5 border-r border-slate-200">40-42 in</td>
                     <td className="p-2.5">32 in</td>
