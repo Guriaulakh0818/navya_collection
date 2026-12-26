@@ -4,7 +4,7 @@ import { fetchPublicStoreCatalog } from '@/backend/services/marketplace-catalog.
 import { generateBreadcrumbSchema, JsonLd, SEO_CONSTANTS } from '@/features/seo';
 import { MarketplaceCatalogContent } from '@/frontend/features/shop/components/MarketplaceCatalogContent';
 
-export const revalidate = 120;
+export const revalidate = 1800;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SEO_CONSTANTS.SITE_URL),

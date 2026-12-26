@@ -51,6 +51,9 @@ function sanitizeProduct(p: any) {
         }
       : null,
     stock: p.stock !== undefined && p.stock !== null ? Number(p.stock) : 0,
+    createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : null,
+    isFeatured: Boolean(p.isFeatured),
+    isNewArrival: Boolean(p.isNewArrival),
     variantShowcaseMode: p.variantShowcaseMode || 'NONE',
     boostSplitCount: Number(p.boostSplitCount || 1),
     boostConfig: p.boostConfig || null,
@@ -115,269 +118,101 @@ function sanitizeShop(s: any) {
 }
 
 const fetchMarketplaceHomeData = async () => {
-  try {
-    await ensureProductShowcaseSchema().catch(() => {});
-    const [featuredShops, trendingProducts, newArrivals, bestSellers] = await Promise.all([
-      // 1. Featured Shops
-      prisma.shop
-        .findMany({
-          where: { status: 'APPROVED', deletedAt: null },
+  await ensureProductShowcaseSchema().catch(() => {});
+  const [featuredShops, basePool] = await Promise.all([
+    // 1. Featured Shops
+    prisma.shop.findMany({
+      where: { status: 'APPROVED', deletedAt: null },
+      take: 6,
+      orderBy: { rating: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logo: true,
+        banner: true,
+        rating: true,
+        reviewCount: true,
+        verificationBadge: true,
+        city: true,
+        state: true,
+        gstin: true,
+        sellerProfile: { select: { gstin: true } },
+        _count: {
+          select: { products: { where: { deletedAt: null, status: 'active' } } },
+        },
+        products: {
+          where: { deletedAt: null, status: 'active' },
           take: 6,
-          orderBy: { rating: 'desc' },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            logo: true,
-            banner: true,
-            rating: true,
-            reviewCount: true,
-            verificationBadge: true,
-            city: true,
-            state: true,
-            gstin: true,
-            sellerProfile: { select: { gstin: true } },
-            _count: {
-              select: { products: { where: { deletedAt: null, status: 'active' } } },
-            },
-            products: {
-              where: { deletedAt: null, status: 'active' },
-              take: 10,
-              orderBy: { createdAt: 'desc' },
-              select: {
-                id: true,
-                name: true,
-                category: { select: { id: true, name: true, slug: true } },
-                images: {
-                  select: { imageUrl: true },
-                  take: 1,
-                  orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-                },
-              },
-            },
-          },
-        })
-        .catch(() => []),
-
-      // 2. Trending Products (Only from Approved Shops - wider pool for diverse interleaving)
-      prisma.product
-        .findMany({
-          where: {
-            status: 'active',
-            deletedAt: null,
-            shop: { status: 'APPROVED', deletedAt: null },
-          },
-          take: 32,
-          orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            price: true,
-            compareAtPrice: true,
-            rating: true,
-            reviewCount: true,
-            stock: true,
-            variantShowcaseMode: true,
-            boostSplitCount: true,
-            boostConfig: true,
-            variants: {
-              select: {
-                id: true,
-                name: true,
-                sku: true,
-                size: true,
-                color: true,
-                price: true,
-                compareAtPrice: true,
-                stock: true,
-                availableStock: true,
-                imageUrl: true,
-                showAsSeparateCard: true,
-                showcaseTitle: true,
-              },
-              take: 12,
-            },
-            images: {
-              select: { imageUrl: true },
-              take: 6,
-              orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-            },
-            shop: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                verificationBadge: true,
-                state: true,
-                gstin: true,
-                sellerProfile: { select: { gstin: true } },
-              },
-            },
-            category: { select: { id: true, name: true, slug: true } },
-          },
-        })
-        .catch(() => []),
-
-      // 3. New Arrivals Products (Only from Approved Active Shops - wider pool for diversity)
-      prisma.product
-        .findMany({
-          where: {
-            status: 'active',
-            deletedAt: null,
-            shop: { status: 'APPROVED', deletedAt: null },
-          },
-          take: 48,
           orderBy: { createdAt: 'desc' },
           select: {
             id: true,
             name: true,
-            slug: true,
-            price: true,
-            compareAtPrice: true,
-            rating: true,
-            reviewCount: true,
-            stock: true,
-            variantShowcaseMode: true,
-            boostSplitCount: true,
-            boostConfig: true,
-            variants: {
-              select: {
-                id: true,
-                name: true,
-                sku: true,
-                size: true,
-                color: true,
-                price: true,
-                compareAtPrice: true,
-                stock: true,
-                availableStock: true,
-                imageUrl: true,
-                showAsSeparateCard: true,
-                showcaseTitle: true,
-              },
-              take: 12,
-            },
-            images: {
-              select: { imageUrl: true },
-              take: 6,
-              orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-            },
-            shop: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                state: true,
-                gstin: true,
-                sellerProfile: { select: { gstin: true } },
-              },
-            },
             category: { select: { id: true, name: true, slug: true } },
-          },
-        })
-        .catch(() => []),
-
-      // 4. Best Sellers Products (Only from Approved Active Shops - lightweight projection)
-      prisma.product
-        .findMany({
-          where: {
-            status: 'active',
-            deletedAt: null,
-            shop: { status: 'APPROVED', deletedAt: null },
-          },
-          take: 32,
-          orderBy: [{ price: 'desc' }, { createdAt: 'desc' }],
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            price: true,
-            compareAtPrice: true,
-            rating: true,
-            reviewCount: true,
-            stock: true,
             images: {
               select: { imageUrl: true },
               take: 1,
               orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
             },
-            shop: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                state: true,
-                gstin: true,
-                sellerProfile: { select: { gstin: true } },
-              },
-            },
-            category: { select: { id: true, name: true, slug: true } },
           },
-        })
-        .catch(() => []),
-    ]);
+        },
+      },
+    }),
 
-    const isNonNullable = <T>(val: T): val is NonNullable<T> => Boolean(val);
+    // 2. Single Shared Product Pool (replaces separate Trending, New Arrivals, Best Sellers & Explore queries)
+    getCachedBaseProductsPool(),
+  ]);
 
-    const sanitizedShops = (featuredShops || [])
-      .map((s: any) =>
-        sanitizeShop({
-          ...s,
-          products: diversifyProductOrder(s.products || [], { limit: 4 }),
-        }),
-      )
-      .filter(isNonNullable);
+  const isNonNullable = <T>(val: T): val is NonNullable<T> => Boolean(val);
 
-    const expandedTrending = expandProductsForStorefront(
-      diversifyProductOrder((trendingProducts || []).map(sanitizeProduct).filter(isNonNullable), {
-        limit: 12,
+  const sanitizedShops = (featuredShops || [])
+    .map((s: any) =>
+      sanitizeShop({
+        ...s,
+        products: diversifyProductOrder(s.products || [], { limit: 4 }),
       }),
-    );
-    const trendingIds = expandedTrending.map((p) => p.id);
+    )
+    .filter(isNonNullable);
 
-    const expandedNewArrivals = expandProductsForStorefront(
-      diversifyProductOrder((newArrivals || []).map(sanitizeProduct).filter(isNonNullable), {
-        limit: 16,
-        preferDistinctFromIds: trendingIds,
-      }),
-    );
-    const seenIds = [...trendingIds, ...expandedNewArrivals.map((p) => p.id)];
+  const byRating = [...basePool].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
+  const expandedTrending = expandProductsForStorefront(
+    diversifyProductOrder(byRating.slice(0, 36), {
+      limit: 12,
+    }),
+  );
+  const trendingIds = expandedTrending.map((p) => p.id);
 
-    const diversifiedBestSellers = diversifyProductOrder(
-      (bestSellers || []).map(sanitizeProduct).filter(isNonNullable),
-      { limit: 6, preferDistinctFromIds: seenIds },
-    );
+  const byNewest = [...basePool].sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime(),
+  );
+  const expandedNewArrivals = expandProductsForStorefront(
+    diversifyProductOrder(byNewest.slice(0, 48), {
+      limit: 16,
+      preferDistinctFromIds: trendingIds,
+    }),
+  );
+  const seenIds = [...trendingIds, ...expandedNewArrivals.map((p) => p.id)];
 
-    const exploreFirstPage = await queryMarketplaceExplorePage({
-      page: 1,
-      limit: 24,
-      filter: 'all',
-    }).catch(() => ({ items: [] as any[] }));
+  const byPriceDesc = [...basePool].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+  const diversifiedBestSellers = diversifyProductOrder(byPriceDesc.slice(0, 32), {
+    limit: 6,
+    preferDistinctFromIds: seenIds,
+  });
 
-    return {
-      featuredShops: sanitizedShops,
-      recentShops: [],
-      trendingProducts: expandedTrending,
-      newArrivals: expandedNewArrivals,
-      bestSellers: diversifiedBestSellers,
-      exploreProducts: exploreFirstPage.items || [],
-      categories: [],
-      offers: [],
-    };
-  } catch (error) {
-    console.error('❌ Failed to fetch marketplace home data:', error);
-    return {
-      featuredShops: [],
-      recentShops: [],
-      trendingProducts: [],
-      newArrivals: [],
-      bestSellers: [],
-      exploreProducts: [],
-      categories: [],
-      offers: [],
-    };
-  }
+  const explorePool = expandProductsForStorefront(diversifyProductOrder(basePool), {
+    enableAutoDiscoveryExpansion: true,
+  });
+
+  return {
+    featuredShops: sanitizedShops,
+    recentShops: [],
+    trendingProducts: expandedTrending,
+    newArrivals: expandedNewArrivals,
+    bestSellers: diversifiedBestSellers,
+    exploreProducts: explorePool.slice(0, 24),
+    categories: [],
+    offers: [],
+  };
 };
 
 export type ExploreFilterKey =
@@ -442,81 +277,94 @@ export function matchesExploreFilter(product: any, filter: string): boolean {
   return true;
 }
 
-const fetchExplorePoolRaw = async () => {
-  try {
-    await ensureProductShowcaseSchema().catch(() => {});
-    const allProducts = await prisma.product.findMany({
-      where: {
-        status: 'active',
-        deletedAt: null,
-        shop: { status: 'APPROVED', deletedAt: null },
+const fetchBaseProductsPoolRaw = async () => {
+  await ensureProductShowcaseSchema().catch(() => {});
+  const allProducts = await prisma.product.findMany({
+    where: {
+      status: 'active',
+      deletedAt: null,
+      shop: { status: 'APPROVED', deletedAt: null },
+    },
+    orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      price: true,
+      compareAtPrice: true,
+      rating: true,
+      reviewCount: true,
+      stock: true,
+      createdAt: true,
+      isFeatured: true,
+      isNewArrival: true,
+      variantShowcaseMode: true,
+      boostSplitCount: true,
+      boostConfig: true,
+      variants: {
+        where: { deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          size: true,
+          color: true,
+          price: true,
+          compareAtPrice: true,
+          stock: true,
+          availableStock: true,
+          imageUrl: true,
+          showAsSeparateCard: true,
+          showcaseTitle: true,
+        },
+        take: 15,
       },
-      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        price: true,
-        compareAtPrice: true,
-        rating: true,
-        reviewCount: true,
-        stock: true,
-        variantShowcaseMode: true,
-        boostSplitCount: true,
-        boostConfig: true,
-        variants: {
-          where: { deletedAt: null },
-          select: {
-            id: true,
-            name: true,
-            sku: true,
-            size: true,
-            color: true,
-            price: true,
-            compareAtPrice: true,
-            stock: true,
-            availableStock: true,
-            imageUrl: true,
-            showAsSeparateCard: true,
-            showcaseTitle: true,
-          },
-          take: 15,
-        },
-        images: {
-          select: { imageUrl: true },
-          take: 6,
-          orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-        },
-        shop: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            verificationBadge: true,
-            state: true,
-            gstin: true,
-            sellerProfile: { select: { gstin: true } },
-          },
-        },
-        category: { select: { id: true, name: true, slug: true } },
+      images: {
+        select: { imageUrl: true },
+        take: 6,
+        orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
       },
-    });
+      shop: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          verificationBadge: true,
+          state: true,
+          gstin: true,
+          sellerProfile: { select: { gstin: true } },
+        },
+      },
+      category: { select: { id: true, name: true, slug: true } },
+    },
+  });
 
-    const sanitized = (allProducts || [])
-      .map(sanitizeProduct)
-      .filter((val): val is NonNullable<typeof val> => Boolean(val));
-    const diversified = diversifyProductOrder(sanitized);
-    return expandProductsForStorefront(diversified, { enableAutoDiscoveryExpansion: true });
-  } catch (error) {
-    console.error('❌ Failed to build explore product pool:', error);
-    return [];
-  }
+  return (allProducts || [])
+    .map(sanitizeProduct)
+    .filter((val): val is NonNullable<typeof val> => Boolean(val));
 };
 
-const getCachedExplorePool = unstable_cache(fetchExplorePoolRaw, ['marketplace-explore-pool-v1'], {
-  revalidate: 120,
-  tags: ['marketplace-explore', 'products', 'shops'],
-});
+const getCachedBasePoolInner = unstable_cache(
+  fetchBaseProductsPoolRaw,
+  ['marketplace-base-products-v1'],
+  {
+    revalidate: 1800, // 30 minutes (invalidated on-demand via revalidateMarketplaceCatalog)
+    tags: ['marketplace-explore', 'products', 'shops'],
+  },
+);
+
+async function getCachedBaseProductsPool() {
+  if (process.env.NODE_ENV === 'test') {
+    return fetchBaseProductsPoolRaw();
+  }
+  return getCachedBasePoolInner();
+}
+
+const fetchExplorePoolRaw = async () => {
+  const sanitized = await getCachedBaseProductsPool();
+  const diversified = diversifyProductOrder(sanitized);
+  return expandProductsForStorefront(diversified, { enableAutoDiscoveryExpansion: true });
+};
 
 export async function queryMarketplaceExplorePage(params: {
   page?: number;
@@ -530,14 +378,11 @@ export async function queryMarketplaceExplorePage(params: {
   const customerState = (params.customerState || '').trim();
 
   let pool: any[] = [];
-  if (process.env.NODE_ENV === 'test') {
+  try {
     pool = await fetchExplorePoolRaw();
-  } else {
-    try {
-      pool = await getCachedExplorePool();
-    } catch {
-      pool = await fetchExplorePoolRaw();
-    }
+  } catch (err) {
+    console.error('❌ Failed to load explore product pool:', err);
+    pool = [];
   }
 
   const filtered = pool.filter((p) => {
@@ -562,20 +407,43 @@ export async function queryMarketplaceExplorePage(params: {
 
 const getCachedMarketplaceHomeData = unstable_cache(
   fetchMarketplaceHomeData,
-  ['marketplace-home-data-v2'],
+  ['marketplace-home-data-v3'],
   {
-    revalidate: 120, // 2 minutes
-    tags: ['marketplace-home', 'products', 'shops'],
+    revalidate: 1800, // 30 minutes (invalidated on-demand via revalidateMarketplaceCatalog)
+    tags: ['marketplace-home', 'marketplace-explore', 'products', 'shops'],
   },
 );
 
 export const getMarketplaceHomeData = safeCache(async () => {
   if (process.env.NODE_ENV === 'test') {
-    return fetchMarketplaceHomeData();
+    try {
+      return await fetchMarketplaceHomeData();
+    } catch {
+      return {
+        featuredShops: [],
+        recentShops: [],
+        trendingProducts: [],
+        newArrivals: [],
+        bestSellers: [],
+        exploreProducts: [],
+        categories: [],
+        offers: [],
+      };
+    }
   }
   try {
     return await getCachedMarketplaceHomeData();
-  } catch {
-    return fetchMarketplaceHomeData();
+  } catch (error) {
+    console.error('❌ Failed to fetch marketplace home data:', error);
+    return {
+      featuredShops: [],
+      recentShops: [],
+      trendingProducts: [],
+      newArrivals: [],
+      bestSellers: [],
+      exploreProducts: [],
+      categories: [],
+      offers: [],
+    };
   }
 });

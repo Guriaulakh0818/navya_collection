@@ -13,7 +13,7 @@ import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-
 import { resolveAndEnrichProductDetails } from '@/shared/utils/product-metadata-enrichment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
-export const revalidate = 600; // Incremental Static Revalidation (ISR) every 10 minutes
+export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

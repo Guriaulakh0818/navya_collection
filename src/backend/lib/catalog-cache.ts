@@ -6,9 +6,11 @@ export async function revalidateMarketplaceCatalog(shopSlug?: string | null) {
     const { revalidatePath, revalidateTag } = await import('next/cache');
     revalidateTag('marketplace-catalog');
     revalidateTag('marketplace-home');
+    revalidateTag('marketplace-explore');
     revalidateTag('products');
     revalidatePath('/');
     revalidatePath('/shop');
+    revalidatePath('/sitemap.xml');
     if (shopSlug) {
       revalidatePath(`/shop/${shopSlug}`);
     }

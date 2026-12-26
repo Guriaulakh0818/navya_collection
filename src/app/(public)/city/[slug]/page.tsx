@@ -22,7 +22,7 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
-export const revalidate = 600; // Incremental Static Revalidation (ISR) every 10 minutes
+export const revalidate = 3600; // Incremental Static Revalidation (ISR) every 60 minutes
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;

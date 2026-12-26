@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { fetchPublicStoreCatalog } from '@/backend/services/marketplace-catalog.service';
 
-export const revalidate = 120; // 2 minutes Edge CDN cache
+export const revalidate = 1800; // 30 minutes Edge CDN cache
 
 export async function GET(request: Request) {
   try {
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+          'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
         },
       },
     );

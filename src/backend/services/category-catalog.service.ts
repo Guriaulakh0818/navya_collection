@@ -824,7 +824,35 @@ const getCachedCategoryPageData = unstable_cache(
         ...(orConditions.length > 0 ? { OR: orConditions } : {}),
         ...(andConditions.length > 0 ? { AND: andConditions } : {}),
       },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        sku: true,
+        brand: true,
+        gender: true,
+        ageGroup: true,
+        fabric: true,
+        occasion: true,
+        color: true,
+        fit: true,
+        price: true,
+        compareAtPrice: true,
+        stock: true,
+        lowStockThreshold: true,
+        status: true,
+        isFeatured: true,
+        isNewArrival: true,
+        categoryId: true,
+        rating: true,
+        reviewCount: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+        shopId: true,
+        variantShowcaseMode: true,
+        boostSplitCount: true,
+        boostConfig: true,
         images: {
           select: { id: true, imageUrl: true, isPrimary: true, altText: true },
           orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
@@ -858,8 +886,7 @@ const getCachedCategoryPageData = unstable_cache(
 
     const filteredProducts = rawProducts.filter((p: any) => {
       const pName = (p.name || '').toLowerCase();
-      const pDesc = (p.description || '').toLowerCase();
-      const pText = `${pName} ${pDesc}`;
+      const pText = `${pName} ${p.fabric || ''} ${p.occasion || ''}`.toLowerCase();
       const pGender = (p.gender || '').toLowerCase();
 
       let effGender = pGender;
@@ -940,10 +967,10 @@ const getCachedCategoryPageData = unstable_cache(
         occasion: p.occasion ? String(p.occasion) : null,
         color: p.color ? String(p.color) : null,
         fit: p.fit ? String(p.fit) : null,
-        description: p.description ? String(p.description) : '',
+        description: '',
         price: Number(p.price || 0),
         compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
-        costPrice: p.costPrice ? Number(p.costPrice) : null,
+        costPrice: null,
         stock: Number(p.stock || 0),
         lowStockThreshold: p.lowStockThreshold ? Number(p.lowStockThreshold) : 5,
         status: String(p.status || 'active'),
@@ -952,31 +979,31 @@ const getCachedCategoryPageData = unstable_cache(
         categoryId: String(p.categoryId || ''),
         rating: p.rating !== null && p.rating !== undefined ? Number(p.rating) : null,
         reviewCount: Number(p.reviewCount || 0),
-        metaTitle: p.metaTitle || null,
-        metaDescription: p.metaDescription || null,
-        metaKeywords: p.metaKeywords || null,
-        canonicalUrl: p.canonicalUrl || null,
-        ogImage: p.ogImage || null,
-        robots: p.robots || null,
-        schemaEnabled: Boolean(p.schemaEnabled),
-        focusKeyword: p.focusKeyword || null,
-        brandId: p.brandId || null,
-        returnPolicyType: p.returnPolicyType || null,
-        returnAllowed: Boolean(p.returnAllowed),
-        returnWindowDays: p.returnWindowDays ? Number(p.returnWindowDays) : 7,
-        replacementAllowed: Boolean(p.replacementAllowed),
-        replacementWindowDays: p.replacementWindowDays ? Number(p.replacementWindowDays) : 7,
-        specialShippingMode: p.specialShippingMode || null,
-        specialShippingRate: p.specialShippingRate ? Number(p.specialShippingRate) : null,
-        taxRate: p.taxRate ? Number(p.taxRate) : null,
-        hsnCode: p.hsnCode || null,
+        metaTitle: null,
+        metaDescription: null,
+        metaKeywords: null,
+        canonicalUrl: null,
+        ogImage: null,
+        robots: null,
+        schemaEnabled: true,
+        focusKeyword: null,
+        brandId: null,
+        returnPolicyType: null,
+        returnAllowed: true,
+        returnWindowDays: 7,
+        replacementAllowed: true,
+        replacementWindowDays: 7,
+        specialShippingMode: null,
+        specialShippingRate: null,
+        taxRate: null,
+        hsnCode: null,
         createdAt:
           p.createdAt instanceof Date ? p.createdAt.toISOString() : String(p.createdAt || ''),
         updatedAt:
           p.updatedAt instanceof Date ? p.updatedAt.toISOString() : String(p.updatedAt || ''),
         deletedAt: p.deletedAt instanceof Date ? p.deletedAt.toISOString() : null,
         shopId: p.shopId || null,
-        pickupLocationId: p.pickupLocationId || null,
+        pickupLocationId: null,
         variantShowcaseMode: p.variantShowcaseMode || 'NONE',
         boostSplitCount: Number(p.boostSplitCount || 1),
         boostConfig: p.boostConfig || null,
@@ -1029,10 +1056,54 @@ const getCachedCategoryPageData = unstable_cache(
     const diversifiedProducts = expandProductsForStorefront(diversifyProductOrder(products));
     return { dbCategory, category, products: diversifiedProducts };
   },
-  ['category-page-data-v3'],
-  { revalidate: 300, tags: ['products', 'categories'] },
+  ['category-page-data-v4'],
+  { revalidate: 1800, tags: ['products', 'categories'] },
 );
 
 export const getCategoryResolvedData = cache(async (cleanSlug: string) => {
   return getCachedCategoryPageData(cleanSlug);
 });
+
+/**
+ * Lightweight category existence probe used by sitemap.xml so checking 100+ slugs
+ * does not transfer megabytes of product images, variants, or descriptions.
+ */
+export async function checkCategoryHasActiveProducts(cleanSlug: string): Promise<boolean> {
+  const { prisma } = await import('@/lib/prisma');
+  const allNodes = await getCachedAllCategoryNodes();
+  const foundNode = allNodes.find((c) => c.slug === cleanSlug || c.id === cleanSlug) || null;
+  if (foundNode && foundNode.status === 'inactive') return false;
+
+  const constCategory = findCategoryBySlug(cleanSlug);
+  const category = foundNode
+    ? {
+        id: foundNode.id,
+        name: foundNode.name,
+        slug: foundNode.slug,
+        parentId: foundNode.parentId || constCategory?.parentId,
+        subCategories: allNodes
+          .filter((n) => n.parentId === foundNode.id && n.status === 'active')
+          .map((n) => ({ id: n.id, name: n.name, slug: n.slug })),
+      }
+    : constCategory;
+
+  if (!category) return false;
+  const { orConditions, andConditions } = await buildCategoryConditions(
+    prisma,
+    cleanSlug,
+    category,
+  );
+
+  const hit = await prisma.product.findFirst({
+    where: {
+      status: 'active',
+      deletedAt: null,
+      shop: { status: 'APPROVED', deletedAt: null },
+      ...(orConditions.length > 0 ? { OR: orConditions } : {}),
+      ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+    },
+    select: { id: true },
+  });
+
+  return Boolean(hit);
+}

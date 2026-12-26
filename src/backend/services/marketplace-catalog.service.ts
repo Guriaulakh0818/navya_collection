@@ -317,153 +317,149 @@ const getCachedRawCatalog = unstable_cache(
     let dbProducts: any[] = [];
     let dbCategories: any[] = [];
 
-    try {
-      await ensureProductShowcaseSchema().catch(() => {});
-      [dbShops, dbProducts, dbCategories] = await Promise.all([
-        // 1. Fetch ALL APPROVED non-deleted shops across the entire marketplace
-        prisma.shop.findMany({
-          where: {
+    await ensureProductShowcaseSchema().catch(() => {});
+    [dbShops, dbProducts, dbCategories] = await Promise.all([
+      // 1. Fetch ALL APPROVED non-deleted shops across the entire marketplace
+      prisma.shop.findMany({
+        where: {
+          status: 'APPROVED',
+          deletedAt: null,
+        },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logo: true,
+          banner: true,
+          rating: true,
+          reviewCount: true,
+          verificationBadge: true,
+          isFoundingSeller: true,
+          foundingSlotNumber: true,
+          city: true,
+          state: true,
+          gstin: true,
+          sellerProfile: { select: { gstin: true } },
+          status: true,
+          createdAt: true,
+          _count: {
+            select: { products: { where: { deletedAt: null, status: 'active' } } },
+          },
+        },
+      }),
+
+      // 2. Fetch ALL active products belonging ONLY to APPROVED shops
+      prisma.product.findMany({
+        where: {
+          status: 'active',
+          deletedAt: null,
+          shop: {
             status: 'APPROVED',
             deletedAt: null,
           },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            logo: true,
-            banner: true,
-            rating: true,
-            reviewCount: true,
-            verificationBadge: true,
-            isFoundingSeller: true,
-            foundingSlotNumber: true,
-            city: true,
-            state: true,
-            gstin: true,
-            sellerProfile: { select: { gstin: true } },
-            status: true,
-            createdAt: true,
-            _count: {
-              select: { products: { where: { deletedAt: null, status: 'active' } } },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          sku: true,
+          brand: true,
+          gender: true,
+          fabric: true,
+          color: true,
+          occasion: true,
+          fit: true,
+          price: true,
+          compareAtPrice: true,
+          stock: true,
+          rating: true,
+          reviewCount: true,
+          isNewArrival: true,
+          isFeatured: true,
+          variantShowcaseMode: true,
+          boostSplitCount: true,
+          boostConfig: true,
+          shopId: true,
+          categoryId: true,
+          createdAt: true,
+          images: {
+            select: { imageUrl: true },
+            take: 6,
+            orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+          },
+          variants: {
+            where: { deletedAt: null },
+            select: {
+              id: true,
+              name: true,
+              sku: true,
+              size: true,
+              color: true,
+              price: true,
+              compareAtPrice: true,
+              stock: true,
+              availableStock: true,
+              imageUrl: true,
+              showAsSeparateCard: true,
+              showcaseTitle: true,
+            },
+            orderBy: { createdAt: 'asc' },
+            take: 10,
+          },
+          shop: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              city: true,
+              state: true,
+              gstin: true,
+              sellerProfile: { select: { gstin: true } },
+              verificationBadge: true,
+              isFoundingSeller: true,
+              foundingSlotNumber: true,
             },
           },
-        }),
-
-        // 2. Fetch ALL active products belonging ONLY to APPROVED shops
-        prisma.product.findMany({
-          where: {
-            status: 'active',
-            deletedAt: null,
-            shop: {
-              status: 'APPROVED',
-              deletedAt: null,
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            sku: true,
-            brand: true,
-            gender: true,
-            fabric: true,
-            color: true,
-            occasion: true,
-            fit: true,
-            price: true,
-            compareAtPrice: true,
-            stock: true,
-            rating: true,
-            reviewCount: true,
-            isNewArrival: true,
-            isFeatured: true,
-            variantShowcaseMode: true,
-            boostSplitCount: true,
-            boostConfig: true,
-            shopId: true,
-            categoryId: true,
-            createdAt: true,
-            images: {
-              select: { imageUrl: true },
-              take: 6,
-              orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-            },
-            variants: {
-              where: { deletedAt: null },
-              select: {
-                id: true,
-                name: true,
-                sku: true,
-                size: true,
-                color: true,
-                price: true,
-                compareAtPrice: true,
-                stock: true,
-                availableStock: true,
-                imageUrl: true,
-                showAsSeparateCard: true,
-                showcaseTitle: true,
-              },
-              orderBy: { createdAt: 'asc' },
-              take: 10,
-            },
-            shop: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                city: true,
-                state: true,
-                gstin: true,
-                sellerProfile: { select: { gstin: true } },
-                verificationBadge: true,
-                isFoundingSeller: true,
-                foundingSlotNumber: true,
-              },
-            },
-            category: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                parentId: true,
-                parent: {
-                  select: {
-                    id: true,
-                    name: true,
-                    slug: true,
-                    parentId: true,
-                    parent: {
-                      select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                      },
+          category: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              parentId: true,
+              parent: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  parentId: true,
+                  parent: {
+                    select: {
+                      id: true,
+                      name: true,
+                      slug: true,
                     },
                   },
                 },
               },
             },
           },
-        }),
+        },
+      }),
 
-        // 3. Fetch ALL Active Categories
-        prisma.category.findMany({
-          where: { deletedAt: null, status: 'active' },
-          orderBy: { name: 'asc' },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            parentId: true,
-          },
-        }),
-      ]);
-    } catch (dbErr) {
-      console.warn('⚠️ DB query error in marketplace catalog service:', dbErr);
-    }
+      // 3. Fetch ALL Active Categories
+      prisma.category.findMany({
+        where: { deletedAt: null, status: 'active' },
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          parentId: true,
+        },
+      }),
+    ]);
 
     const serializedShops = dbShops.map((s) => ({
       ...s,
@@ -483,10 +479,10 @@ const getCachedRawCatalog = unstable_cache(
       }),
     ) as { shops: any[]; products: any[]; categories: any[] };
   },
-  ['marketplace-catalog-raw-v5'],
+  ['marketplace-catalog-raw-v6'],
   {
-    revalidate: 120,
-    tags: ['marketplace-catalog'],
+    revalidate: 1800,
+    tags: ['marketplace-catalog', 'products', 'shops'],
   },
 );
 
@@ -494,7 +490,16 @@ export async function fetchPublicStoreCatalog(
   customerState = '',
 ): Promise<MarketplaceCatalogPayload> {
   const normalizedState = customerState.trim();
-  const raw = await getCachedRawCatalog();
+  let raw: { shops: any[]; products: any[]; categories: any[] } = {
+    shops: [],
+    products: [],
+    categories: [],
+  };
+  try {
+    raw = await getCachedRawCatalog();
+  } catch (dbErr) {
+    console.warn('⚠️ DB query error in marketplace catalog service:', dbErr);
+  }
 
   const eligibleShops = (raw.shops || [])
     .filter((s: any) => !normalizedState || canSellerDeliverToState(s, normalizedState).allowed)

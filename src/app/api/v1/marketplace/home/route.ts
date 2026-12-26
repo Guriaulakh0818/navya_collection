@@ -8,7 +8,7 @@ import {
 } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
-export const revalidate = 120; // 2 minutes Edge CDN cache
+export const revalidate = 1800; // 30 minutes Edge CDN cache
 
 export async function GET(request: Request) {
   try {
@@ -87,7 +87,15 @@ export async function GET(request: Request) {
         },
         take: 32,
         orderBy: [{ rating: 'desc' }, { createdAt: 'desc' }],
-        include: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          price: true,
+          compareAtPrice: true,
+          rating: true,
+          reviewCount: true,
+          stock: true,
           images: {
             select: { imageUrl: true },
             take: 1,
@@ -119,7 +127,17 @@ export async function GET(request: Request) {
         },
         take: 48,
         orderBy: { createdAt: 'desc' },
-        include: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          price: true,
+          compareAtPrice: true,
+          rating: true,
+          reviewCount: true,
+          stock: true,
+          createdAt: true,
+          isNewArrival: true,
           images: {
             select: { imageUrl: true },
             take: 1,
@@ -150,7 +168,15 @@ export async function GET(request: Request) {
         },
         take: 32,
         orderBy: [{ price: 'desc' }, { createdAt: 'desc' }],
-        include: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          price: true,
+          compareAtPrice: true,
+          rating: true,
+          reviewCount: true,
+          stock: true,
           images: {
             select: { imageUrl: true },
             take: 1,
@@ -265,7 +291,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+          'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
         },
       },
     );

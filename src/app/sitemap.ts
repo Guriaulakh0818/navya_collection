@@ -1,6 +1,6 @@
 import { MetadataRoute } from 'next';
 
-import { getCategoryResolvedData } from '@/backend/services/category-catalog.service';
+import { checkCategoryHasActiveProducts } from '@/backend/services/category-catalog.service';
 import {
   CATEGORY_ALIAS_MAP,
   CATEGORY_TAXONOMY,
@@ -20,6 +20,8 @@ import { BLOG_POSTS } from '@/shared/config/blog-posts';
  * - Approved Verified Boutique Storefronts (status === 'APPROVED', deletedAt: null)
  * - Active Public Marketplace Products (status === 'active', deletedAt: null)
  */
+export const revalidate = 21600; // Cache sitemap for 6 hours to prevent repeated crawler DB egress
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://jiivaakart.com').replace(/\/+$/, '');
 
@@ -298,8 +300,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const resolvedBatch = await Promise.all(
         batch.map(async (slug) => {
           try {
-            const data = await getCategoryResolvedData(slug);
-            return { slug, hasProducts: Boolean(data.category && data.products.length > 0) };
+            const hasProducts = await checkCategoryHasActiveProducts(slug);
+            return { slug, hasProducts };
           } catch {
             return { slug, hasProducts: false };
           }

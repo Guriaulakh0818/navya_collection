@@ -16,7 +16,7 @@ import { HOMEPAGE_FAQS } from '@/frontend/features/marketplace/constants/homepag
 import { getMarketplaceHomeData } from '@/frontend/features/marketplace/services/marketplace-data';
 import { generateFaqSchema, JsonLd, SEO_CONSTANTS } from '@/frontend/features/seo';
 
-export const revalidate = 120; // Incremental Static Revalidation (ISR) every 2 minutes
+export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes (invalidated on mutation)
 
 export const metadata: Metadata = {
   title: SEO_CONSTANTS.DEFAULT_TITLE,

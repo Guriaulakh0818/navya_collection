@@ -10,7 +10,7 @@ import {
 } from '@/frontend/features/seo';
 import { prisma } from '@/lib/prisma';
 
-export const revalidate = 60; // Incremental Static Revalidation (ISR) every 60 seconds
+export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes
 
 export const metadata: Metadata = generateCategoryDirectoryMetadata();
 
