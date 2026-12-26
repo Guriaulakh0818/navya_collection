@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/seller-agreement', '/sellers'],
+        allow: ['/', '/seller-agreement', '/sellers', '/merchant-feed.xml'],
         disallow: [
           '/admin/',
           '/seller/',

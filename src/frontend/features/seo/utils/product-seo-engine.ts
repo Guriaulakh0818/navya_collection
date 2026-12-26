@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 
+import { resolveAndEnrichProductDetails } from '@/shared/utils/product-metadata-enrichment';
+
 import { SEO_CONSTANTS } from '../constants/seo.constants';
 import type { ProductSeoInput, SeoContext } from '../types/product-seo.types';
 import { generateBreadcrumbSchema, generateOrganizationSchema } from './schema-generators';
@@ -24,6 +26,22 @@ function normalizeStaleStoreText(text: string, shopName?: string | null): string
     return text;
   }
   return text.replace(/\b(by|from)\s+Navya Collection\b/gi, `$1 ${replacementBrand}`);
+}
+
+function getEnrichedSeoDetails(product: ProductSeoInput) {
+  return resolveAndEnrichProductDetails({
+    title: product.name,
+    description: product.description,
+    category: product.category?.name,
+    brand: product.brand,
+    shopName: product.shop?.name,
+    fabric: product.fabric,
+    pattern: product.pattern,
+    color: product.color,
+    occasion: product.occasion,
+    variantColors: product.variants?.map((v) => v.color),
+    variantSizes: product.variants?.map((v) => v.size),
+  });
 }
 
 /**
@@ -78,10 +96,12 @@ export function generateProductMetaDescription(product: ProductSeoInput): string
     );
   }
 
-  // If DB has a genuine description, clean and use it
+  const enriched = getEnrichedSeoDetails(product);
+
+  // If DB has a genuine description (or enriched details), clean and use it
   if (product.description && product.description.trim().length > 25) {
     const cleanDesc = normalizeStaleStoreText(
-      product.description.replace(/\s+/g, ' ').trim(),
+      enriched.description.replace(/\s+/g, ' ').trim(),
       product.shop?.name,
     );
     if (cleanDesc.length <= 160) {
@@ -329,13 +349,24 @@ export function generateProductJsonLdSchemas(product: ProductSeoInput, context?:
     },
   };
 
-  // 3. Base Product Schema
+  // 3. Base Product Schema (enriched with Color, Material, Pattern, Size for Google Merchant Center)
+  const enriched = getEnrichedSeoDetails(product);
+  const variantSizes = Array.from(
+    new Set((product.variants || []).map((v) => (v.size || '').trim()).filter((s) => s.length > 0)),
+  );
+  const resolvedSize =
+    product.size?.trim() ||
+    (variantSizes.length > 0 ? variantSizes.slice(0, 8).join(', ') : undefined);
+
   const productSchema: any = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     '@id': `${canonicalUrl}#product`,
     name: (product.name || '').trim(),
-    description: product.description || generateProductMetaDescription(product),
+    description:
+      product.description && product.description.trim().length > 0
+        ? enriched.description
+        : generateProductMetaDescription(product),
     image: images,
     sku: product.sku || product.id,
     brand: {
@@ -347,8 +378,10 @@ export function generateProductJsonLdSchemas(product: ProductSeoInput, context?:
     url: canonicalUrl,
   };
 
-  if (product.color) productSchema.color = product.color;
-  if (product.fabric) productSchema.material = product.fabric;
+  if (enriched.color) productSchema.color = enriched.color;
+  if (enriched.material) productSchema.material = enriched.material;
+  if (enriched.pattern) productSchema.pattern = enriched.pattern;
+  if (resolvedSize) productSchema.size = resolvedSize;
 
   // 4. AGGREGATE RATING: Google Search Console Product Snippet Compliance
   const rawRating = product.rating ? Number(product.rating) : 0;

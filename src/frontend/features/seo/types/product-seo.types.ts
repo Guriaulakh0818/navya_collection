@@ -40,7 +40,9 @@ export interface ProductSeoInput extends ProductSeoDbFields {
   gender?: string | null;
   ageGroup?: string | null;
   fabric?: string | null;
+  pattern?: string | null;
   color?: string | null;
+  size?: string | null;
   fit?: string | null;
   occasion?: string | null;
   category?: {

@@ -10,6 +10,7 @@ import { ProductService } from '@/frontend/features/products/services/product.se
 import { prisma } from '@/lib/prisma';
 import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
 import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { resolveAndEnrichProductDetails } from '@/shared/utils/product-metadata-enrichment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
 export const revalidate = 600; // Incremental Static Revalidation (ISR) every 10 minutes
@@ -58,19 +59,50 @@ const getFormattedProduct = cache(async (slug: string) => {
 
       const rawDescription = dbProd.description || '';
       const shopBrand = dbProd.shop?.name?.trim();
-      const cleanedDescription =
-        shopBrand && shopBrand.toLowerCase() !== 'navya collection'
-          ? rawDescription.replace(/\b(by|from)\s+Navya Collection\b/gi, `$1 ${shopBrand}`)
-          : rawDescription;
+      const firstVariantAttrs = (dbProd.variants || []).find(
+        (v: any) => v.attributes && typeof v.attributes === 'object',
+      )?.attributes as Record<string, unknown> | undefined;
+      const variantColorList = (dbProd.variants || []).map(
+        (v: any) =>
+          v.color ||
+          v.colorName ||
+          (typeof v.attributes === 'object' && v.attributes !== null
+            ? (v.attributes as any).color
+            : null),
+      );
+      const variantSizeList = (dbProd.variants || []).map(
+        (v: any) =>
+          v.size ||
+          v.sizeName ||
+          (typeof v.attributes === 'object' && v.attributes !== null
+            ? (v.attributes as any).size
+            : null),
+      );
+
+      const enriched = resolveAndEnrichProductDetails({
+        title: dbProd.name,
+        description: rawDescription,
+        category: dbProd.category?.name || null,
+        brand: dbProd.brand || null,
+        shopName: shopBrand || null,
+        fabric: dbProd.fabric || null,
+        pattern:
+          typeof firstVariantAttrs?.pattern === 'string' ? firstVariantAttrs.pattern : undefined,
+        color: dbProd.color || null,
+        occasion: dbProd.occasion || null,
+        variantColors: variantColorList,
+        variantSizes: variantSizeList,
+        attributes: firstVariantAttrs || null,
+      });
 
       return {
         id: dbProd.id,
         name: dbProd.name,
         slug: dbProd.slug,
         sku: dbProd.sku,
-        description: cleanedDescription,
+        description: enriched.description,
         metaTitle: dbProd.metaTitle || null,
-        metaDescription: dbProd.metaDescription || null,
+        metaDescription: dbProd.metaDescription || enriched.metaDescription || null,
         metaKeywords: dbProd.metaKeywords || null,
         canonicalUrl: dbProd.canonicalUrl || null,
         ogImage: dbProd.ogImage || null,
@@ -82,8 +114,9 @@ const getFormattedProduct = cache(async (slug: string) => {
         rating: dbProd.rating ? Number(dbProd.rating) : 0,
         reviewCount: reviews.length,
         brand: dbProd.brand || null,
-        color: dbProd.color || null,
-        fabric: dbProd.fabric || null,
+        color: enriched.color || dbProd.color || null,
+        fabric: enriched.material || dbProd.fabric || null,
+        pattern: enriched.pattern || null,
         fit: dbProd.fit || null,
         occasion: dbProd.occasion || null,
         category: dbProd.category

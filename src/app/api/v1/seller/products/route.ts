@@ -11,6 +11,7 @@ import { PushNotificationService } from '@/backend/services/push-notification.se
 import { prisma } from '@/lib/prisma';
 import { doIndianNamesMatch, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
 import { resolveRecommendedProductGst } from '@/shared/utils/product-gst';
+import { resolveAndEnrichProductDetails } from '@/shared/utils/product-metadata-enrichment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 import {
   enforceReturnPolicy,
@@ -412,6 +413,20 @@ export async function POST(request: NextRequest) {
         : 0;
       const persistedHsnCode = data.hsnCode?.trim() || recommendedTax.hsnCode || null;
 
+      const enrichedMetadata = resolveAndEnrichProductDetails({
+        title: data.name,
+        description: data.description,
+        category: data.productType,
+        brand: data.brand,
+        shopName: shop.name,
+        fabric: data.fabric || (data.attributes?.fabric as string),
+        pattern: (data as any).pattern || (data.attributes?.pattern as string),
+        color: data.color,
+        occasion: data.occasion || (data.attributes?.occasion as string),
+        variantColors: data.variants?.map((v) => v.color),
+        attributes: data.attributes,
+      });
+
       const product = await tx.product.create({
         data: {
           shopId: shop.id,
@@ -419,7 +434,7 @@ export async function POST(request: NextRequest) {
           slug: uniqueSlug,
           sku: parentSku,
           brand: data.brand || null,
-          description: data.description,
+          description: enrichedMetadata.description,
           price: data.price,
           compareAtPrice: data.compareAtPrice || null,
           costPrice: data.costPrice || null,
@@ -435,8 +450,9 @@ export async function POST(request: NextRequest) {
               : 'pending_approval',
           isFeatured: data.isFeatured,
           gender: data.gender || null,
-          fabric: data.fabric || (data.attributes?.fabric as string) || null,
-          color: data.color || null,
+          fabric:
+            data.fabric || (data.attributes?.fabric as string) || enrichedMetadata.material || null,
+          color: data.color || enrichedMetadata.color || null,
           fit: data.fit || (data.attributes?.fit as string) || null,
           occasion: data.occasion || (data.attributes?.occasion as string) || null,
           // Return & Replacement Policy
@@ -447,7 +463,7 @@ export async function POST(request: NextRequest) {
           replacementWindowDays: policy.replacementWindowDays,
           paymentMode: data.paymentMode || 'BOTH',
           metaTitle: data.metaTitle || null,
-          metaDescription: data.metaDescription || null,
+          metaDescription: data.metaDescription || enrichedMetadata.metaDescription || null,
           metaKeywords: metaKeywordsUpdate || null,
           focusKeyword: data.focusKeyword || null,
         },

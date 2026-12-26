@@ -1579,6 +1579,12 @@ export function SellerProductForm({
             selectedColors.length > 0
               ? selectedColors.join(', ')
               : singleColor.trim() || formData.color,
+          variantColors:
+            selectedColors.length > 0
+              ? selectedColors
+              : singleColor.trim()
+                ? [singleColor.trim()]
+                : undefined,
           occasion: formData.occasion || formData.attributes?.occasion,
           attributes: formData.attributes,
           currentDescription: formData.description,
@@ -1591,6 +1597,9 @@ export function SellerProductForm({
         setFormData((prev) => ({
           ...prev,
           description: data.data.description,
+          color: prev.color || data.data.extractedColor || prev.color,
+          fabric: prev.fabric || data.data.extractedMaterial || prev.fabric,
+          pattern: prev.pattern || data.data.extractedPattern || prev.pattern,
           metaDescription: prev.metaDescription || data.data.metaDescription || '',
           metaKeywords: prev.metaKeywords || data.data.keywords || '',
         }));

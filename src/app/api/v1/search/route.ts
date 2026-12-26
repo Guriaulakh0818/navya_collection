@@ -15,7 +15,10 @@ export async function GET(request: NextRequest) {
     const minRating = parseFloat(searchParams.get('minRating') || '0');
     const sort = (searchParams.get('sort') || 'relevance') as any;
     const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '12', 10);
+    const limit = Math.min(
+      250,
+      Math.max(1, parseInt(searchParams.get('limit') || '160', 10) || 160),
+    );
 
     const result = await MarketplaceSearchService.search({
       q,

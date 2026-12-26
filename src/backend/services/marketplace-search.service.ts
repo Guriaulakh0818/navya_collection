@@ -1,5 +1,8 @@
+import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
+import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
 export interface MarketplaceSearchOptions {
   q?: string;
@@ -17,29 +20,50 @@ export interface MarketplaceSearchOptions {
 const STOP_WORDS = new Set(['for', 'and', 'the', 'with', 'in', 'of', 'to', 'on', 'by', 'wear']);
 
 const INDIAN_FASHION_SYNONYMS: Record<string, string[]> = {
-  shirt: ['shirt', 'shirts'],
-  tshirt: ['tshirt', 'tshirts', 't-shirt', 't-shirts'],
-  kurti: ['kurti', 'kurty', 'kurtis', 'kurta', 'kurtas'],
+  shirt: ['shirt', 'shirts', 'button-down', 'overshirt'],
+  tshirt: ['tshirt', 'tshirts', 't-shirt', 't-shirts', 'tee', 'tees'],
+  kurti: ['kurti', 'kurty', 'kurtis', 'kurta', 'kurtas', 'anarkali'],
   lehenga: ['lehenga', 'lehengas', 'lehnga', 'lehanga', 'ghagra', 'chaniya'],
-  saree: ['saree', 'sarees', 'sari', 'saris'],
-  dupatta: ['dupatta', 'dupattas', 'dupata', 'chunni', 'chuni', 'stole', 'scarf'],
+  saree: ['saree', 'sarees', 'sari', 'saris', 'saaree'],
+  dupatta: ['dupatta', 'dupattas', 'dupata', 'chunni', 'chuni', 'stole', 'scarf', 'scarves'],
   churidar: ['churidar', 'chudidar', 'churidars'],
-  anarkali: ['anarkali', 'anarkalis', 'anarkly'],
+  anarkali: ['anarkali', 'anarkalis', 'anarkly', 'kurti'],
   sharara: ['sharara', 'shararas', 'gharara', 'sarara'],
-  suit: ['suit', 'suits', 'soot', 'salwar'],
-  cardigan: ['cardigan', 'cardigans', 'kardigan', 'sweater', 'sweaters', 'knitted'],
-  winter: ['winter', 'wintr', 'woolen', 'warm'],
-  shoe: ['shoe', 'shoes', 'sneaker', 'sneakers', 'footwear'],
-  heel: ['heel', 'heels', 'wedge', 'wedges'],
-  sandal: ['sandal', 'sandals', 'floater', 'floaters'],
+  suit: ['suit', 'suits', 'soot', 'salwar', 'kurta set'],
+  cardigan: ['cardigan', 'cardigans', 'kardigan', 'sweater', 'sweaters', 'pullover', 'knitted'],
+  sweater: [
+    'sweater',
+    'sweaters',
+    'pullover',
+    'pullovers',
+    'cardigan',
+    'cardigans',
+    'knitted',
+    'woollen',
+  ],
+  hoodie: ['hoodie', 'hoodies', 'sweatshirt', 'sweatshirts', 'sweat shirt', 'fleece'],
+  sweatshirt: [
+    'sweatshirt',
+    'sweatshirts',
+    'sweat shirt',
+    'hoodie',
+    'hoodies',
+    'pullover',
+    'fleece',
+  ],
+  winter: ['winter', 'wintr', 'woolen', 'woollen', 'warm', 'thermal', 'fleece'],
+  shoe: ['shoe', 'shoes', 'sneaker', 'sneakers', 'footwear', 'casual shoes', 'sports shoes'],
+  heel: ['heel', 'heels', 'wedge', 'wedges', 'stiletto'],
+  sandal: ['sandal', 'sandals', 'floater', 'floaters', 'flats', 'slipper', 'slippers'],
   boot: ['boot', 'boots'],
-  loafer: ['loafer', 'loafers'],
+  loafer: ['loafer', 'loafers', 'moccasin'],
   jutti: ['jutti', 'juttis', 'mojari', 'mojaris'],
   bag: [
     'bag',
     'bags',
     'handbag',
     'handbags',
+    'hobo',
     'tote',
     'totes',
     'sling',
@@ -49,6 +73,11 @@ const INDIAN_FASHION_SYNONYMS: Record<string, string[]> = {
     'clutches',
     'potli',
     'satchel',
+    'baguette',
+    'shoulder bag',
+    'bucket bag',
+    'wristlet',
+    'carryall',
     'duffel',
     'duffle',
     'tuffle',
@@ -58,20 +87,60 @@ const INDIAN_FASHION_SYNONYMS: Record<string, string[]> = {
     'purses',
     'handbag',
     'handbags',
+    'hobo',
+    'tote',
+    'totes',
+    'sling',
     'clutch',
     'clutches',
     'potli',
+    'satchel',
     'wristlet',
     'wallet',
     'bag',
     'bags',
   ],
+  wallet: ['wallet', 'wallets', 'cardholder', 'card holder', 'batua'],
   duffel: ['duffel', 'duffle', 'tuffle', 'travel bag', 'gym bag', 'weekender', 'bag', 'bags'],
-  jean: ['jean', 'jeans', 'denim'],
-  trouser: ['trouser', 'trousers', 'pant', 'pants', 'chino', 'chinos'],
-  jacket: ['jacket', 'jackets', 'blazer', 'blazers'],
-  dress: ['dress', 'dresses', 'gown', 'gowns'],
-  top: ['top', 'tops', 'tunic', 'tunics'],
+  jean: ['jean', 'jeans', 'denim', 'jeggings'],
+  trouser: ['trouser', 'trousers', 'pant', 'pants', 'chino', 'chinos', 'cargo', 'cargos'],
+  trackpant: [
+    'trackpant',
+    'trackpants',
+    'track pant',
+    'track pants',
+    'track lower',
+    'lower',
+    'lowers',
+    'jogger',
+    'joggers',
+    'tracksuit',
+  ],
+  shorts: ['short', 'shorts', 'bermuda'],
+  jacket: ['jacket', 'jackets', 'blazer', 'blazers', 'coat', 'shrug', 'windcheater'],
+  dress: ['dress', 'dresses', 'gown', 'gowns', 'one piece', 'onepiece', 'frock'],
+  top: ['top', 'tops', 'tunic', 'tunics', 'crop top', 'blouse'],
+  coord: ['coord', 'co-ord', 'co ord', 'two piece', 'matching set'],
+  palazzo: ['palazzo', 'palazzos', 'plazo', 'plazzo', 'plazos'],
+  legging: ['legging', 'leggings', 'jegging', 'jeggings'],
+  sherwani: ['sherwani', 'sherwanis', 'achkan', 'nehru jacket'],
+  jewellery: [
+    'jewellery',
+    'jewelry',
+    'necklace',
+    'earring',
+    'earrings',
+    'jhumka',
+    'jhumkas',
+    'bangle',
+    'bangles',
+    'choker',
+    'kundan',
+    'payal',
+    'anklet',
+  ],
+  sunglasses: ['sunglass', 'sunglasses', 'shades', 'eyewear', 'goggles'],
+  watch: ['watch', 'watches', 'wristwatch'],
 };
 
 function expandSingleWord(word: string): string[] {
@@ -116,7 +185,7 @@ export function getExpandedSearchTerms(query: string): string[] {
     }
   }
 
-  return Array.from(terms).slice(0, 12);
+  return Array.from(terms).slice(0, 36);
 }
 
 function getWordGroupsForQuery(query: string): string[][] {
@@ -142,9 +211,22 @@ function buildFieldMatchCondition(term: string) {
     { occasion: { contains: term, mode: 'insensitive' as const } },
     { sku: { contains: term, mode: 'insensitive' as const } },
     { description: { contains: term, mode: 'insensitive' as const } },
+    { metaKeywords: { contains: term, mode: 'insensitive' as const } },
     { shop: { name: { contains: term, mode: 'insensitive' as const } } },
     { category: { name: { contains: term, mode: 'insensitive' as const } } },
     { category: { slug: { contains: term, mode: 'insensitive' as const } } },
+    {
+      variants: {
+        some: {
+          deletedAt: null,
+          OR: [
+            { name: { contains: term, mode: 'insensitive' as const } },
+            { color: { contains: term, mode: 'insensitive' as const } },
+            { showcaseTitle: { contains: term, mode: 'insensitive' as const } },
+          ],
+        },
+      },
+    },
   ];
 }
 
@@ -244,7 +326,7 @@ export class MarketplaceSearchService {
     const q = (options.q || '').trim().toLowerCase();
     const type = options.type || 'all';
     const page = Math.max(1, options.page || 1);
-    const limit = Math.max(1, options.limit || 24);
+    const limit = Math.min(250, Math.max(1, options.limit || 160));
     const skip = (page - 1) * limit;
     const minPrice = options.minPrice || 0;
     const maxPrice = options.maxPrice || 1000000;
@@ -329,6 +411,11 @@ export class MarketplaceSearchService {
     }
 
     const fetchProductCount = Boolean(q && isRelevanceSort);
+    await ensureProductShowcaseSchema().catch(() => {});
+
+    // Fetch all matching parent products (up to 500) so relevance scoring & 3x/variant card expansion
+    // work accurately across every product before pagination slicing.
+    const dbProductTake = q ? 500 : Math.min(500, Math.max(200, page * limit));
 
     // Execute Queries
     const [rawProducts, productCount, shops, categories] = await Promise.all([
@@ -336,12 +423,30 @@ export class MarketplaceSearchService {
         ? prisma.product.findMany({
             where: productWhere,
             orderBy,
-            skip: fetchProductCount ? 0 : skip,
-            take: fetchProductCount ? Math.max(120, page * limit) : limit,
-            include: {
+            skip: 0,
+            take: dbProductTake,
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              sku: true,
+              brand: true,
+              fabric: true,
+              color: true,
+              price: true,
+              compareAtPrice: true,
+              stock: true,
+              rating: true,
+              reviewCount: true,
+              isNewArrival: true,
+              isFeatured: true,
+              variantShowcaseMode: true,
+              boostSplitCount: true,
+              boostConfig: true,
+              createdAt: true,
               images: {
                 select: { imageUrl: true },
-                take: 1,
+                take: 6,
                 orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
               },
               variants: {
@@ -357,11 +462,25 @@ export class MarketplaceSearchService {
                   stock: true,
                   availableStock: true,
                   imageUrl: true,
+                  showAsSeparateCard: true,
+                  showcaseTitle: true,
+                  attributes: true,
                 },
                 orderBy: { createdAt: 'asc' },
-                take: 10,
+                take: 25,
               },
-              shop: { select: { id: true, name: true, slug: true, rating: true } },
+              shop: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  rating: true,
+                  city: true,
+                  state: true,
+                  gstin: true,
+                  sellerProfile: { select: { gstin: true } },
+                },
+              },
               category: { select: { id: true, name: true, slug: true } },
             },
           })
@@ -403,26 +522,59 @@ export class MarketplaceSearchService {
         : [],
     ]);
 
-    let finalProducts = rawProducts;
+    let orderedRawProducts = rawProducts;
     if (fetchProductCount && rawProducts.length > 0) {
-      finalProducts = [...rawProducts]
-        .sort((a, b) => scoreSearchProductRelevance(b, q) - scoreSearchProductRelevance(a, q))
-        .slice(skip, skip + limit);
+      orderedRawProducts = [...rawProducts].sort(
+        (a, b) => scoreSearchProductRelevance(b, q) - scoreSearchProductRelevance(a, q),
+      );
     }
+
+    const sanitizedProducts = orderedRawProducts.map((p: any) => ({
+      ...p,
+      price: p.price != null ? Number(p.price) : 0,
+      compareAtPrice: p.compareAtPrice != null ? Number(p.compareAtPrice) : null,
+      stock: p.stock != null ? Number(p.stock) : 0,
+      rating: p.rating != null ? Number(p.rating) : 0,
+      variantShowcaseMode: p.variantShowcaseMode || 'NONE',
+      boostSplitCount: Number(p.boostSplitCount || 1),
+      boostConfig: p.boostConfig || null,
+      images: (p.images || []).map((img: any) => {
+        const opt = optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl;
+        return {
+          ...img,
+          url: opt,
+          imageUrl: opt,
+        };
+      }),
+      variants: (p.variants || []).map((v: any) => ({
+        ...v,
+        price: v.price != null ? Number(v.price) : Number(p.price || 0),
+        compareAtPrice: v.compareAtPrice != null ? Number(v.compareAtPrice) : null,
+        stock: Number(v.availableStock ?? v.stock ?? 0),
+        availableStock: Number(v.availableStock ?? v.stock ?? 0),
+        imageUrl: optimizeCloudinaryUrl(v.imageUrl, 500),
+      })),
+      shop: p.shop
+        ? {
+            id: String(p.shop.id),
+            name: String(p.shop.name || ''),
+            slug: String(p.shop.slug || ''),
+            rating: p.shop.rating != null ? Number(p.shop.rating) : null,
+            city: p.shop.city || null,
+            state: p.shop.state || null,
+            hasGst: isShopGstRegistered(p.shop),
+            deliveryScope: getSellerDeliveryScope(p.shop),
+          }
+        : null,
+    }));
+
+    const expandedProducts = expandProductsForStorefront(sanitizedProducts);
+    const expandedTotal = Math.max(productCount, expandedProducts.length);
+    const pagedProducts = expandedProducts.slice(skip, skip + limit);
 
     return {
       query: q,
-      products: finalProducts.map((p: any) => ({
-        ...p,
-        images: (p.images || []).map((img: any) => ({
-          ...img,
-          imageUrl: optimizeCloudinaryUrl(img.imageUrl, 500) || img.imageUrl,
-        })),
-        variants: (p.variants || []).map((v: any) => ({
-          ...v,
-          imageUrl: optimizeCloudinaryUrl(v.imageUrl, 500),
-        })),
-      })),
+      products: pagedProducts,
       shops: shops.map((s: any) => ({
         ...s,
         logo: optimizeCloudinaryUrl(s.logo, 200),
@@ -432,10 +584,11 @@ export class MarketplaceSearchService {
         image: optimizeCloudinaryUrl(c.image, 300),
       })),
       pagination: {
-        total: productCount,
+        total: expandedTotal,
+        baseTotal: productCount,
         page,
         limit,
-        pages: Math.ceil(productCount / limit),
+        pages: Math.max(1, Math.ceil(expandedTotal / limit)),
       },
     };
   }

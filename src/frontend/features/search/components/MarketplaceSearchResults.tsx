@@ -50,7 +50,7 @@ export function MarketplaceSearchResults({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [products, setProducts] = useState<any[]>([]);
   const [shops, setShops] = useState<any[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 24, total: 0, pages: 1 });
+  const [pagination, setPagination] = useState({ page: 1, limit: 180, total: 0, pages: 1 });
 
   // Sync component state when URL search params change (e.g. searching from top HeaderSearch)
   useEffect(() => {
@@ -76,7 +76,7 @@ export function MarketplaceSearchResults({
       if (minRating > 0) url.searchParams.set('minRating', String(minRating));
       if (sortOption) url.searchParams.set('sort', sortOption);
       url.searchParams.set('page', String(page));
-      url.searchParams.set('limit', '24');
+      url.searchParams.set('limit', '180');
 
       const res = await fetch(url.toString());
       const json = await res.json();
@@ -454,14 +454,15 @@ export function MarketplaceSearchResults({
                         ? Date.now() - new Date(p.createdAt).getTime() <= 60 * 24 * 60 * 60 * 1000
                         : false;
                       const isNew = Boolean(p.isNewArrival || isRecent);
+                      const productHref = p.showcaseHref || `/product/${p.slug}`;
 
                       return (
                         <div
-                          key={p.id}
+                          key={p.showcaseKey || p.id}
                           className="group bg-white border border-slate-200 rounded-2xl sm:rounded-3xl overflow-hidden hover:border-navy hover:shadow-xl transition-all flex flex-col justify-between"
                         >
                           <Link
-                            href={`/product/${p.slug}`}
+                            href={productHref}
                             className="aspect-[3/4] bg-white border-b border-slate-100 relative overflow-hidden select-none block"
                           >
                             {p.images?.[0]?.imageUrl ? (
@@ -499,7 +500,7 @@ export function MarketplaceSearchResults({
 
                           <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-1.5 sm:space-y-2">
                             <div>
-                              <Link href={`/product/${p.slug}`}>
+                              <Link href={productHref}>
                                 <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-navy transition-colors">
                                   {p.name}
                                 </h4>
