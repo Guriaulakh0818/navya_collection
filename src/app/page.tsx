@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 
 import { BlogHighlightSection } from '@/frontend/features/blog/components/BlogHighlightSection';
+import { EndlessMarketplaceFeedSection } from '@/frontend/features/marketplace/components/EndlessMarketplaceFeedSection';
 import { FeaturedBoutiquesSection } from '@/frontend/features/marketplace/components/FeaturedBoutiquesSection';
 import { FreshArrivalsSection } from '@/frontend/features/marketplace/components/FreshArrivalsSection';
 import { HowNavyaWorksSection } from '@/frontend/features/marketplace/components/HowNavyaWorksSection';
@@ -51,12 +52,14 @@ export default async function MultiVendorMarketplaceHomePage() {
   let featuredShops: any[] = [];
   let trendingProducts: any[] = [];
   let newArrivals: any[] = [];
+  let exploreProducts: any[] = [];
 
   try {
     const data = await getMarketplaceHomeData();
     featuredShops = data?.featuredShops || [];
     trendingProducts = data?.trendingProducts || [];
     newArrivals = data?.newArrivals || [];
+    exploreProducts = data?.exploreProducts || [];
   } catch (err) {
     console.error('❌ Failed to load marketplace home data:', err);
   }
@@ -105,20 +108,23 @@ export default async function MultiVendorMarketplaceHomePage() {
         {/* 5. FRESH ARRIVALS (Real Database New Listings) */}
         <FreshArrivalsSection products={newArrivals} />
 
-        {/* 6. FEATURED LOCAL BOUTIQUES (With Real Approved Shops) */}
-        <FeaturedBoutiquesSection shops={featuredShops} />
-
-        {/* 7. BECOME A SELLER / LOCAL STORE STORY (Seller Value & Onboarding CTA) */}
+        {/* 6. BECOME A SELLER / LOCAL STORE STORY (Seller Value & Onboarding CTA) */}
         <SellerStorySection />
 
-        {/* 8. HOW JIIVAAKART WORKS (4-Step Marketplace Flow) */}
+        {/* 7. HOW JIIVAAKART WORKS (4-Step Marketplace Flow) */}
         <HowNavyaWorksSection />
 
-        {/* 9. WHY SHOP ON JIIVAAKART? (Customer Value Trust Cards) */}
+        {/* 8. WHY SHOP ON JIIVAAKART? (Customer Value Trust Cards) */}
         <WhyShopNavyaSection />
 
-        {/* 10. JIIVAAKART STYLE JOURNAL & BLOG SECTION */}
+        {/* 9. JIIVAAKART STYLE JOURNAL & BLOG SECTION */}
         <BlogHighlightSection />
+
+        {/* 10. FEATURED LOCAL BOUTIQUES (With Real Approved Shops) */}
+        <FeaturedBoutiquesSection shops={featuredShops} />
+
+        {/* 11. ENDLESS BOUTIQUE DISCOVERY FEED (Bottom Infinite Scroll Catalog) */}
+        <EndlessMarketplaceFeedSection initialProducts={exploreProducts} />
       </div>
     </div>
   );

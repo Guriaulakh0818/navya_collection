@@ -75,5 +75,12 @@ describe('Marketplace Search Synonyms, Relevance & 3x Card Expansion', () => {
     expect(scoreSearchProductRelevance(exactBag, 'handbags')).toBeGreaterThan(
       scoreSearchProductRelevance(looseMatch, 'handbags'),
     );
+
+    const baggyJeans = {
+      name: 'Baggy jean',
+      category: { name: 'Jeans / Denims', slug: 'men-jeans' },
+      description: 'Men casual baggy denim jeans',
+    };
+    expect(scoreSearchProductRelevance(baggyJeans, 'handbags')).toBeLessThan(20);
   });
 });

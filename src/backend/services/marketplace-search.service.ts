@@ -274,7 +274,11 @@ export function scoreSearchProductRelevance(
           bestGroupScore = Math.max(bestGroupScore, 85);
         }
       } else if (name.includes(term)) {
-        bestGroupScore = Math.max(bestGroupScore, isShirtQuery ? 20 : 45);
+        // Skip unrelated prefix false positives like "bag" matching "baggy jeans"
+        const isBagFalsePositive = term === 'bag' && /\bbaggy\b/i.test(name);
+        if (!isBagFalsePositive) {
+          bestGroupScore = Math.max(bestGroupScore, isShirtQuery ? 20 : 45);
+        }
       }
 
       if (wordRegex.test(catName) || catSlug.includes(term)) {
@@ -524,9 +528,19 @@ export class MarketplaceSearchService {
 
     let orderedRawProducts = rawProducts;
     if (fetchProductCount && rawProducts.length > 0) {
-      orderedRawProducts = [...rawProducts].sort(
-        (a, b) => scoreSearchProductRelevance(b, q) - scoreSearchProductRelevance(a, q),
-      );
+      orderedRawProducts = [...rawProducts]
+        .filter((p) => {
+          const isBagQuery = /\b(bag|bags|handbag|handbags|purse|purses)\b/i.test(q);
+          if (
+            isBagQuery &&
+            /\bbaggy\b/i.test(p.name || '') &&
+            !/\b(bag|bags|handbag|purse|tote|sling|clutch|potli|satchel|hobo)\b/i.test(p.name || '')
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => scoreSearchProductRelevance(b, q) - scoreSearchProductRelevance(a, q));
     }
 
     const sanitizedProducts = orderedRawProducts.map((p: any) => ({
@@ -618,7 +632,8 @@ export class MarketplaceSearchService {
             deletedAt: null,
           },
         },
-        take: 15,
+        take: 60,
+        orderBy: { createdAt: 'desc' },
         select: {
           id: true,
           name: true,
@@ -641,7 +656,7 @@ export class MarketplaceSearchService {
           status: 'APPROVED',
           OR: searchTerms.map((term) => ({ name: { contains: term, mode: 'insensitive' } })),
         },
-        take: 3,
+        take: 4,
         select: {
           id: true,
           name: true,
@@ -655,7 +670,7 @@ export class MarketplaceSearchService {
         where: {
           OR: searchTerms.map((term) => ({ name: { contains: term, mode: 'insensitive' } })),
         },
-        take: 3,
+        take: 5,
         select: {
           id: true,
           name: true,
@@ -665,10 +680,11 @@ export class MarketplaceSearchService {
     ]);
 
     const sortedProducts = [...products]
+      .filter((p) => scoreSearchProductRelevance(p, keyword) >= 20)
       .sort(
         (a, b) => scoreSearchProductRelevance(b, keyword) - scoreSearchProductRelevance(a, keyword),
       )
-      .slice(0, 5);
+      .slice(0, 6);
 
     return {
       products: sortedProducts.map((p: any) => ({

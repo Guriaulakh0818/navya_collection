@@ -13,6 +13,12 @@ export interface ProductBoostConfig {
 
 export interface ExpandStorefrontOptions {
   limit?: number;
+  /**
+   * When true, automatically splits products that have 2+ distinct in-stock variant
+   * colors with photos (even if admin left variantShowcaseMode === 'NONE') or 3+
+   * distinct gallery angles into extra discovery cards.
+   */
+  enableAutoDiscoveryExpansion?: boolean;
 }
 
 function getVariantStock(variant: any): number {
@@ -95,6 +101,79 @@ export function getEffectiveProductStock(product: any): number {
   return Math.max(parentStock, variantTotal);
 }
 
+function buildColorShowcaseCards<T extends Record<string, any>>(
+  product: T,
+  variants: any[],
+  baseImage: string | undefined,
+  requireDistinctPhotos = false,
+): T[] {
+  const colorGroups = new Map<string, { label: string; variants: any[] }>();
+  for (const v of variants) {
+    if (getVariantStock(v) <= 0) continue;
+    const clr = getVariantColor(v);
+    if (!clr) continue;
+    const key = clr.toLowerCase();
+    if (!colorGroups.has(key)) {
+      colorGroups.set(key, { label: clr, variants: [] });
+    }
+    colorGroups.get(key)!.variants.push(v);
+  }
+
+  if (requireDistinctPhotos) {
+    if (colorGroups.size < 2) return [];
+    const distinctPhotoUrls = new Set<string>();
+    for (const group of colorGroups.values()) {
+      const repVariant =
+        group.variants.find((v) => Boolean(v.imageUrl || v.image || v.attributes?.imageUrl)) ||
+        group.variants[0];
+      const img =
+        repVariant?.imageUrl || repVariant?.image || repVariant?.attributes?.imageUrl || '';
+      if (img) distinctPhotoUrls.add(String(img));
+    }
+    if (distinctPhotoUrls.size < 2) return [];
+  }
+
+  const cards: T[] = [];
+  let colorIdx = 0;
+  for (const [colorKey, group] of Array.from(colorGroups.entries())) {
+    const repVariant =
+      group.variants.find((v) => Boolean(v.imageUrl || v.image || v.attributes?.imageUrl)) ||
+      group.variants[0];
+    const cardImg =
+      repVariant?.imageUrl || repVariant?.image || repVariant?.attributes?.imageUrl || baseImage;
+    const colorStock = group.variants.reduce((sum, v) => sum + getVariantStock(v), 0);
+    const query = `variant=${encodeURIComponent(repVariant.id)}&color=${encodeURIComponent(group.label)}`;
+    const explicitColorTitle = group.variants
+      .map((v) => String(v?.showcaseTitle || '').trim())
+      .find(Boolean);
+    const resolvedColorTitle =
+      explicitColorTitle || generateColorCardTitle(product, group.label, colorIdx);
+    colorIdx += 1;
+
+    cards.push({
+      ...product,
+      name: resolvedColorTitle,
+      price:
+        repVariant?.price !== undefined && repVariant?.price !== null
+          ? Number(repVariant.price)
+          : product.price,
+      compareAtPrice:
+        repVariant?.compareAtPrice !== undefined && repVariant?.compareAtPrice !== null
+          ? Number(repVariant.compareAtPrice)
+          : product.compareAtPrice,
+      stock: colorStock,
+      images: buildDisplayImages(cardImg, product),
+      showcaseKey: `${product.id}::clr::${colorKey}`,
+      showcaseHref: `/product/${product.slug}?${query}`,
+      showcaseBadge: group.label,
+      preselectedVariantId: repVariant.id,
+      preselectedColor: group.label,
+      preselectedImageUrl: cardImg,
+    } as T);
+  }
+  return cards;
+}
+
 /**
  * Expands products configured in Admin Variant Showcase / High-Stock Boost into distinct
  * storefront cards while preserving the single backend `id` and shared stock pool.
@@ -108,6 +187,7 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
 
   const primaryCards: T[] = [];
   const extraRounds: T[][] = [];
+  const autoDiscovery = Boolean(options?.enableAutoDiscoveryExpansion);
 
   for (const product of products) {
     if (!product || !product.id) continue;
@@ -119,58 +199,18 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
     const effectiveStock = getEffectiveProductStock(product);
 
     let generatedCards: T[] = [];
+    let baseVariantCards: T[] = [];
 
-    const baseVariantCards: T[] = [];
-
-    // 1. Existing Variant Split — BY_COLOR
+    // 1. Existing Variant Split — BY_COLOR (or Auto Multi-Color in Explore Feed)
     if (mode === 'BY_COLOR' && variants.length > 0) {
-      const colorGroups = new Map<string, { label: string; variants: any[] }>();
-      for (const v of variants) {
-        if (getVariantStock(v) <= 0) continue;
-        const clr = getVariantColor(v);
-        if (!clr) continue;
-        const key = clr.toLowerCase();
-        if (!colorGroups.has(key)) {
-          colorGroups.set(key, { label: clr, variants: [] });
-        }
-        colorGroups.get(key)!.variants.push(v);
-      }
-
-      let colorIdx = 0;
-      for (const [colorKey, group] of Array.from(colorGroups.entries())) {
-        const repVariant =
-          group.variants.find((v) => Boolean(v.imageUrl || v.image)) || group.variants[0];
-        const cardImg = repVariant?.imageUrl || repVariant?.image || baseImage;
-        const colorStock = group.variants.reduce((sum, v) => sum + getVariantStock(v), 0);
-        const query = `variant=${encodeURIComponent(repVariant.id)}&color=${encodeURIComponent(group.label)}`;
-        const explicitColorTitle = group.variants
-          .map((v) => String(v?.showcaseTitle || '').trim())
-          .find(Boolean);
-        const resolvedColorTitle =
-          explicitColorTitle || generateColorCardTitle(product, group.label, colorIdx);
-        colorIdx += 1;
-
-        baseVariantCards.push({
-          ...product,
-          name: resolvedColorTitle,
-          price:
-            repVariant?.price !== undefined && repVariant?.price !== null
-              ? Number(repVariant.price)
-              : product.price,
-          compareAtPrice:
-            repVariant?.compareAtPrice !== undefined && repVariant?.compareAtPrice !== null
-              ? Number(repVariant.compareAtPrice)
-              : product.compareAtPrice,
-          stock: colorStock,
-          images: buildDisplayImages(cardImg, product),
-          showcaseKey: `${product.id}::clr::${colorKey}`,
-          showcaseHref: `/product/${product.slug}?${query}`,
-          showcaseBadge: group.label,
-          preselectedVariantId: repVariant.id,
-          preselectedColor: group.label,
-          preselectedImageUrl: cardImg,
-        } as T);
-      }
+      baseVariantCards = buildColorShowcaseCards(product, variants, baseImage, false);
+    } else if (
+      autoDiscovery &&
+      mode === 'NONE' &&
+      Number(product.boostSplitCount || 1) <= 1 &&
+      variants.length > 1
+    ) {
+      baseVariantCards = buildColorShowcaseCards(product, variants, baseImage, true);
     }
 
     // 2. Existing Variant Split — CUSTOM (manually ticked variants)
@@ -209,8 +249,14 @@ export function expandProductsForStorefront<T extends Record<string, any>>(
       }
     }
 
-    // 3. High-Stock Boost — Works Standalone OR Combined ("Both") with Variant Split!
-    const boostCount = Math.min(3, Math.max(1, Number(product.boostSplitCount || 1)));
+    // 3. High-Stock Boost + Smart Multi-Angle (2x for 3+ photo items in auto-discovery mode)
+    const configuredBoost = Math.min(3, Math.max(1, Number(product.boostSplitCount || 1)));
+    const boostCount =
+      configuredBoost > 1
+        ? configuredBoost
+        : autoDiscovery && baseVariantCards.length === 0 && galleryUrls.length >= 3
+          ? 2
+          : 1;
     const boostConfig: ProductBoostConfig =
       product.boostConfig && typeof product.boostConfig === 'object' ? product.boostConfig : {};
     const minThreshold = Math.max(1, Number(boostConfig.minStockThreshold ?? 5));

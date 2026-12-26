@@ -160,9 +160,9 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
         )}
       </form>
 
-      {/* Autocomplete Dropdown */}
+      {/* Autocomplete Dropdown — wide viewport-safe panel even when header input is compact */}
       {isOpen && query.trim().length >= 2 && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-100 p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-200 max-h-[80vh] overflow-y-auto space-y-4">
+        <div className="absolute top-full left-0 right-0 sm:right-auto sm:w-[540px] sm:max-w-[calc(100vw-2rem)] mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200/90 p-3.5 sm:p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-200 max-h-[78vh] overflow-y-auto overflow-x-hidden space-y-3.5">
           {isLoading ? (
             <div className="p-4 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
               <div className="w-4 h-4 border-2 border-navy border-t-transparent rounded-full animate-spin" />
@@ -181,7 +181,7 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block px-1">
                     Matching Products
                   </span>
-                  <div className="space-y-1">
+                  <div className="divide-y divide-slate-100/80">
                     {suggestions.products.map((p) => (
                       <Link
                         key={p.id}
@@ -189,13 +189,13 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
                         onClick={() => setIsOpen(false)}
                         className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-xl transition-all group"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center text-slate-400 select-none">
+                        <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center text-slate-400 select-none">
                           {p.images?.[0]?.imageUrl ? (
                             <Image
                               src={p.images[0].imageUrl}
                               alt={p.name}
-                              width={40}
-                              height={40}
+                              width={44}
+                              height={44}
                               className="w-full h-full object-contain p-0.5 select-none overflow-hidden"
                             />
                           ) : (
@@ -203,14 +203,15 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <span className="block text-xs font-bold text-navy truncate group-hover:text-orange transition-colors">
+                          <span className="block text-xs sm:text-sm font-bold text-navy truncate group-hover:text-orange transition-colors">
                             {p.name}
                           </span>
-                          <span className="text-[10px] text-slate-500 block truncate">
+                          <span className="text-[11px] text-slate-500 block truncate">
+                            {p.category?.name ? `${p.category.name} • ` : ''}
                             By {p.shop?.name || 'Boutique'}
                           </span>
                         </div>
-                        <span className="text-xs font-extrabold text-navy font-mono">
+                        <span className="text-xs sm:text-sm font-extrabold text-navy font-mono shrink-0 pl-2">
                           ₹{Number(p.price || 0).toLocaleString('en-IN')}
                         </span>
                       </Link>
@@ -273,11 +274,11 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
                     {suggestions.categories.map((c) => (
                       <Link
                         key={c.id}
-                        href={`/shop?category=${c.slug}`}
+                        href={`/category/${c.slug}`}
                         onClick={() => setIsOpen(false)}
-                        className="px-3 py-1 bg-slate-100 hover:bg-navy hover:text-white text-navy font-bold text-xs rounded-full transition-all flex items-center gap-1"
+                        className="px-3 py-1.5 bg-slate-100 hover:bg-navy hover:text-white text-navy font-bold text-xs rounded-full transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        <Tag className="w-3 h-3" /> {c.name}
+                        <Tag className="w-3 h-3 shrink-0" /> {c.name}
                       </Link>
                     ))}
                   </div>
@@ -286,13 +287,16 @@ export function HeaderSearch({ className }: HeaderSearchProps) {
             </>
           )}
 
-          <div className="pt-2 border-t border-slate-100 flex justify-end">
+          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-400 hidden sm:inline">
+              Press Enter to view full catalog
+            </span>
             <button
               type="button"
               onClick={handleSubmit}
-              className="text-xs text-orange font-bold hover:underline"
+              className="text-xs text-orange font-extrabold hover:underline whitespace-nowrap cursor-pointer ml-auto"
             >
-              See All Results for &quot;{query}&quot; →
+              See All Results for &quot;{query.trim()}&quot; →
             </button>
           </div>
         </div>

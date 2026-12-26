@@ -4,7 +4,11 @@ import { unstable_cache } from 'next/cache';
 import { ensureProductShowcaseSchema } from '@/backend/lib/product-showcase-schema-guard';
 import { prisma } from '@/lib/prisma';
 import { optimizeCloudinaryUrl } from '@/shared/utils/cloudinary-url';
-import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-eligibility';
+import {
+  canSellerDeliverToState,
+  getSellerDeliveryScope,
+  isShopGstRegistered,
+} from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
@@ -345,12 +349,19 @@ const fetchMarketplaceHomeData = async () => {
       { limit: 6, preferDistinctFromIds: seenIds },
     );
 
+    const exploreFirstPage = await queryMarketplaceExplorePage({
+      page: 1,
+      limit: 24,
+      filter: 'all',
+    }).catch(() => ({ items: [] as any[] }));
+
     return {
       featuredShops: sanitizedShops,
       recentShops: [],
       trendingProducts: expandedTrending,
       newArrivals: expandedNewArrivals,
       bestSellers: diversifiedBestSellers,
+      exploreProducts: exploreFirstPage.items || [],
       categories: [],
       offers: [],
     };
@@ -362,11 +373,192 @@ const fetchMarketplaceHomeData = async () => {
       trendingProducts: [],
       newArrivals: [],
       bestSellers: [],
+      exploreProducts: [],
       categories: [],
       offers: [],
     };
   }
 };
+
+export type ExploreFilterKey =
+  'all' | 'under_499' | 'women' | 'men' | 'kids' | 'handbags' | 'footwear' | 'festive';
+
+export function matchesExploreFilter(product: any, filter: string): boolean {
+  const f = (filter || 'all').toLowerCase();
+  if (f === 'all') return true;
+  if (f === 'under_499') {
+    const p = Number(product?.price || 0);
+    return p > 0 && p <= 499;
+  }
+  const catSlug = String(product?.category?.slug || '').toLowerCase();
+  const catName = String(product?.category?.name || '').toLowerCase();
+  const name = String(product?.name || '').toLowerCase();
+  const text = `${catName} ${catSlug} ${name}`;
+
+  if (f === 'women') {
+    return (
+      (catSlug.startsWith('women') ||
+        /\b(women|ladies|saree|lehenga|kurti|dupatta|blouse|palazzo|gown|top|dress|handbag|lingerie|bra|pantie)\b/i.test(
+          text,
+        )) &&
+      !/\b(men|mens|boys|kids)\b/i.test(catSlug)
+    );
+  }
+  if (f === 'men') {
+    return (
+      (catSlug.startsWith('men') ||
+        /\b(men|mens|sherwani|nehru|chino|polo|boxers|briefs)\b/i.test(text)) &&
+      !/\b(women|ladies|girls|kids)\b/i.test(catSlug)
+    );
+  }
+  if (f === 'kids') {
+    return (
+      catSlug.startsWith('kids') ||
+      catSlug.startsWith('boys') ||
+      catSlug.startsWith('girls') ||
+      catSlug.startsWith('baby') ||
+      /\b(kids|boys|girls|baby|romper|infant|toddler)\b/i.test(text)
+    );
+  }
+  if (f === 'handbags') {
+    return /\b(handbag|handbags|purse|hobo|tote|sling|clutch|potli|satchel|bag|bags|wallet|backpack)\b/i.test(
+      text,
+    );
+  }
+  if (f === 'footwear') {
+    return (
+      catSlug.includes('footwear') ||
+      catSlug.startsWith('fw') ||
+      /\b(shoe|shoes|sneaker|heel|flat|jutti|mojari|sandal|loafer|boot|slipper|footwear)\b/i.test(
+        text,
+      )
+    );
+  }
+  if (f === 'festive') {
+    return /\b(saree|sari|lehenga|kurta|kurti|ethnic|sherwani|festive|wedding|bridal|dupatta|anarkali|banarasi|jhumka)\b/i.test(
+      text,
+    );
+  }
+  return true;
+}
+
+const fetchExplorePoolRaw = async () => {
+  try {
+    await ensureProductShowcaseSchema().catch(() => {});
+    const allProducts = await prisma.product.findMany({
+      where: {
+        status: 'active',
+        deletedAt: null,
+        shop: { status: 'APPROVED', deletedAt: null },
+      },
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        price: true,
+        compareAtPrice: true,
+        rating: true,
+        reviewCount: true,
+        stock: true,
+        variantShowcaseMode: true,
+        boostSplitCount: true,
+        boostConfig: true,
+        variants: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            size: true,
+            color: true,
+            price: true,
+            compareAtPrice: true,
+            stock: true,
+            availableStock: true,
+            imageUrl: true,
+            showAsSeparateCard: true,
+            showcaseTitle: true,
+          },
+          take: 15,
+        },
+        images: {
+          select: { imageUrl: true },
+          take: 6,
+          orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+        },
+        shop: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            verificationBadge: true,
+            state: true,
+            gstin: true,
+            sellerProfile: { select: { gstin: true } },
+          },
+        },
+        category: { select: { id: true, name: true, slug: true } },
+      },
+    });
+
+    const sanitized = (allProducts || [])
+      .map(sanitizeProduct)
+      .filter((val): val is NonNullable<typeof val> => Boolean(val));
+    const diversified = diversifyProductOrder(sanitized);
+    return expandProductsForStorefront(diversified, { enableAutoDiscoveryExpansion: true });
+  } catch (error) {
+    console.error('❌ Failed to build explore product pool:', error);
+    return [];
+  }
+};
+
+const getCachedExplorePool = unstable_cache(fetchExplorePoolRaw, ['marketplace-explore-pool-v1'], {
+  revalidate: 120,
+  tags: ['marketplace-explore', 'products', 'shops'],
+});
+
+export async function queryMarketplaceExplorePage(params: {
+  page?: number;
+  limit?: number;
+  filter?: string;
+  customerState?: string;
+}) {
+  const page = Math.max(1, Number(params.page || 1));
+  const limit = Math.min(48, Math.max(12, Number(params.limit || 24)));
+  const filter = (params.filter || 'all').trim();
+  const customerState = (params.customerState || '').trim();
+
+  let pool: any[] = [];
+  if (process.env.NODE_ENV === 'test') {
+    pool = await fetchExplorePoolRaw();
+  } else {
+    try {
+      pool = await getCachedExplorePool();
+    } catch {
+      pool = await fetchExplorePoolRaw();
+    }
+  }
+
+  const filtered = pool.filter((p) => {
+    if (customerState && p.shop && !canSellerDeliverToState(p.shop, customerState)) {
+      return false;
+    }
+    return matchesExploreFilter(p, filter);
+  });
+
+  const skip = (page - 1) * limit;
+  const items = filtered.slice(skip, skip + limit);
+  const hasMore = skip + items.length < filtered.length;
+
+  return {
+    items,
+    page,
+    limit,
+    hasMore,
+    nextPage: hasMore ? page + 1 : null,
+  };
+}
 
 const getCachedMarketplaceHomeData = unstable_cache(
   fetchMarketplaceHomeData,
