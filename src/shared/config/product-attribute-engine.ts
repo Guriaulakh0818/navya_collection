@@ -7310,6 +7310,11 @@ export function resolveAttributeTemplate(
   }
   if (
     normalized.includes('handbag') ||
+    normalized.includes('hobo') ||
+    normalized.includes('satchel') ||
+    normalized.includes('baguette') ||
+    normalized.includes('bucket_bag') ||
+    normalized.includes('bucket-bag') ||
     normalized.includes('tote') ||
     normalized.includes('purse') ||
     normalized.includes('shoulder_bag') ||

@@ -100,19 +100,32 @@ const SYNONYM_DICTIONARY: [RegExp, string][] = [
   [/\b(mojari|mojaris|mojri|mojris|nagra|nagras)\b/gi, 'mojari'],
   [/\b(chappal|chappals|chapal|slipers|slippers|flipflops|flip\s*flops)\b/gi, 'slipper'],
   [/\b(joota|joote|juta|jute|sneekers|sneakers)\b/gi, 'sneaker'],
+  // Garment & Handbag Spelling / Hinglish Synonyms
+  [/\b(saaree|saari|sadi|sadiya)\b/gi, 'saree'],
+  [/\b(shrit|shrt)\b/gi, 'shirt'],
+  [/\b(jcket|jackit|jaket)\b/gi, 'jacket'],
+  [/\b(hodie|hoddie|hoody|huddy)\b/gi, 'hoodie'],
+  [/\b(swetshirt|sweatshrt|swetshrt)\b/gi, 'sweatshirt'],
+  [/\b(trowser|trowsers)\b/gi, 'trousers'],
+  [/\b(sweter|swater)\b/gi, 'sweater'],
+  [/\b(frok)\b/gi, 'frock'],
+  [/\b(tuffle|duffle)\b/gi, 'duffel'],
+  [/\b(track\s+suit)\b/gi, 'tracksuit'],
+  [/\b(cross[\s-]+body)\b/gi, 'crossbody'],
   // Accessories Hinglish Synonyms
   [/\b(chashma|goggles|shades|sunglass|sunglasses)\b/gi, 'sunglasses'],
   [/\b(ghadi|wristwatch|wrist\s*watch)\b/gi, 'watch'],
-  [/\b(batua|purse|card\s*holder)\b/gi, 'wallet'],
+  // Keep generic "purse" distinct for Handbags/Purses; only coin/money purse & batua map to wallet
+  [/\b(batua|card\s*holder|cardholder|coin\s*purse|money\s*purse)\b/gi, 'wallet'],
   [/\b(jhumka|jhumkas|bali|balis|kan\s*ki\s*bali)\b/gi, 'earring'],
 ];
 
 function normalizeText(input: string): string {
-  let text = ` ${input.toLowerCase()} `;
+  let text = ` ${input.toLowerCase().replace(/[|/\\•–—]+/g, ' ')} `;
   for (const [regex, replacement] of SYNONYM_DICTIONARY) {
     text = text.replace(regex, replacement);
   }
-  return text.trim();
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 function hasWord(text: string, pattern: string | RegExp): boolean {
@@ -410,14 +423,19 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_footwear'],
     primaryTerms: [
       {
-        term: /\b(women.?s?\s*sneaker|girls?\s*sneaker|women.?s?\s*casual\s*shoe)\b/i,
+        term: /\b(women.?s?\s*sneaker|girls?\s*sneaker|women.?s?\s*casual\s*shoes?)\b/i,
         weight: 95,
         reason: 'Matched Women Sneakers',
+      },
+      {
+        term: /\b(sneaker|casual\s*shoes?|canvas\s*shoes?|lace[\s-]*up\s*shoes?|platform\s*sneaker|chunky\s*sneaker)\b/i,
+        weight: 85,
+        reason: 'Matched Women Sneaker / Casual Shoe',
       },
     ],
     contextTerms: [
       {
-        term: /\b(women|ladies|pink|white|chunky|sneaker)\b/i,
+        term: /\b(women|ladies|girls|pink|white|chunky|sneaker|casual)\b/i,
         weight: 25,
         reason: 'Women Sneaker Context',
       },
@@ -435,14 +453,19 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_footwear'],
     primaryTerms: [
       {
-        term: /\b(women.?s?\s*sports\s*shoes?|women.?s?\s*running\s*shoes?|women.?s?\s*walking\s*shoes?)\b/i,
+        term: /\b(women.?s?\s*sports?\s*shoes?|women.?s?\s*running\s*shoes?|women.?s?\s*walking\s*shoes?)\b/i,
         weight: 95,
         reason: 'Matched Women Sports Shoes',
+      },
+      {
+        term: /\b(running|sports?|gym|training|walking|jogging)\s*shoes?\b/i,
+        weight: 90,
+        reason: 'Matched Women Sports / Running Shoe',
       },
     ],
     contextTerms: [
       {
-        term: /\b(women|gym|running|walking|lightweight|athletic)\b/i,
+        term: /\b(women|ladies|girls|gym|running|walking|lightweight|athletic)\b/i,
         weight: 25,
         reason: 'Sports Shoe Context',
       },
@@ -527,14 +550,19 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories', 'cat_women_bags'],
     primaryTerms: [
       {
-        term: /\b(handbag|handbags|purse|purses|hand\s*purse|wristlet|tote\s*bag|satchel|shoulder\s*bag)\b/i,
+        term: /\b(handbag|handbags|hand\s*bag|hand\s*bags|hobo|hobo\s*bags?|purse|purses|hand\s*purse|ladies\s*bag|ladies\s*purse|wristlet|tote|totes|tote\s*bags?|satchel|satchels|shoulder\s*bags?|baguette|bucket\s*bags?|office\s*handbag|college\s*bag|laptop\s*tote|carryall|duffel\s*bags?|structured\s*handbag)\b/i,
         weight: 95,
-        reason: 'Matched Handbag / Purse',
+        reason: 'Matched Handbag / Hobo / Tote / Purse',
+      },
+      {
+        term: /\b(bag|bags)\b/i,
+        weight: 55,
+        reason: 'Matched General Bag / Purse',
       },
     ],
     contextTerms: [
       {
-        term: /\b(women|ladies|leather|zipper|compartment|duffel|duffle|tuffle)\b/i,
+        term: /\b(women|woman|ladies|girls|fashion|luxury|leather|pu\s*leather|vegan|quilted|zipper|compartment|duffel|top\s*handle)\b/i,
         weight: 20,
         reason: 'Handbag / Purse Context',
       },
@@ -552,13 +580,17 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories', 'cat_women_bags'],
     primaryTerms: [
       {
-        term: /\b(sling\s*bag|crossbody|cross-body)\b/i,
+        term: /\b(sling\s*bags?|crossbody|crossbody\s*bags?)\b/i,
         weight: 95,
         reason: 'Matched Sling Bag',
       },
     ],
     contextTerms: [
-      { term: /\b(women|chain|strap|stylish)\b/i, weight: 20, reason: 'Sling Bag Context' },
+      {
+        term: /\b(women|ladies|girls|chain|strap|stylish)\b/i,
+        weight: 20,
+        reason: 'Sling Bag Context',
+      },
     ],
     negativeTerms: [/\b(men|mens|boys)\b/i],
   },
@@ -671,7 +703,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories'],
     primaryTerms: [
       {
-        term: /\b(wallet|wallets|cardholder|card\s*holder|purse)\b/i,
+        term: /\b(wallet|wallets|cardholder|zip\s*wallet|bifold|trifold|clutch\s*wallet)\b/i,
         weight: 95,
         reason: 'Matched Women Wallet',
       },
@@ -812,9 +844,9 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories'],
     primaryTerms: [
       {
-        term: /\b(backpack|backpacks|laptop\s*bag|rucksack)\b/i,
+        term: /\b(backpack|backpacks|laptop\s*bag|rucksack|office\s*bag|messenger\s*bag|briefcase|laptop\s*sleeve)\b/i,
         weight: 95,
-        reason: 'Matched Backpack',
+        reason: 'Matched Backpack / Laptop / Office Bag',
       },
     ],
     contextTerms: [
@@ -833,7 +865,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['group_accessories'],
     primaryTerms: [
       {
-        term: /\b(travel\s*bag|duffle|duffel|tuffle|gym\s*bag|weekender)\b/i,
+        term: /\b(travel\s*bag|duffel|gym\s*bag|weekender)\b/i,
         weight: 95,
         reason: 'Matched Travel Bag',
       },
@@ -931,10 +963,10 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     primaryTerms: [
       {
         term: /\b(kurta\s+set|kurti\s+set|suit\s+set|salwar\s+suit|anarkali\s+set|sharara\s+set|gharara\s+set|palazzo\s+suit|pant\s+set|kurta\s+with\s+pant|kurti\s+with\s+palazzo|suit\s+with\s+dupatta|unstitched\s+suit|dress\s+material)\b/i,
-        weight: 65,
+        weight: 85,
         reason: 'Multi-piece Indian suit/set',
       },
-      { term: /\b(sharara|gharara|salwar)\b/i, weight: 40, reason: 'Ethnic suit bottom' },
+      { term: /\b(sharara|gharara|salwar)\b/i, weight: 55, reason: 'Ethnic suit bottom' },
     ],
     contextTerms: [
       {
@@ -993,7 +1025,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     primaryTerms: [
       {
         term: /\b(lehenga|choli|ghagra|chaniya\s+choli|bridal\s+lehenga|semi\s+stitched\s+lehenga)\b/i,
-        weight: 65,
+        weight: 90,
         reason: 'Lehenga garment',
       },
     ],
@@ -1075,6 +1107,9 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
         weight: 20,
         reason: 'Dupatta work',
       },
+    ],
+    negativeTerms: [
+      /\b(lehenga|choli|ghagra|saree|sari|kurta\s+set|kurti\s+set|suit\s+set|salwar\s+suit|anarkali\s+set|sharara\s+set|with\s+dupatta)\b/i,
     ],
   },
   {
@@ -1164,7 +1199,7 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['cat_women_western_wear'],
     primaryTerms: [
       {
-        term: /\b(dresses?|maxi\s+dress|midi\s+dress|mini\s+dress|bodycon|wrap\s+dress|shirt\s+dress|a-line\s+dress|skater\s+dress)\b/i,
+        term: /\b(dress(?:es)?|maxi\s+dress|midi\s+dress|mini\s+dress|bodycon|wrap\s+dress|shirt\s+dress|a-line\s+dress|skater\s+dress)\b/i,
         weight: 60,
         reason: 'Western dress',
       },
@@ -2437,11 +2472,11 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     parentCategoryIds: ['cat_kids_girls', 'cat_kids_all_fashion'],
     primaryTerms: [
       {
-        term: /\b(girls?\s+dresses?|frocks?|girls?\s+frock|girls?\s+party\s+wear\s+gown|party\s+wear\s+gown|girls?\s+gowns?|party\s+dress\s+for\s+girls?)\b/i,
+        term: /\b(girls?\s+dress(?:es)?|frocks?|girls?\s+frock|girls?\s+party\s+wear\s+gown|party\s+wear\s+gown|girls?\s+gowns?|party\s+dress\s+for\s+girls?)\b/i,
         weight: 75,
         reason: 'Girls dress/gown',
       },
-      { term: /\b(gowns?|dresses?|frocks?)\b/i, weight: 50, reason: 'Dress garment' },
+      { term: /\b(gowns?|dress(?:es)?|frocks?)\b/i, weight: 50, reason: 'Dress garment' },
     ],
     contextTerms: [
       {
@@ -2648,6 +2683,427 @@ const CATEGORY_RULES: CategoryRuleDef[] = [
     ],
     contextTerms: [{ term: /\b(child|kids|toddler)\b/i, weight: 20, reason: 'Kids context' }],
   },
+  // Additional Women Categories
+  {
+    categoryId: 'cat_women_scarves_stoles',
+    name: 'Scarves & Stoles',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sec_women_accessories',
+    productType: 'women_scarves_stoles',
+    departmentGroup: 'group_accessories',
+    parentCategoryIds: ['group_accessories', 'cat_women_all_accessories'],
+    primaryTerms: [
+      {
+        term: /\b(scarf|scarves|stole|stoles|muffler|neck\s*wrap|hijab)\b/i,
+        weight: 85,
+        reason: 'Matched Scarf / Stole',
+      },
+    ],
+    contextTerms: [
+      {
+        term: /\b(women|winter|silk|printed|cashmere|wool)\b/i,
+        weight: 20,
+        reason: 'Scarf context',
+      },
+    ],
+    negativeTerms: [/\b(men|mens|boys|dupatta)\b/i],
+  },
+  {
+    categoryId: 'cat_women_robes',
+    name: 'Robes & Bathrobes',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_lounge',
+    productType: 'women_robes',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_sleepwear'],
+    primaryTerms: [
+      {
+        term: /\b(robe|robes|bathrobe|kimono\s+robe|dressing\s+gown)\b/i,
+        weight: 85,
+        reason: 'Women robe',
+      },
+    ],
+    negativeTerms: [/\b(men|mens|boys)\b/i],
+  },
+  {
+    categoryId: 'cat_women_tracksuits',
+    name: "Women's Tracksuits",
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_active',
+    productType: 'women_tracksuits',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_activewear'],
+    primaryTerms: [
+      {
+        term: /\b(tracksuit|tracksuits|velvet\s+track\s+set|jogging\s+suit)\b/i,
+        weight: 85,
+        reason: 'Women tracksuit',
+      },
+    ],
+    negativeTerms: [/\b(men|mens|boys)\b/i],
+  },
+  {
+    categoryId: 'cat_women_socks_stockings',
+    name: 'Socks & Stockings',
+    department: 'women',
+    deptId: 'dept_women',
+    subId: 'sub_women_innerwear',
+    productType: 'women_socks_stockings',
+    departmentGroup: 'group_women',
+    parentCategoryIds: ['cat_women_innerwear'],
+    primaryTerms: [
+      {
+        term: /\b(stockings?|fishnet|sheer\s+tights|women.?s?\s*socks?|girls?\s*socks?)\b/i,
+        weight: 85,
+        reason: 'Women socks / stockings',
+      },
+    ],
+    negativeTerms: [/\b(men|mens|boys)\b/i],
+  },
+  // Additional Men Categories
+  {
+    categoryId: 'cat_men_sweaters',
+    name: "Men's Sweaters & Pullovers",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_topwear',
+    productType: 'men_topwear',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_topwear'],
+    primaryTerms: [
+      {
+        term: /\b(sweaters?|pullovers?|cardigans?|knitwear|woollen\s+sweater|v\s*neck\s+sweater)\b/i,
+        weight: 80,
+        reason: 'Men sweater / pullover',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls)\b/i],
+  },
+  {
+    categoryId: 'cat_men_shorts',
+    name: "Men's Shorts",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_bottomwear',
+    productType: 'men_shorts',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_bottomwear'],
+    primaryTerms: [
+      {
+        term: /\b(shorts|chino\s+shorts|denim\s+shorts|bermuda|cargo\s+shorts|casual\s+shorts|sports\s+shorts|running\s+shorts)\b/i,
+        weight: 80,
+        reason: 'Men shorts',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls|boxer)\b/i],
+  },
+  {
+    categoryId: 'cat_men_sherwanis',
+    name: "Men's Sherwanis",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_ethnic',
+    productType: 'men_sherwanis',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_ethnic'],
+    primaryTerms: [
+      {
+        term: /\b(sherwani|sherwanis|achkan|indo\s*western\s+sherwani|jodhpuri\s+suit)\b/i,
+        weight: 90,
+        reason: 'Men sherwani',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_men_nehru_jackets',
+    name: 'Nehru Jackets',
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_ethnic',
+    productType: 'men_nehru_jackets',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_ethnic'],
+    primaryTerms: [
+      {
+        term: /\b(nehru\s+jackets?|modi\s+jackets?|bandhgala\s+jacket|sadri)\b/i,
+        weight: 90,
+        reason: 'Nehru / Modi jacket',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_men_suits',
+    name: "Men's Suits",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_formal',
+    productType: 'men_suits',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_formal'],
+    primaryTerms: [
+      {
+        term: /\b(3\s*piece\s+suit|2\s*piece\s+suit|business\s+suit|wedding\s+suit|tuxedo|formal\s+suit|bandhgala\s+suit)\b/i,
+        weight: 85,
+        reason: 'Men formal suit / tuxedo',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls|salwar)\b/i],
+  },
+  {
+    categoryId: 'cat_men_briefs',
+    name: "Men's Briefs & Trunks",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'sec_men_essentials',
+    productType: 'men_briefs_boxers',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_innerwear'],
+    primaryTerms: [
+      {
+        term: /\b(brief|briefs|trunk|trunks|underwear|undergarment)\b/i,
+        weight: 85,
+        reason: 'Men briefs / trunks',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls|pantie|panties)\b/i],
+  },
+  {
+    categoryId: 'cat_men_boxers',
+    name: "Men's Boxers",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'sec_men_essentials',
+    productType: 'men_briefs_boxers',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_innerwear'],
+    primaryTerms: [
+      {
+        term: /\b(boxer|boxers|boxer\s+shorts|cotton\s+boxer)\b/i,
+        weight: 85,
+        reason: 'Men boxers',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls)\b/i],
+  },
+  {
+    categoryId: 'cat_men_vests',
+    name: "Men's Vests & Sandos",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'sec_men_essentials',
+    productType: 'men_vests',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_innerwear'],
+    primaryTerms: [
+      {
+        term: /\b(vest|vests|sando|baniyan|gym\s+vest|undershirt|sleeveless\s+vest)\b/i,
+        weight: 85,
+        reason: 'Men vest / sando',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls)\b/i],
+  },
+  {
+    categoryId: 'cat_men_socks',
+    name: "Men's Socks",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'sec_men_essentials',
+    productType: 'men_socks',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_innerwear'],
+    primaryTerms: [
+      {
+        term: /\b(socks?|ankle\s+socks?|crew\s+socks?|calf\s+socks?|loafer\s+socks?)\b/i,
+        weight: 80,
+        reason: 'Men socks',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls|kids)\b/i],
+  },
+  {
+    categoryId: 'cat_men_tracksuits',
+    name: "Men's Tracksuits",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_sports',
+    productType: 'men_activewear',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_sports'],
+    primaryTerms: [
+      {
+        term: /\b(tracksuit|tracksuits|jogging\s+suit)\b/i,
+        weight: 85,
+        reason: 'Men tracksuit',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|girls)\b/i],
+  },
+  {
+    categoryId: 'cat_men_raincoats',
+    name: "Men's Raincoats",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_outerwear',
+    productType: 'men_jackets',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_outerwear'],
+    primaryTerms: [
+      {
+        term: /\b(raincoat|raincoats|rain\s+suit|rain\s+jacket)\b/i,
+        weight: 90,
+        reason: 'Raincoat',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_men_windcheaters',
+    name: "Men's Windcheaters",
+    department: 'men',
+    deptId: 'dept_men',
+    subId: 'men_outerwear',
+    productType: 'men_jackets',
+    departmentGroup: 'group_men',
+    parentCategoryIds: ['cat_men_outerwear'],
+    primaryTerms: [
+      {
+        term: /\b(windcheater|windcheaters|windbreaker|wind\s+jacket)\b/i,
+        weight: 90,
+        reason: 'Windcheater',
+      },
+    ],
+  },
+  // Additional Kids Categories
+  {
+    categoryId: 'cat_boys_shorts',
+    name: "Boys' Shorts",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_boys',
+    productType: 'kids_boys_clothing',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_boys', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(boys?\s+shorts?|kids?\s+shorts?|boys?\s+bermuda|boys?\s+half\s+pant)\b/i,
+        weight: 80,
+        reason: 'Boys shorts',
+      },
+      { term: /\b(shorts|bermuda|half\s+pant)\b/i, weight: 55, reason: 'Shorts garment' },
+    ],
+    negativeTerms: [/\b(girls?|women|ladies)\b/i],
+  },
+  {
+    categoryId: 'cat_girls_skirts',
+    name: "Girls' Skirts",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_girls',
+    productType: 'kids_girls_clothing',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_girls', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(girls?\s+skirts?|tutu\s+skirt|girls?\s+mini\s+skirt)\b/i,
+        weight: 80,
+        reason: 'Girls skirt',
+      },
+      { term: /\bskirts?\b/i, weight: 55, reason: 'Skirt garment' },
+    ],
+    negativeTerms: [/\b(women|ladies|boys?)\b/i],
+  },
+  {
+    categoryId: 'cat_girls_jumpsuits',
+    name: "Girls' Jumpsuits & Dungarees",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_girls',
+    productType: 'kids_girls_clothing',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_girls', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(girls?\s+jumpsuits?|girls?\s+dungarees?|kids?\s+dungarees?|jumpsuits?|dungarees?|playsuits?)\b/i,
+        weight: 85,
+        reason: 'Girls jumpsuit / dungaree',
+      },
+    ],
+    negativeTerms: [/\b(women|ladies|boys?)\b/i],
+  },
+  {
+    categoryId: 'cat_girls_jeans_trousers',
+    name: "Girls' Jeans & Trousers",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_girls',
+    productType: 'kids_girls_clothing',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_girls', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(girls?\s+(?:jeans|denims|denim\s+jeans|trousers|pants|leggings|jeggings|palazzo)|jeans|denims|denim\s+jeans|trousers?|leggings?|jeggings?|palazzos?)\b/i,
+        weight: 80,
+        reason: 'Girls jeans / trousers',
+      },
+    ],
+    negativeTerms: [
+      /\b(women|ladies|boys?|jumpsuit|jumpsuits|dungaree|dungarees|skirt|skirts|jacket|jackets)\b/i,
+    ],
+  },
+  {
+    categoryId: 'cat_kids_socks',
+    name: "Kids' Socks",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_essentials',
+    productType: 'kids_innerwear',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_essentials', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(kids?\s+socks?|baby\s+socks?|children\s+socks?)\b/i,
+        weight: 85,
+        reason: 'Kids socks',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_kids_nightwear',
+    name: "Kids' Nightwear",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_essentials',
+    productType: 'kids_fashion',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_essentials', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(kids?\s+night\s*suit|kids?\s+nightwear|kids?\s+pyjama|baby\s+nightwear)\b/i,
+        weight: 85,
+        reason: 'Kids nightwear',
+      },
+    ],
+  },
+  {
+    categoryId: 'cat_kids_thermals',
+    name: "Kids' Thermals",
+    department: 'kids',
+    deptId: 'dept_kids',
+    subId: 'kids_essentials',
+    productType: 'kids_innerwear',
+    departmentGroup: 'group_kids',
+    parentCategoryIds: ['cat_kids_essentials', 'cat_kids_all_fashion'],
+    primaryTerms: [
+      {
+        term: /\b(kids?\s+thermals?|baby\s+thermals?|children\s+thermals?)\b/i,
+        weight: 85,
+        reason: 'Kids thermals',
+      },
+    ],
+  },
 ];
 
 // -----------------------------------------------------------------------------
@@ -2730,7 +3186,7 @@ function extractAttributesFromText(text: string, price: number): ExtractedAttrib
     result.suggestedHsnCode = '6404'; // Footwear
     result.suggestedGstRate = price <= 1000 ? 5 : 12;
   } else if (
-    /\b(bag|bags|handbag|handbags|tote|sling|backpack|backpacks|wallet|wallets|purse|purses|duffel|duffle|tuffle|cardholder)\b/i.test(
+    /\b(bag|bags|handbag|handbags|hobo|satchel|tote|totes|sling|backpack|backpacks|wallet|wallets|purse|purses|clutch|clutches|potli|potlis|wristlet|duffel|duffle|tuffle|cardholder|baguette)\b/i.test(
       text,
     )
   ) {
@@ -2806,127 +3262,127 @@ export function autoCategorizeProduct(
     gender = 'men';
     hasStrictGender = true;
   } else {
-    // 1. First, check title (product.name) directly for explicit gender indicators
-    // This prevents boilerplate descriptions (e.g. copied saree text) from hijacking men's or kids items!
-    const title = product.name || '';
-    if (
-      hasWord(
-        title,
-        /\b(kids?|baby|babies|infant|infants|toddler|toddlers|newborn|newborns|child|children|boys?|girls?)\b/i,
-      )
-    ) {
-      gender = 'kids';
-      hasStrictGender = true;
-    } else if (
-      hasWord(
-        title,
-        /\b(women|woman|womens|women's|women’s|ladies|female|mrs|miss|saree|sari|saris|sarees|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|one\s*piece|1\s*piece|onepiece|palazzos?|leggings?|jeggings?|shrugs?|salwar|sharara|gharara|sports?\s*bras?|nighty|nighties|night\s*dress|feeding\s*kurtas?|maternity|bra|bras|pantie|panties|lingerie|camisole|petticoat|frock|shapewear|body\s*shaper|tummy\s*tucker|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|mangalsutra|payal|anklet|handbag|handbags|clutch|clutches|potli|potlis|heels?|wedges?|stiletto)\b/i,
-      )
-    ) {
-      gender = 'women';
-      hasStrictGender = true;
-    } else if (
-      hasWord(
-        title,
-        /\b(men|man|mens|men's|men’s|gents|male|mr|sherwani|dhoti|kurta\s+pajama|nehru\s+jacket|bandhgala|boxers?|briefs?)\b/i,
-      )
-    ) {
-      gender = 'men';
-      hasStrictGender = true;
-    } else {
-      // 2. If title does not have explicit gender indicator, check fullText (title + description)
-      if (
-        hasWord(
-          fullText,
-          /\b(kids?|baby|babies|infant|infants|toddler|toddlers|newborn|newborns|child|children|boys?|girls?)\b/i,
-        )
-      ) {
-        gender = 'kids';
-        hasStrictGender = true;
-      } else if (
-        hasWord(
-          fullText,
-          /\b(women|woman|womens|women's|women’s|ladies|female|mrs|miss|saree|sari|saris|sarees|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|one\s*piece|1\s*piece|onepiece|palazzos?|leggings?|jeggings?|shrugs?|salwar|sharara|gharara|sports?\s*bras?|nighty|nighties|night\s*dress|feeding\s*kurtas?|maternity|bra|bras|pantie|panties|lingerie|camisole|petticoat|frock|shapewear|body\s*shaper|tummy\s*tucker|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|mangalsutra|payal|anklet|handbag|handbags|clutch|clutches|potli|potlis|heels?|wedges?|stiletto)\b/i,
-        )
-      ) {
-        gender = 'women';
-        hasStrictGender = true;
-      } else if (
-        hasWord(
-          fullText,
-          /\b(men|man|mens|men's|men’s|gents|male|mr|sherwani|dhoti|kurta\s+pajama|nehru\s+jacket|bandhgala|boxers?|briefs?)\b/i,
-        )
-      ) {
-        gender = 'men';
-        hasStrictGender = true;
-      } else {
-        gender = 'men';
-        hasStrictGender = false;
+    // 1. First check title (normalizedTitle) directly for explicit gender indicators,
+    // then fullText if title alone has none. This prevents boilerplate descriptions
+    // from hijacking items AND gives adult-women / women-exclusive products priority
+    // over marketing suffixes like "Handbag for Girls".
+    const detectGenderFromText = (
+      source: string,
+    ): { gender: 'men' | 'women' | 'kids'; strict: boolean } | null => {
+      // Explicit kids markers (excluding bare "girls", handled after adult-women check)
+      const strongKidsRegex =
+        /\b(kids?|kidswear|baby|babies|infant|infants|toddler|toddlers|newborn|newborns|child|children|boys?|junior|rompers?|onesies?|jhabla)\b|\b\d+\s*(?:-|to)\s*\d+\s*(?:yrs?|years?|months?)\b/i;
+      // Explicit adult-women identity OR products that only belong to women/women-accessories
+      const womenIdentityOrExclusiveRegex =
+        /\b(women|woman|womens|women's|women’s|ladies|lady|female|mrs|saree|sari|saris|sarees|bra|bras|sports?\s*bras?|pantie|panties|lingerie|camisole|petticoat|shapewear|body\s*shaper|tummy\s*tucker|feeding\s*kurtas?|maternity|mangalsutra|kamarbandh|handbag|handbags|hobo|hobo\s*bags?|clutch|clutches|potli|potlis|tote|totes|tote\s*bags?|satchel|satchels|baguette|bucket\s*bags?|sling\s*bags?|heels?|wedges?|stiletto|jutti|juttis|mojari|mojaris|ballerinas?|mules?)\b/i;
+      const explicitMenRegex =
+        /\b(men|man|mens|men's|men’s|gents|gentleman|male|mr|sherwani|dhoti|kurta\s+pajama|nehru\s+jacket|modi\s+jacket|bandhgala|boxers?|briefs?|trunks?|tie|ties|necktie|cufflinks)\b/i;
+      const girlsOnlyRegex = /\b(girls?|girl's|girl’s)\b/i;
+      const generalWomenGarmentRegex =
+        /\b(miss|lehenga|lehengas|kurti|kurtis|anarkali|choli|ghagra|dupatta|dupattas|one\s*piece|1\s*piece|onepiece|palazzos?|leggings?|jeggings?|shrugs?|salwar|sharara|gharara|nighty|nighties|night\s*dress|frock|jewellery|jewelry|necklace|jhumka|earring|earrings|bangle|bangles|maang\s*tikka|choker|payal|anklet|scarf|scarves|stole|stoles)\b/i;
+
+      if (hasWord(source, strongKidsRegex)) {
+        return { gender: 'kids', strict: true };
       }
+      if (hasWord(source, womenIdentityOrExclusiveRegex)) {
+        return { gender: 'women', strict: true };
+      }
+      if (hasWord(source, explicitMenRegex)) {
+        return { gender: 'men', strict: true };
+      }
+      if (hasWord(source, girlsOnlyRegex)) {
+        return { gender: 'kids', strict: true };
+      }
+      if (hasWord(source, generalWomenGarmentRegex)) {
+        return { gender: 'women', strict: true };
+      }
+      return null;
+    };
+
+    const inferred = detectGenderFromText(normalizedTitle) || detectGenderFromText(fullText);
+    if (inferred) {
+      gender = inferred.gender;
+      hasStrictGender = inferred.strict;
+    } else {
+      gender = 'men';
+      hasStrictGender = false;
     }
   }
 
   // Score each Category Candidate using Multi-Factor Weights
-  const candidateScores: {
-    rule: CategoryRuleDef;
-    score: number;
-    reasons: string[];
-  }[] = [];
+  const evaluateRules = (enforceStrictDept: boolean) => {
+    const scores: {
+      rule: CategoryRuleDef;
+      score: number;
+      reasons: string[];
+    }[] = [];
 
-  for (const rule of CATEGORY_RULES) {
-    // Only strictly isolate departments when an explicit gender/department indicator was provided or detected
-    if (hasStrictGender) {
-      if (gender === 'kids' && rule.department !== 'kids') continue;
-      if (gender === 'men' && rule.department !== 'men') continue;
-      if (gender === 'women' && rule.department !== 'women') continue;
-    }
+    for (const rule of CATEGORY_RULES) {
+      // Isolate departments on Pass 1 when explicit gender was detected
+      if (enforceStrictDept && hasStrictGender) {
+        if (gender === 'kids' && rule.department !== 'kids') continue;
+        if (gender === 'men' && rule.department !== 'men') continue;
+        if (gender === 'women' && rule.department !== 'women') continue;
+      }
 
-    let score = 0;
-    let hasPrimaryMatch = false;
-    const reasons: string[] = [];
+      let score = 0;
+      let hasPrimaryMatch = false;
+      const reasons: string[] = [];
 
-    // Gender boost
-    if (rule.department === gender) {
-      const boost = hasStrictGender ? 20 : 5;
-      score += boost;
-      reasons.push(`Matches target gender (${gender})`);
-    } else if (hasStrictGender) {
-      score -= 40; // Mismatched gender gets heavy penalty
-    }
+      // Gender boost
+      if (rule.department === gender) {
+        const boost = hasStrictGender ? 20 : 5;
+        score += boost;
+        reasons.push(`Matches target gender (${gender})`);
+      } else if (hasStrictGender) {
+        score -= 40; // Mismatched gender gets heavy penalty
+      }
 
-    // Check negative terms
-    if (rule.negativeTerms) {
-      const isDisqualified = rule.negativeTerms.some((neg) => hasWord(fullText, neg));
-      if (isDisqualified) {
-        continue; // Skip this category if negative keyword matched
+      // Check negative terms
+      if (rule.negativeTerms) {
+        const isDisqualified = rule.negativeTerms.some((neg) => hasWord(fullText, neg));
+        if (isDisqualified) {
+          continue; // Skip this category if negative keyword matched
+        }
+      }
+
+      // Check primary terms (High weight 50-95)
+      for (const pt of rule.primaryTerms) {
+        if (hasWord(normalizedTitle, pt.term)) {
+          score += pt.weight;
+          reasons.push(`${pt.reason} in title (+${pt.weight})`);
+          hasPrimaryMatch = true;
+        } else if (hasWord(fullText, pt.term)) {
+          score += Math.round(pt.weight * 0.7);
+          reasons.push(`${pt.reason} in description (+${Math.round(pt.weight * 0.7)})`);
+          hasPrimaryMatch = true;
+        }
+      }
+
+      // Check context / secondary terms (Weight 15-25)
+      for (const ct of rule.contextTerms || []) {
+        if (hasWord(fullText, ct.term)) {
+          score += ct.weight;
+          reasons.push(`${ct.reason} matched (+${ct.weight})`);
+        }
+      }
+
+      // Candidate MUST have matched at least one primary product keyword to qualify
+      if (hasPrimaryMatch && score >= 40) {
+        scores.push({ rule, score, reasons });
       }
     }
 
-    // Check primary terms (High weight 50-95)
-    for (const pt of rule.primaryTerms) {
-      if (hasWord(normalizedTitle, pt.term)) {
-        score += pt.weight;
-        reasons.push(`${pt.reason} in title (+${pt.weight})`);
-        hasPrimaryMatch = true;
-      } else if (hasWord(fullText, pt.term)) {
-        score += Math.round(pt.weight * 0.7);
-        reasons.push(`${pt.reason} in description (+${Math.round(pt.weight * 0.7)})`);
-        hasPrimaryMatch = true;
-      }
-    }
+    return scores;
+  };
 
-    // Check context / secondary terms (Weight 15-25)
-    for (const ct of rule.contextTerms || []) {
-      if (hasWord(fullText, ct.term)) {
-        score += ct.weight;
-        reasons.push(`${ct.reason} matched (+${ct.weight})`);
-      }
-    }
+  let candidateScores = evaluateRules(true);
 
-    // Candidate MUST have matched at least one primary product keyword to qualify
-    if (hasPrimaryMatch && score >= 40) {
-      candidateScores.push({ rule, score, reasons });
-    }
+  // Fallback Pass: if strict department isolation yields no match (e.g. "Kids Running Sneakers" or
+  // "Girls Handbag" where no kids-department rule exists for footwear/bags), search all rules so the
+  // actual product type still auto-detects instead of dropping to a generic department fallback.
+  if (candidateScores.length === 0 && hasStrictGender) {
+    candidateScores = evaluateRules(false);
   }
 
   // Sort candidates by highest score

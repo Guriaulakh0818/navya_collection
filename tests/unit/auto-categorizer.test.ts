@@ -281,4 +281,83 @@ describe('Auto-Categorizer Production-Level Test Suite', () => {
     const boysEthnic = autoCategorizeProduct({ name: 'Boys Festive Silk Kurta Pajama Set' });
     expect(boysEthnic.departmentGroup).toBe('group_kids');
   });
+
+  it('auto-detects Women Hobo Bag / Handbag / Purse even with "for Girls" or pipe separators', () => {
+    const hoboRes = autoCategorizeProduct({
+      name: 'Latest Luxury Look Women Hobo Bag|Premium Fashion Handbag for Girls',
+      price: 799,
+    });
+    expect(hoboRes.primaryCategoryId).toBe('cat_women_handbags');
+    expect(hoboRes.categoryIds).toContain('cat_women_handbags');
+    expect(hoboRes.suggestedProductType).toBe('women_handbags');
+    expect(hoboRes.departmentGroup).toBe('group_accessories');
+    expect(hoboRes.extractedAttributes?.suggestedHsnCode).toBe('4202');
+    expect(hoboRes.extractedAttributes?.suggestedGstRate).toBe(18);
+    verifyAllIdsValid(hoboRes.categoryIds);
+
+    const hoboNoWomenRes = autoCategorizeProduct({
+      name: 'Trendy Fashion Hobo Bag for Girls',
+    });
+    expect(hoboNoWomenRes.primaryCategoryId).toBe('cat_women_handbags');
+    expect(hoboNoWomenRes.suggestedProductType).toBe('women_handbags');
+    expect(hoboNoWomenRes.departmentGroup).toBe('group_accessories');
+    verifyAllIdsValid(hoboNoWomenRes.categoryIds);
+
+    const purseRes = autoCategorizeProduct({
+      name: 'Ladies Stylish Leather Hand Purse with Zipper',
+    });
+    expect(purseRes.primaryCategoryId).toBe('cat_women_handbags');
+    expect(purseRes.suggestedProductType).toBe('women_handbags');
+    verifyAllIdsValid(purseRes.categoryIds);
+  });
+
+  it('keeps genuine Girls kids clothing in Kids while matching Women Sneakers & newly covered categories', () => {
+    const girlsDress = autoCategorizeProduct({
+      name: 'Girls Maroon Fur Collar Party Dress',
+    });
+    expect(girlsDress.departmentGroup).toBe('group_kids');
+    expect(girlsDress.primaryCategoryId).toBe('cat_girls_dresses');
+    verifyAllIdsValid(girlsDress.categoryIds);
+
+    const girlsKurti = autoCategorizeProduct({
+      name: 'Girls Printed Cotton Kurti Set',
+    });
+    expect(girlsKurti.departmentGroup).toBe('group_kids');
+    expect(girlsKurti.primaryCategoryId).toBe('cat_girls_ethnic');
+    verifyAllIdsValid(girlsKurti.categoryIds);
+
+    const womenSneakers = autoCategorizeProduct({
+      name: 'Stylish White Casual Sneakers for Women',
+      price: 1299,
+    });
+    expect(womenSneakers.primaryCategoryId).toBe('cat_fw_women_sneakers');
+    expect(womenSneakers.departmentGroup).toBe('group_footwear');
+    verifyAllIdsValid(womenSneakers.categoryIds);
+
+    const womenRunning = autoCategorizeProduct({
+      name: 'Lightweight Running Shoes for Women',
+      price: 999,
+    });
+    expect(womenRunning.primaryCategoryId).toBe('cat_fw_women_sports');
+    expect(womenRunning.departmentGroup).toBe('group_footwear');
+    verifyAllIdsValid(womenRunning.categoryIds);
+
+    const samples: Array<{ name: string; expectedCat: string }> = [
+      { name: 'Men Royal Silk Wedding Sherwani', expectedCat: 'cat_men_sherwanis' },
+      { name: 'Men Linen Sleeveless Nehru Jacket', expectedCat: 'cat_men_nehru_jackets' },
+      { name: 'Men Woollen V-Neck Pullover Sweater', expectedCat: 'cat_men_sweaters' },
+      { name: 'Men Cotton Chino Shorts', expectedCat: 'cat_men_shorts' },
+      { name: 'Men Waterproof Hooded Raincoat', expectedCat: 'cat_men_raincoats' },
+      { name: 'Women Winter Silk Scarf Stole', expectedCat: 'cat_women_scarves_stoles' },
+      { name: 'Women Velvet Co-ord Tracksuit', expectedCat: 'cat_women_tracksuits' },
+      { name: 'Girls Denim Dungaree Jumpsuit', expectedCat: 'cat_girls_jumpsuits' },
+      { name: 'Boys Printed Cotton Shorts', expectedCat: 'cat_boys_shorts' },
+    ];
+
+    samples.forEach(({ name, expectedCat }) => {
+      const res = autoCategorizeProduct({ name });
+      expect(res.primaryCategoryId).toBe(expectedCat);
+      verifyAllIdsValid(res.categoryIds);
+    });
+  });
 });
