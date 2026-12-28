@@ -3,6 +3,29 @@
 import { Printer, Truck } from 'lucide-react';
 import { use, useEffect, useState } from 'react';
 
+import { encodeCode128Bars } from '@/shared/utils/barcode-code128';
+
+function Code128Barcode({ value, height = 44 }: { value: string; height?: number }) {
+  const encoded = encodeCode128Bars(value);
+  return (
+    <svg
+      viewBox={`0 0 ${encoded.totalWidth} ${height}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`Barcode ${encoded.sanitizedValue}`}
+      className="w-full bg-white"
+      style={{ height: `${height}px`, shapeRendering: 'crispEdges' }}
+    >
+      <rect x="0" y="0" width={encoded.totalWidth} height={height} fill="#ffffff" />
+      <g fill="#000000">
+        {encoded.bars.map((bar, idx) => (
+          <rect key={idx} x={bar.x} y={0} width={bar.width} height={height} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 interface LabelPageProps {
   params: Promise<{ id: string }>;
 }
@@ -51,7 +74,10 @@ export default function PrintableShippingLabelPage({ params }: LabelPageProps) {
   const masterOrder = order.masterOrder || {};
   const address = masterOrder.address || {};
   const user = masterOrder.user || {};
-  const awbCode = order.awbCode || `AWB-${order.vendorOrderNumber.slice(-8)}`;
+  const resolvedAwb = String(order.awbCode || order.shipments?.[0]?.awbCode || '').trim();
+  const courierName =
+    order.courierName || order.shipments?.[0]?.courierName || 'BharatShip Partner Courier';
+  const subOrderNumber = order.vendorOrderNumber || order.id;
 
   return (
     <div className="min-h-screen bg-white text-slate-900 p-6 flex flex-col items-center justify-center font-sans space-y-6">
@@ -73,27 +99,36 @@ export default function PrintableShippingLabelPage({ params }: LabelPageProps) {
       {/* 4x6 SHIPPING LABEL CONTAINER */}
       <div className="w-[380px] border-2 border-slate-900 rounded-xl p-5 space-y-4 shadow-xl bg-white font-mono text-xs">
         {/* Top Shipping Courier Badge */}
-        <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3">
+        <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3 gap-2">
           <div>
             <span className="font-extrabold text-sm uppercase block tracking-wider">
-              SHIPROCKET EXPRESS
+              JiivaaKart Logistics
             </span>
-            <span className="text-[10px] text-slate-600 font-sans">
-              Prepaid / COD Courier Dispatch
-            </span>
+            <span className="text-[10px] text-slate-600 font-sans block">{courierName}</span>
           </div>
-          <span className="px-3 py-1 bg-slate-900 text-white font-extrabold text-xs rounded">
-            {masterOrder.paymentMethod || 'COD'}
+          <span className="px-3 py-1 bg-slate-900 text-white font-extrabold text-xs rounded shrink-0">
+            {masterOrder.paymentMethod || 'PREPAID'}
           </span>
         </div>
 
-        {/* Barcode Mock & AWB */}
-        <div className="text-center py-2 border-b-2 border-slate-900 space-y-1">
-          <div className="h-14 bg-slate-900 flex items-center justify-center text-white text-[10px] tracking-widest font-mono rounded">
-            ||| | ||||| || |||||| | |||| ||| |||||||
+        {/* Real Scannable Barcodes: AWB + Sub-Order ID */}
+        <div className="text-center py-2 border-b-2 border-slate-900 space-y-2">
+          {resolvedAwb ? (
+            <div className="space-y-1 px-2">
+              <Code128Barcode value={resolvedAwb} height={46} />
+              <p className="font-extrabold text-sm tracking-wider">AWB: {resolvedAwb}</p>
+            </div>
+          ) : (
+            <div className="px-2 py-2 border border-dashed border-amber-600 bg-amber-50 text-amber-900 rounded text-[11px] font-sans font-bold">
+              AWB Pending — Courier allocation awaited on BharatShip
+            </div>
+          )}
+          <div className="pt-2 border-t border-dashed border-slate-300 px-5 space-y-1">
+            <Code128Barcode value={subOrderNumber} height={28} />
+            <p className="text-[10px] text-slate-700 font-bold tracking-wide">
+              SUB-ORDER: {subOrderNumber}
+            </p>
           </div>
-          <p className="font-extrabold text-sm tracking-wider">AWB: {awbCode}</p>
-          <p className="text-[10px] text-slate-600 font-sans">Order #: {order.vendorOrderNumber}</p>
         </div>
 
         {/* Deliver To Address */}

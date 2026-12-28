@@ -207,6 +207,7 @@ export interface GenerateAwbOptions {
 export interface AwbGenerationResult {
   orderId: string;
   orderNumber: string;
+  vendorOrderNumber?: string;
   shiprocketShipmentId: string;
   awbCode: string;
   courierName: string;
@@ -249,6 +250,7 @@ export interface SchedulePickupOptions {
 export interface PickupRequestResult {
   orderId: string;
   orderNumber: string;
+  vendorOrderNumber?: string;
   shiprocketShipmentId: string;
   awbCode: string;
   pickupRequestId: string;
@@ -355,6 +357,7 @@ export interface ShippingLabelResult {
   itemsCount?: number;
   orderId: string;
   orderNumber: string;
+  vendorOrderNumber?: string;
   shiprocketShipmentId: string;
   awbCode: string;
   courierName: string;

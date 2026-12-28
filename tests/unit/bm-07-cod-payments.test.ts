@@ -5,6 +5,7 @@ import { MARKETPLACE_CONFIG } from '../../src/backend/config/marketplace.config'
 import { createRazorpayPayout } from '../../src/backend/lib/razorpay';
 import { CommissionService } from '../../src/backend/services/commission.service';
 import { SettlementService } from '../../src/backend/services/settlement.service';
+import { BharatShipRateService } from '../../src/backend/services/shipping/bharatship-rate.service';
 import { CodReconciliationService } from '../../src/backend/services/shipping/cod-reconciliation.service';
 import { CustomerShippingService } from '../../src/backend/services/shipping/customer-shipping.service';
 import { MultiSellerShipmentService } from '../../src/backend/services/shipping/multi-seller-shipment.service';
@@ -1376,22 +1377,33 @@ describe('BM-07: Cash on Delivery (COD) Payments & Economics Test Suite', () => 
   // =========================================================================
   describe('9. Security & Authoritative Server-Side Validation', () => {
     it('9.1 rejects COD orders when product selling price subtotal exceeds ₹5,000 via PaymentService', async () => {
-      const res = await PaymentService.createCodOrder(testUserId, {
-        addressId: testAddressId,
-        items: [
-          {
-            productId: 'expensive_item',
-            name: 'Luxury Lehenga',
-            price: 6000,
-            quantity: 1,
-            subtotal: 6000,
-          },
-        ],
+      // Avoid external BharatShip network latency in unit test while keeping full DB + validation flow real
+      const rateSpy = vi.spyOn(BharatShipRateService, 'calculateRates').mockResolvedValue({
+        success: false,
+        message: 'Mocked offline rate fallback for unit test',
+        couriers: [],
       });
 
-      expect(res.success).toBe(false);
-      expect(res.statusCode).toBe(400);
-      expect(res.message).toContain('exceeds ₹5,000');
+      try {
+        const res = await PaymentService.createCodOrder(testUserId, {
+          addressId: testAddressId,
+          items: [
+            {
+              productId: 'expensive_item',
+              name: 'Luxury Lehenga',
+              price: 6000,
+              quantity: 1,
+              subtotal: 6000,
+            },
+          ],
+        });
+
+        expect(res.success).toBe(false);
+        expect(res.statusCode).toBe(400);
+        expect(res.message).toContain('exceeds ₹5,000');
+      } finally {
+        rateSpy.mockRestore();
+      }
     });
 
     it('9.2 rejects COD order creation when delivery address is missing', async () => {

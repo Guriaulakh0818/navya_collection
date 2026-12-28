@@ -239,97 +239,13 @@ export class SettlementService {
 
     // Update or create SellerSettlement for each vendor order
     for (const vo of order.vendorOrders) {
-      const existingSettlement = await prisma.sellerSettlement.findUnique({
-        where: { vendorOrderId: vo.id },
-      });
-
-      if (existingSettlement) {
-        // Do not alter status if already SETTLED or ON_HOLD
-        const newStatus =
-          existingSettlement.status === 'ON_HOLD'
-            ? 'ON_HOLD'
-            : existingSettlement.status === 'SETTLED'
-              ? 'SETTLED'
-              : 'PENDING_SETTLEMENT';
-
-        await prisma.sellerSettlement.update({
-          where: { id: existingSettlement.id },
-          data: {
-            deliveryDate,
-            settlementEligibilityDate: eligibilityDate,
-            status: newStatus,
-          },
-        });
-
-        if (newStatus !== 'SETTLED' && newStatus !== 'ON_HOLD') {
-          await this.offsetPendingSellerDebits(existingSettlement.id).catch((err) =>
-            console.warn('[SETTLEMENT_DEBIT_OFFSET_ERROR]', err),
-          );
-        }
-      } else {
-        const timestamp = Date.now().toString().slice(-6);
-        const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-        const settlementNumber = `NC-SET-${timestamp}-${randomSuffix}`;
-        const isSellerFunded = vo.couponFundingType === 'SELLER';
-        const sellerCouponDiscount = isSellerFunded
-          ? CommissionService.roundMoney(Number(vo.allocatedCouponAmount || 0))
-          : 0;
-
-        const isInclusiveVendorOrder =
-          vo.sellerBasePayout !== null &&
-          vo.sellerBasePayout !== undefined &&
-          CommissionService.roundMoney(
-            Number(vo.sellerBasePayout) + Number(vo.sellerGstAmount || 0),
-          ) === CommissionService.roundMoney(Number(vo.vendorPayoutAmount || 0))
-            ? Number(vo.vendorPayoutAmount || 0) <=
-              CommissionService.roundMoney(
-                Math.max(0, Number(vo.totalAmount || 0) - Number(vo.commissionAmount || 0)),
-              )
-            : true;
-
-        const calc = this.computeSettlementBreakdown({
-          grossProductValue: vo.totalAmount,
-          totalMrp: vo.totalMrp ? Number(vo.totalMrp) : undefined,
-          commissionAmount: vo.commissionAmount ? Number(vo.commissionAmount) : undefined,
-          sellerGstStatus: vo.sellerGstStatus,
-          sellerGstAmount: vo.sellerGstAmount ? Number(vo.sellerGstAmount) : undefined,
-          sellerDiscounts: sellerCouponDiscount,
-          isTaxInclusive: isInclusiveVendorOrder,
-        });
-
-        const shop = await prisma.shop.findUnique({
-          where: { id: vo.shopId },
-          select: { ownerId: true },
-        });
-
-        const createdSettlement = await prisma.sellerSettlement.create({
-          data: {
-            settlementNumber,
-            masterOrderId: order.id,
-            vendorOrderId: vo.id,
-            shopId: vo.shopId,
-            sellerId: shop?.ownerId || order.userId,
-            grossProductValue: calc.grossProductValue,
-            refundedProductValue: 0,
-            commissionRate: calc.commissionRate,
-            commissionAmount: calc.commissionAmount,
-            commissionReversal: 0,
-            forwardShippingActual: 0,
-            reverseShippingActual: 0,
-            returnShippingDeduction: 0,
-            sellerDiscounts: sellerCouponDiscount,
-            netSettlementAmount: calc.netSettlementAmount,
-            status: 'PENDING_SETTLEMENT',
-            deliveryDate,
-            settlementEligibilityDate: eligibilityDate,
-          },
-        });
-
-        // Automatically offset any outstanding seller debits against this newly created settlement
-        await this.offsetPendingSellerDebits(createdSettlement.id).catch((err) =>
-          console.warn('[SETTLEMENT_DEBIT_OFFSET_ERROR]', err),
-        );
-      }
+      await this.upsertVendorOrderSettlementOnDelivery(
+        vo,
+        order.id,
+        order.userId,
+        deliveryDate,
+        eligibilityDate,
+      );
     }
 
     try {
@@ -338,6 +254,166 @@ export class SettlementService {
     } catch (cErr) {
       console.warn('[BM11_DELIVERY_CONTRIBUTION_WARN]', cErr);
     }
+  }
+
+  /**
+   * Per-shipment / per-VendorOrder delivery hook for multi-vendor logistics sync (BharatShip/Shiprocket).
+   * Starts the settlement eligibility window only for the delivered VendorOrder without affecting undelivered sibling vendors.
+   */
+  public static async onShipmentDelivered(
+    shipmentId: string,
+    deliveryDate: Date = new Date(),
+  ): Promise<void> {
+    const shipment = await prisma.shipment.findUnique({
+      where: { id: shipmentId },
+      include: {
+        vendorOrder: true,
+        masterOrder: { select: { id: true, userId: true } },
+      },
+    });
+    if (!shipment || !shipment.masterOrder) return;
+
+    const eligibilityDate = new Date(
+      deliveryDate.getTime() + this.SETTLEMENT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    await prisma.orderItem
+      .updateMany({
+        where: { orderId: shipment.masterOrderId, shopId: shipment.shopId, deliveredAt: null },
+        data: { deliveredAt: deliveryDate },
+      })
+      .catch(() => {});
+
+    if (!shipment.deliveredAt) {
+      await prisma.shipment
+        .update({
+          where: { id: shipment.id },
+          data: { deliveredAt: deliveryDate, status: 'DELIVERED' },
+        })
+        .catch(() => {});
+    }
+
+    const vo =
+      shipment.vendorOrder ||
+      (await prisma.vendorOrder.findFirst({
+        where: { masterOrderId: shipment.masterOrderId, shopId: shipment.shopId },
+      }));
+
+    if (vo) {
+      await this.upsertVendorOrderSettlementOnDelivery(
+        vo,
+        shipment.masterOrderId,
+        shipment.masterOrder.userId,
+        deliveryDate,
+        eligibilityDate,
+      );
+    }
+
+    try {
+      const { ContributionService } = await import('./contribution.service');
+      await ContributionService.recordOrderContribution(shipment.masterOrderId, 'DELIVERED' as any);
+    } catch (cErr) {
+      console.warn('[BM11_DELIVERY_CONTRIBUTION_WARN]', cErr);
+    }
+  }
+
+  private static async upsertVendorOrderSettlementOnDelivery(
+    vo: any,
+    masterOrderId: string,
+    fallbackUserId: string,
+    deliveryDate: Date,
+    eligibilityDate: Date,
+  ): Promise<void> {
+    const existingSettlement = await prisma.sellerSettlement.findUnique({
+      where: { vendorOrderId: vo.id },
+    });
+
+    if (existingSettlement) {
+      const newStatus =
+        existingSettlement.status === 'ON_HOLD'
+          ? 'ON_HOLD'
+          : existingSettlement.status === 'SETTLED'
+            ? 'SETTLED'
+            : 'PENDING_SETTLEMENT';
+
+      await prisma.sellerSettlement.update({
+        where: { id: existingSettlement.id },
+        data: {
+          deliveryDate,
+          settlementEligibilityDate: eligibilityDate,
+          status: newStatus,
+        },
+      });
+
+      if (newStatus !== 'SETTLED' && newStatus !== 'ON_HOLD') {
+        await this.offsetPendingSellerDebits(existingSettlement.id).catch((err) =>
+          console.warn('[SETTLEMENT_DEBIT_OFFSET_ERROR]', err),
+        );
+      }
+      return;
+    }
+
+    const timestamp = Date.now().toString().slice(-6);
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const settlementNumber = `NC-SET-${timestamp}-${randomSuffix}`;
+    const isSellerFunded = vo.couponFundingType === 'SELLER';
+    const sellerCouponDiscount = isSellerFunded
+      ? CommissionService.roundMoney(Number(vo.allocatedCouponAmount || 0))
+      : 0;
+
+    const isInclusiveVendorOrder =
+      vo.sellerBasePayout !== null &&
+      vo.sellerBasePayout !== undefined &&
+      CommissionService.roundMoney(
+        Number(vo.sellerBasePayout) + Number(vo.sellerGstAmount || 0),
+      ) === CommissionService.roundMoney(Number(vo.vendorPayoutAmount || 0))
+        ? Number(vo.vendorPayoutAmount || 0) <=
+          CommissionService.roundMoney(
+            Math.max(0, Number(vo.totalAmount || 0) - Number(vo.commissionAmount || 0)),
+          )
+        : true;
+
+    const calc = this.computeSettlementBreakdown({
+      grossProductValue: vo.totalAmount,
+      totalMrp: vo.totalMrp ? Number(vo.totalMrp) : undefined,
+      commissionAmount: vo.commissionAmount ? Number(vo.commissionAmount) : undefined,
+      sellerGstStatus: vo.sellerGstStatus,
+      sellerGstAmount: vo.sellerGstAmount ? Number(vo.sellerGstAmount) : undefined,
+      sellerDiscounts: sellerCouponDiscount,
+      isTaxInclusive: isInclusiveVendorOrder,
+    });
+
+    const shop = await prisma.shop.findUnique({
+      where: { id: vo.shopId },
+      select: { ownerId: true },
+    });
+
+    const createdSettlement = await prisma.sellerSettlement.create({
+      data: {
+        settlementNumber,
+        masterOrderId,
+        vendorOrderId: vo.id,
+        shopId: vo.shopId,
+        sellerId: shop?.ownerId || fallbackUserId,
+        grossProductValue: calc.grossProductValue,
+        refundedProductValue: 0,
+        commissionRate: calc.commissionRate,
+        commissionAmount: calc.commissionAmount,
+        commissionReversal: 0,
+        forwardShippingActual: 0,
+        reverseShippingActual: 0,
+        returnShippingDeduction: 0,
+        sellerDiscounts: sellerCouponDiscount,
+        netSettlementAmount: calc.netSettlementAmount,
+        status: 'PENDING_SETTLEMENT',
+        deliveryDate,
+        settlementEligibilityDate: eligibilityDate,
+      },
+    });
+
+    await this.offsetPendingSellerDebits(createdSettlement.id).catch((err) =>
+      console.warn('[SETTLEMENT_DEBIT_OFFSET_ERROR]', err),
+    );
   }
 
   /**

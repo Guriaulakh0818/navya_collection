@@ -1,17 +1,13 @@
 import { Metadata } from 'next';
 
-import { BlogHighlightSection } from '@/frontend/features/blog/components/BlogHighlightSection';
 import { EndlessMarketplaceFeedSection } from '@/frontend/features/marketplace/components/EndlessMarketplaceFeedSection';
 import { FeaturedBoutiquesSection } from '@/frontend/features/marketplace/components/FeaturedBoutiquesSection';
 import { FreshArrivalsSection } from '@/frontend/features/marketplace/components/FreshArrivalsSection';
-import { HowNavyaWorksSection } from '@/frontend/features/marketplace/components/HowNavyaWorksSection';
 import { MarketplaceHero } from '@/frontend/features/marketplace/components/MarketplaceHero';
 import { PersonalizedRecommendationsSection } from '@/frontend/features/marketplace/components/PersonalizedRecommendationsSection';
-import { SellerStorySection } from '@/frontend/features/marketplace/components/SellerStorySection';
 import { ShopByBudgetSection } from '@/frontend/features/marketplace/components/ShopByBudgetSection';
 import { ShopByCategorySection } from '@/frontend/features/marketplace/components/ShopByCategorySection';
 import { TrendingProductsSection } from '@/frontend/features/marketplace/components/TrendingProductsSection';
-import { WhyShopNavyaSection } from '@/frontend/features/marketplace/components/WhyShopNavyaSection';
 import { HOMEPAGE_FAQS } from '@/frontend/features/marketplace/constants/homepage-faqs';
 import { getMarketplaceHomeData } from '@/frontend/features/marketplace/services/marketplace-data';
 import { generateFaqSchema, JsonLd, SEO_CONSTANTS } from '@/frontend/features/seo';
@@ -108,22 +104,10 @@ export default async function MultiVendorMarketplaceHomePage() {
         {/* 5. FRESH ARRIVALS (Real Database New Listings) */}
         <FreshArrivalsSection products={newArrivals} />
 
-        {/* 6. BECOME A SELLER / LOCAL STORE STORY (Seller Value & Onboarding CTA) */}
-        <SellerStorySection />
-
-        {/* 7. HOW JIIVAAKART WORKS (4-Step Marketplace Flow) */}
-        <HowNavyaWorksSection />
-
-        {/* 8. WHY SHOP ON JIIVAAKART? (Customer Value Trust Cards) */}
-        <WhyShopNavyaSection />
-
-        {/* 9. JIIVAAKART STYLE JOURNAL & BLOG SECTION */}
-        <BlogHighlightSection />
-
-        {/* 10. FEATURED LOCAL BOUTIQUES (With Real Approved Shops) */}
+        {/* 6. FEATURED LOCAL BOUTIQUES (With Real Approved Shops) */}
         <FeaturedBoutiquesSection shops={featuredShops} />
 
-        {/* 11. ENDLESS BOUTIQUE DISCOVERY FEED (Bottom Infinite Scroll Catalog) */}
+        {/* 7. ENDLESS BOUTIQUE DISCOVERY FEED (Bottom Infinite Scroll Catalog) */}
         <EndlessMarketplaceFeedSection initialProducts={exploreProducts} />
       </div>
     </div>

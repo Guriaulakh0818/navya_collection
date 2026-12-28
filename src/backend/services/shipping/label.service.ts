@@ -25,7 +25,17 @@ export class LabelService {
         where: {
           OR: [{ id: shipmentIdOrNumber }, { shipmentNumber: shipmentIdOrNumber }],
         },
-        include: { masterOrder: true },
+        include: {
+          masterOrder: {
+            include: {
+              address: true,
+              user: { select: { name: true, mobile: true } },
+            },
+          },
+          vendorOrder: { select: { vendorOrderNumber: true } },
+          shop: { select: { name: true, city: true, state: true, pincode: true } },
+          items: { select: { quantity: true } },
+        },
       });
 
       if (!shipment) {
@@ -56,13 +66,12 @@ export class LabelService {
           stored?.data?.courierName ||
           null;
         if (recoveredAwb) {
-          activeShipment = await prisma.shipment.update({
+          await prisma.shipment.update({
             where: { id: activeShipment.id },
             data: {
               awbCode: String(recoveredAwb),
               ...(recoveredCourier ? { courierName: String(recoveredCourier) } : {}),
             },
-            include: { masterOrder: true },
           });
           if (activeShipment.vendorOrderId) {
             await prisma.vendorOrder
@@ -98,6 +107,8 @@ export class LabelService {
             data: {
               orderId: activeShipment.masterOrderId,
               orderNumber: activeShipment.shipmentNumber,
+              vendorOrderNumber:
+                activeShipment.vendorOrder?.vendorOrderNumber || activeShipment.shipmentNumber,
               shiprocketShipmentId: String(activeShipment.shiprocketShipmentId || 'AUTO'),
               awbCode: fulfillRes.awbCode || 'N/A',
               courierName: fulfillRes.courierName || 'Standard Courier',
@@ -111,7 +122,17 @@ export class LabelService {
         }
         const reloaded = await prisma.shipment.findUnique({
           where: { id: activeShipment.id },
-          include: { masterOrder: true },
+          include: {
+            masterOrder: {
+              include: {
+                address: true,
+                user: { select: { name: true, mobile: true } },
+              },
+            },
+            vendorOrder: { select: { vendorOrderNumber: true } },
+            shop: { select: { name: true, city: true, state: true, pincode: true } },
+            items: { select: { quantity: true } },
+          },
         });
         if (reloaded) activeShipment = reloaded;
       }
@@ -133,6 +154,49 @@ export class LabelService {
         };
       }
 
+      const deliverySnap: any = activeShipment.deliveryAddressSnapshot || {};
+      const pickupSnap: any = activeShipment.pickupAddressSnapshot || {};
+      const addr: any = activeShipment.masterOrder?.address || {};
+      const totalItemsCount =
+        activeShipment.items?.reduce((sum, i) => sum + Number(i.quantity || 1), 0) || 1;
+      const vendorOrderNumber =
+        activeShipment.vendorOrder?.vendorOrderNumber || activeShipment.shipmentNumber;
+
+      const labelMetadata = {
+        customerName:
+          deliverySnap.fullName || addr.fullName || activeShipment.masterOrder?.user?.name,
+        customerCity: deliverySnap.city || addr.city,
+        customerAddress:
+          [
+            deliverySnap.addressLine1 || addr.addressLine1,
+            deliverySnap.addressLine2 || addr.addressLine2,
+            deliverySnap.city || addr.city,
+            deliverySnap.state || addr.state,
+            deliverySnap.pincode || addr.pincode,
+          ]
+            .filter(Boolean)
+            .join(', ') || undefined,
+        customerPhone:
+          deliverySnap.mobile || addr.mobile || activeShipment.masterOrder?.user?.mobile,
+        sellerName: pickupSnap.shopName || activeShipment.shop?.name,
+        sellerCity:
+          [
+            pickupSnap.city || activeShipment.shop?.city,
+            pickupSnap.state || activeShipment.shop?.state,
+            pickupSnap.pincode || activeShipment.shop?.pincode,
+          ]
+            .filter(Boolean)
+            .join(', ') || undefined,
+        totalAmount: Number(
+          activeShipment.codAmount ||
+            activeShipment.sellerSubtotal ||
+            activeShipment.masterOrder?.finalAmount ||
+            0,
+        ),
+        paymentMethod: activeShipment.paymentMethod || activeShipment.masterOrder?.paymentMethod,
+        itemsCount: totalItemsCount,
+      };
+
       // Return stored labelUrl if present and not forceRefresh
       if (activeShipment.labelUrl && !options?.forceRefresh) {
         return {
@@ -140,8 +204,10 @@ export class LabelService {
           message: 'Shipping label retrieved successfully.',
           statusCode: 200,
           data: {
+            ...labelMetadata,
             orderId: activeShipment.masterOrderId,
             orderNumber: activeShipment.shipmentNumber,
+            vendorOrderNumber,
             shiprocketShipmentId:
               activeShipment.shiprocketShipmentId ||
               activeShipment.bharatshipOrderId ||
@@ -213,8 +279,10 @@ export class LabelService {
         message: 'Shipping label generated successfully.',
         statusCode: 200,
         data: {
+          ...labelMetadata,
           orderId: activeShipment.masterOrderId,
           orderNumber: activeShipment.shipmentNumber,
+          vendorOrderNumber,
           shiprocketShipmentId:
             activeShipment.shiprocketShipmentId || activeShipment.bharatshipOrderId || 'BHARATSHIP',
           awbCode: activeShipment.awbCode || 'N/A',

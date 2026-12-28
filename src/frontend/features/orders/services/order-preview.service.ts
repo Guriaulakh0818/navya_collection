@@ -377,26 +377,8 @@ export class OrderPreviewService {
         }
 
         const inputSubtotal = availableResolved.reduce((sum, item) => sum + item.subtotal, 0);
-
-        let initialShip = { finalShippingAmount: 0, sellerBreakdown: [] as any[] };
-        if (availableResolved.length > 0) {
-          initialShip = await CustomerShippingService.calculateMultiSellerShipping(
-            userId,
-            availableResolved.map((r: any) => ({
-              productId: r.productId,
-              shopId: r.shopId,
-              quantity: r.quantity,
-              price: r.price,
-            })),
-            {
-              customerAddressId: input.addressId,
-              shippingMethodCode: input.shippingMethodCode || 'STANDARD',
-              paymentMethod: input.paymentMethod || 'PREPAID',
-            },
-          );
-        }
-
         const threshold = input.paymentMethod === 'COD' ? 1999 : 999;
+
         cartData = {
           id: `cart_${userId}`,
           userId,
@@ -404,14 +386,10 @@ export class OrderPreviewService {
           itemCount: availableResolved.reduce((sum, item) => sum + item.quantity, 0),
           subtotal: inputSubtotal,
           discount: 0,
-          shipping: availableResolved.length === 0 ? 0 : initialShip.finalShippingAmount,
-          total:
-            inputSubtotal + (availableResolved.length === 0 ? 0 : initialShip.finalShippingAmount),
+          shipping: 0,
+          total: inputSubtotal,
           freeShippingThreshold: threshold,
-          freeShippingRemaining: (initialShip.sellerBreakdown || []).reduce(
-            (m: number, s: any) => Math.max(m, s.freeShippingRemaining || 0),
-            0,
-          ),
+          freeShippingRemaining: Math.max(0, threshold - inputSubtotal),
         };
       } else {
         const cartRes = await CartService.getCart(userId);

@@ -4,6 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
+import { HowNavyaWorksSection } from '@/frontend/features/marketplace/components/HowNavyaWorksSection';
+import { WhyShopNavyaSection } from '@/frontend/features/marketplace/components/WhyShopNavyaSection';
 import { generateBreadcrumbSchema, JsonLd, SEO_CONSTANTS } from '@/frontend/features/seo';
 
 export const metadata: Metadata = {
@@ -232,6 +234,14 @@ export default function AboutPage() {
             View Frequently Asked Questions &rarr;
           </Link>
         </div>
+
+        <section id="how-it-works" className="scroll-mt-24">
+          <HowNavyaWorksSection />
+        </section>
+
+        <section id="why-jiivaakart" className="scroll-mt-24">
+          <WhyShopNavyaSection />
+        </section>
       </div>
     </div>
   );

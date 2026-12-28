@@ -152,15 +152,31 @@ export function Footer() {
                 </li>
                 <li>
                   <Link
+                    href={storefrontHref('/about#how-it-works')}
+                    className="hover:text-orange transition-colors"
+                  >
+                    How JiivaaKart Works
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={storefrontHref('/about#why-jiivaakart')}
+                    className="hover:text-orange transition-colors"
+                  >
+                    Why Shop on JiivaaKart?
+                  </Link>
+                </li>
+                <li>
+                  <Link
                     href={storefrontHref('/blog')}
                     className="hover:text-orange transition-colors"
                   >
-                    Style Journal
+                    Style Journal &amp; Blog
                   </Link>
                 </li>
                 <li>
                   <Link href="/become-seller" className="hover:text-orange transition-colors">
-                    Sell on JiivaaKart
+                    Become a Seller
                   </Link>
                 </li>
                 <li>

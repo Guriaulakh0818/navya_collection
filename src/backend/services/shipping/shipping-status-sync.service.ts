@@ -4,12 +4,14 @@ import { OrderStatus, Prisma, ShippingStatus } from '@prisma/client';
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { LoyaltyService } from '@/backend/services/loyalty.service';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
+import { SettlementService } from '@/backend/services/settlement.service';
 import { prisma } from '@/lib/prisma';
 
 import {
   BharatShipTrackingService,
   normalizeBharatShipStatus,
 } from './bharatship-tracking.service';
+import { ReverseShipmentService } from './reverse-shipment.service';
 import { RtoService } from './rto.service';
 import { StatusAggregatorService } from './status-aggregator.service';
 import type { NormalizedTrackingStatus, ShiprocketTrackingCheckpoint } from './types';
@@ -652,6 +654,16 @@ export class ShippingStatusSyncService {
         LoyaltyService.processOrderDelivered(shipment.masterOrderId).catch(() => {});
         Founding50Service.processMasterOrderDelivered(shipment.masterOrderId).catch(() => {});
       }
+
+      if (input.normalizedStatus === 'DELIVERED') {
+        SettlementService.onShipmentDelivered(shipment.id, eventTime).catch((err) => {
+          console.warn('[SYNC_SHIPMENT_SETTLEMENT_WARN]', err?.message || err);
+        });
+      }
+    } else if (input.normalizedStatus === 'DELIVERED' && !shipment.deliveredAt) {
+      SettlementService.onShipmentDelivered(shipment.id, eventTime).catch((err) => {
+        console.warn('[SYNC_SHIPMENT_SETTLEMENT_WARN]', err?.message || err);
+      });
     }
 
     return {
@@ -921,8 +933,46 @@ export class ShippingStatusSyncService {
       details.push(...batchResults);
     }
 
+    // Also poll active BharatShip reverse pickup ReturnRequests
+    const activeReturns = await prisma.returnRequest
+      .findMany({
+        where: {
+          reverseAwbCode: { not: null },
+          status: { in: ['PICKUP_INITIATED', 'IN_TRANSIT'] },
+        },
+        select: {
+          id: true,
+          requestNumber: true,
+          reverseAwbCode: true,
+          status: true,
+        },
+        take: Math.min(limit, 20),
+      })
+      .catch(() => []);
+
+    for (const ret of activeReturns) {
+      if (!ret.reverseAwbCode) continue;
+      try {
+        const track = await BharatShipTrackingService.trackByAwb(ret.reverseAwbCode);
+        if (!track.success) continue;
+        const targetReturnStatus = ReverseShipmentService.mapBharatShipStatusToReturnStatus(
+          track.normalizedStatus,
+        );
+        if (!targetReturnStatus) continue;
+        const revRes = await ReverseShipmentService.updateReverseTrackingStatus({
+          returnRequestId: ret.id,
+          reverseAwb: ret.reverseAwbCode,
+          status: targetReturnStatus,
+          location: track.checkpoints[0]?.location || undefined,
+        });
+        if (revRes.changed) updatedCount++;
+      } catch (revErr: any) {
+        console.warn('[BHARATSHIP_REVERSE_SYNC_WARN]', revErr?.message || revErr);
+      }
+    }
+
     return {
-      checkedCount: activeShipments.length,
+      checkedCount: activeShipments.length + activeReturns.length,
       updatedCount,
       errorsCount,
       details,

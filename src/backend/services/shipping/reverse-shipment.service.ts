@@ -243,36 +243,102 @@ export class ReverseShipmentService {
   }
 
   /**
+   * Maps BharatShip normalized tracking statuses onto ReturnStatus stages.
+   */
+  static mapBharatShipStatusToReturnStatus(normalizedStatus: string): ReturnStatus | null {
+    const s = String(normalizedStatus || '').toUpperCase();
+    if (s === 'PENDING' || s === 'PACKED' || s === 'PICKUP_SCHEDULED') {
+      return 'PICKUP_INITIATED';
+    }
+    if (s === 'IN_TRANSIT' || s === 'OUT_FOR_DELIVERY') {
+      return 'IN_TRANSIT';
+    }
+    if (s === 'DELIVERED') {
+      return 'RECEIVED';
+    }
+    return null;
+  }
+
+  private static getReverseStatusRank(status: ReturnStatus): number {
+    const order: Partial<Record<ReturnStatus, number>> = {
+      REQUESTED: 0,
+      UNDER_REVIEW: 1,
+      APPROVED: 2,
+      PICKUP_PENDING: 3,
+      PICKUP_INITIATED: 4,
+      IN_TRANSIT: 5,
+      RECEIVED: 6,
+      VERIFIED: 7,
+      REFUND_PENDING: 8,
+      REFUNDED: 9,
+      REPLACEMENT_PENDING: 8,
+      REPLACED: 9,
+      CLOSED: 10,
+    };
+    return order[status] ?? 0;
+  }
+
+  /**
    * Updates reverse shipment tracking status from courier webhooks (BM-08 Section 18).
-   * Supports: PICKUP_INITIATED -> IN_TRANSIT -> RECEIVED.
+   * Supports: PICKUP_INITIATED -> IN_TRANSIT -> RECEIVED with monotonic guard.
    */
   static async updateReverseTrackingStatus(params: {
+    returnRequestId?: string;
     reverseAwb: string;
     status: ReturnStatus;
     location?: string;
     actualReverseCost?: number;
-  }): Promise<{ success: boolean; message: string }> {
-    const { reverseAwb, status, location, actualReverseCost } = params;
+  }): Promise<{ success: boolean; changed?: boolean; message: string }> {
+    const { returnRequestId, reverseAwb, status, location, actualReverseCost } = params;
+    const cleanRef = String(reverseAwb || '').trim();
+    const strippedReqNum = cleanRef.replace(/^REV-/i, '');
 
     const returnReq = await prisma.returnRequest.findFirst({
       where: {
-        OR: [{ reverseAwbCode: reverseAwb }, { reverseShipmentId: reverseAwb }],
+        OR: [
+          ...(returnRequestId ? [{ id: returnRequestId }] : []),
+          ...(cleanRef
+            ? [
+                { reverseAwbCode: cleanRef },
+                { reverseShipmentId: cleanRef },
+                { requestNumber: strippedReqNum },
+              ]
+            : []),
+        ],
       },
     });
 
     if (!returnReq) {
       return {
         success: false,
+        changed: false,
         message: `Return request with reverse AWB ${reverseAwb} not found.`,
       };
     }
 
     const previousStatus = returnReq.status;
 
+    if (
+      this.getReverseStatusRank(previousStatus) >= this.getReverseStatusRank(status) &&
+      actualReverseCost === undefined
+    ) {
+      return {
+        success: true,
+        changed: false,
+        message: `Return request already at ${previousStatus} stage (idempotent).`,
+      };
+    }
+
+    const nextStatus =
+      this.getReverseStatusRank(previousStatus) >= this.getReverseStatusRank(status)
+        ? previousStatus
+        : status;
+
     await prisma.returnRequest.update({
       where: { id: returnReq.id },
       data: {
-        status,
+        status: nextStatus,
+        ...(cleanRef && !returnReq.reverseAwbCode ? { reverseAwbCode: cleanRef } : {}),
         ...(actualReverseCost !== undefined ? { reverseShippingCost: actualReverseCost } : {}),
       },
     });
@@ -281,18 +347,22 @@ export class ReverseShipmentService {
       data: {
         returnRequestId: returnReq.id,
         performedById: returnReq.userId,
-        action: `REVERSE_LOGISTICS_UPDATE_${status}`,
+        action: `REVERSE_LOGISTICS_UPDATE_${nextStatus}`,
         previousStatus,
-        newStatus: status,
-        reason: `Reverse shipment status updated to ${status}${location ? ` at ${location}` : ''}.`,
+        newStatus: nextStatus,
+        reason: `Reverse shipment status updated to ${nextStatus}${location ? ` at ${location}` : ''}.`,
         metadata: {
-          reverseAwb,
+          reverseAwb: cleanRef,
           actualReverseCost,
           location,
         },
       },
     });
 
-    return { success: true, message: `Reverse tracking updated to ${status}.` };
+    return {
+      success: true,
+      changed: nextStatus !== previousStatus,
+      message: `Reverse tracking updated to ${nextStatus}.`,
+    };
   }
 }

@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { canUserAccessOrderForShipping, requireSellerOrAdmin } from '@/backend/lib/session';
 import { LabelService } from '@/backend/services/shipping/label.service';
+import { generateCode128Svg } from '@/shared/utils/barcode-code128';
 
 function renderThermalShippingLabelHtml(data: {
   orderNumber: string;
+  vendorOrderNumber?: string;
   awbCode: string;
   courierName: string;
   customerName?: string;
@@ -23,9 +25,19 @@ function renderThermalShippingLabelHtml(data: {
   const customerPhone = data.customerPhone || '+91 98765 43210';
   const sellerName = data.sellerName || 'JiivaaKart Partner Store';
   const sellerCity = data.sellerCity || 'Fatehabad, Haryana - 125050';
-  const courier = data.courierName || 'Delhivery Surface Express';
-  const awb = data.awbCode || 'SR-DELIV-882910';
+  const courier = data.courierName || 'BharatShip Partner Courier';
+  const rawAwb = String(data.awbCode || '').trim();
+  const hasRealAwb = Boolean(rawAwb && rawAwb !== 'N/A');
+  const awb = hasRealAwb ? rawAwb : 'AWB-PENDING';
   const orderNum = data.orderNumber || 'JVK-ORDER';
+  const subOrderNum = String(data.vendorOrderNumber || orderNum).trim();
+  const awbBarcodeSvg = hasRealAwb
+    ? generateCode128Svg(awb, { height: 42, ariaLabel: `AWB ${awb}` })
+    : '';
+  const subOrderBarcodeSvg = generateCode128Svg(subOrderNum, {
+    height: 26,
+    ariaLabel: `Sub-Order ${subOrderNum}`,
+  });
   const payment = (data.paymentMethod || 'PREPAID').toUpperCase();
   const amount = Number(data.totalAmount || 0).toLocaleString('en-IN');
   const items = data.itemsCount || 1;
@@ -274,8 +286,16 @@ function renderThermalShippingLabelHtml(data: {
     </div>
 
     <div class="barcode-section">
-      <div class="barcode-graphic">||||| | |||| || |||||| | |||| ||| |||</div>
-      <div class="awb-label">AWB: ${awb}</div>
+      ${
+        hasRealAwb
+          ? `<div style="padding: 2px 10px 0 10px;">${awbBarcodeSvg}</div>
+             <div class="awb-label" style="font-size:11px;font-weight:900;letter-spacing:0.8px;margin-top:2px;">AWB: ${awb}</div>`
+          : `<div style="font-size:10px;font-weight:800;padding:4px;border:1px dashed #b45309;color:#92400e;margin:2px 8px;">AWB PENDING COURIER ASSIGNMENT</div>`
+      }
+      <div style="padding: 4px 18px 0 18px; border-top: 1px dashed #cbd5e1; margin-top: 4px;">
+        ${subOrderBarcodeSvg}
+      </div>
+      <div style="font-size:9px;font-weight:800;letter-spacing:0.5px;margin-top:1px;">SUB-ORDER: ${subOrderNum}</div>
     </div>
 
     <div class="routing-row">
@@ -298,10 +318,10 @@ function renderThermalShippingLabelHtml(data: {
     </div>
 
     <div class="meta-grid">
-      <div class="meta-item"><strong>Order #:</strong> ${orderNum}</div>
+      <div class="meta-item"><strong>Sub-Order #:</strong> ${subOrderNum}</div>
+      <div class="meta-item"><strong>Shipment #:</strong> ${orderNum}</div>
       <div class="meta-item"><strong>Items Count:</strong> ${items} Qty</div>
-      <div class="meta-item"><strong>Dead Weight:</strong> 0.85 kg</div>
-      <div class="meta-item"><strong>Volumetric:</strong> 0.60 kg</div>
+      <div class="meta-item"><strong>Mode:</strong> BharatShip Auto</div>
     </div>
 
     <div class="payment-row">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { normalizeBharatShipStatus } from '@/backend/services/shipping/bharatship-tracking.service';
+import { ReverseShipmentService } from '@/backend/services/shipping/reverse-shipment.service';
 import {
   extractBharatShipWebhookPayload,
   ShippingStatusSyncService,
@@ -73,6 +74,63 @@ export async function POST(req: NextRequest) {
     });
 
     if (!shipment) {
+      const strippedClientRef = parsed.clientOrderId
+        ? parsed.clientOrderId.replace(/^REV-/i, '')
+        : null;
+      const returnReq = await prisma.returnRequest.findFirst({
+        where: {
+          OR: [
+            ...(parsed.awb
+              ? [{ reverseAwbCode: parsed.awb }, { reverseShipmentId: parsed.awb }]
+              : []),
+            ...(parsed.clientOrderId
+              ? [
+                  { reverseShipmentId: parsed.clientOrderId },
+                  ...(strippedClientRef ? [{ requestNumber: strippedClientRef }] : []),
+                ]
+              : []),
+          ],
+        },
+        select: { id: true, requestNumber: true, reverseAwbCode: true, status: true },
+      });
+
+      if (returnReq) {
+        const revMapped = normalizeBharatShipStatus(parsed.rawCode, parsed.rawTitle);
+        const targetReturnStatus = ReverseShipmentService.mapBharatShipStatusToReturnStatus(
+          revMapped.normalizedStatus,
+        );
+
+        if (targetReturnStatus) {
+          const revRes = await ReverseShipmentService.updateReverseTrackingStatus({
+            returnRequestId: returnReq.id,
+            reverseAwb: parsed.awb || returnReq.reverseAwbCode || parsed.clientOrderId || '',
+            status: targetReturnStatus,
+            location: parsed.location || undefined,
+          });
+          return NextResponse.json({
+            success: true,
+            message: revRes.message,
+            data: {
+              returnRequestId: returnReq.id,
+              requestNumber: returnReq.requestNumber,
+              reverseAwbCode: parsed.awb || returnReq.reverseAwbCode,
+              status: targetReturnStatus,
+              changed: Boolean(revRes.changed),
+            },
+          });
+        }
+
+        return NextResponse.json({
+          success: true,
+          message: `Reverse return webhook received (${revMapped.title}) with no status change needed.`,
+          data: {
+            returnRequestId: returnReq.id,
+            requestNumber: returnReq.requestNumber,
+            status: returnReq.status,
+          },
+        });
+      }
+
       console.warn('[BHARATSHIP_WEBHOOK_SHIPMENT_NOT_FOUND]', {
         awb: parsed.awb,
         clientOrderId: parsed.clientOrderId,
