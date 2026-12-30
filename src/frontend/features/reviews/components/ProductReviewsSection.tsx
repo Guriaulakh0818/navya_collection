@@ -34,7 +34,7 @@ export function ProductReviewsSection({
       if (productId) url.searchParams.set('productId', productId);
       if (shopId) url.searchParams.set('shopId', shopId);
 
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { cache: 'no-store' });
       const json = await res.json();
       if (json.success) {
         setData(json.data);

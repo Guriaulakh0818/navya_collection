@@ -9,6 +9,7 @@ import {
   resolveSessionCookieDomain,
   SESSION_COOKIE_NAME,
   SESSION_EXPIRY_SECONDS,
+  SESSION_HINT_COOKIE_NAME,
 } from '@/backend/lib/session';
 import { generateShopCode } from '@/backend/lib/sku-generator';
 import { KycVerificationService } from '@/backend/services/kyc-verification.service';
@@ -506,6 +507,14 @@ export async function POST(req: Request) {
     if (sessionResult?.token) {
       response.cookies.set(SESSION_COOKIE_NAME, sessionResult.token, {
         httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: SESSION_EXPIRY_SECONDS,
+        ...(cookieDomain ? { domain: cookieDomain } : {}),
+      });
+      response.cookies.set(SESSION_HINT_COOKIE_NAME, '1', {
+        httpOnly: false,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
         path: '/',

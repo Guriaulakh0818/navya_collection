@@ -472,11 +472,16 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const { revalidatePath, revalidateTag } = await import('next/cache');
       revalidateTag('marketplace-catalog');
       revalidateTag('marketplace-home');
-      revalidateTag('products');
       revalidatePath('/');
       revalidatePath('/shop');
       if (shop.slug) revalidatePath(`/shop/${shop.slug}`);
       if (result.slug) revalidatePath(`/product/${result.slug}`);
+      if (validCategoryId) {
+        const cat = await prisma.category
+          .findUnique({ where: { id: validCategoryId }, select: { slug: true } })
+          .catch(() => null);
+        if (cat?.slug) revalidatePath(`/category/${cat.slug}`);
+      }
     } catch {
       // Non-fatal cache revalidation fallback
     }

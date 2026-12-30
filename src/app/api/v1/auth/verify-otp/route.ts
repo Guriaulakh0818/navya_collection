@@ -4,7 +4,12 @@ import { NextResponse } from 'next/server';
 import { ReferralService } from '@/backend/services/referral.service';
 import { verifyOtpSchema } from '@/features/auth/schemas/auth.schemas';
 import { OtpService } from '@/features/auth/services/otp.service';
-import { createUserSession, SESSION_COOKIE_NAME, SESSION_EXPIRY_SECONDS } from '@/lib/session';
+import {
+  createUserSession,
+  SESSION_COOKIE_NAME,
+  SESSION_EXPIRY_SECONDS,
+  SESSION_HINT_COOKIE_NAME,
+} from '@/lib/session';
 
 /**
  * POST /api/v1/auth/verify-otp
@@ -99,6 +104,13 @@ export async function POST(request: Request) {
       if (sessionResult?.token) {
         response.cookies.set(SESSION_COOKIE_NAME, sessionResult.token, {
           httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          path: '/',
+          maxAge: SESSION_EXPIRY_SECONDS,
+        });
+        response.cookies.set(SESSION_HINT_COOKIE_NAME, '1', {
+          httpOnly: false,
           secure: process.env.NODE_ENV === 'production',
           sameSite: 'lax',
           path: '/',

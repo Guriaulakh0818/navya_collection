@@ -1057,7 +1057,7 @@ const getCachedCategoryPageData = unstable_cache(
     return { dbCategory, category, products: diversifiedProducts };
   },
   ['category-page-data-v4'],
-  { revalidate: 1800, tags: ['products', 'categories'] },
+  { revalidate: 3600, tags: ['products', 'categories'] },
 );
 
 export const getCategoryResolvedData = cache(async (cleanSlug: string) => {

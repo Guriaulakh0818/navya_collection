@@ -1,7 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { ensureUserExists } from '@/backend/lib/ensure-user';
+import { getCurrentUser } from '@/backend/lib/session';
 import { ReviewService } from '@/backend/services/review.service';
 import { prisma } from '@/lib/prisma';
+
+async function revalidateReviewTargets(productId?: string, shopId?: string) {
+  try {
+    const { revalidatePath } = await import('next/cache');
+
+    if (productId) {
+      const prod = await prisma.product.findUnique({
+        where: { id: productId },
+        select: { slug: true },
+      });
+      if (prod?.slug) {
+        revalidatePath(`/product/${prod.slug}`);
+      }
+    }
+
+    if (shopId) {
+      const shop = await prisma.shop.findUnique({
+        where: { id: shopId },
+        select: { slug: true },
+      });
+      if (shop?.slug) {
+        revalidatePath(`/shop/${shop.slug}`);
+      }
+    }
+  } catch (err) {
+    console.warn('[REVIEWS_REVALIDATE_WARN]', err);
+  }
+}
 
 /**
  * GET /api/v1/reviews
@@ -12,12 +42,16 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get('productId') || undefined;
     const shopId = searchParams.get('shopId') || undefined;
+    const includeAll = searchParams.get('includeAll') === 'true';
 
     const summary = await ReviewService.getRatingSummary(productId, shopId);
 
     const where: any = { deletedAt: null };
     if (productId) where.productId = productId;
     if (shopId) where.shopId = shopId;
+    if ((productId || shopId) && !includeAll) {
+      where.status = 'APPROVED';
+    }
 
     let reviews: any[] = [];
     if (productId) {
@@ -67,13 +101,20 @@ export async function GET(request: NextRequest) {
       ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        summary,
-        reviews,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          summary,
+          reviews,
+        },
       },
-    });
+      {
+        headers: {
+          'Cache-Control': 'no-store, max-age=0',
+        },
+      },
+    );
   } catch (error: any) {
     console.error('❌ GET Reviews Error:', error);
     return NextResponse.json(
@@ -89,23 +130,60 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
+    const sessionUser = await getCurrentUser(undefined, request);
     const body = await request.json();
-    const { userId, productId, shopId, rating, comment } = body;
+    const { userId: bodyUserId, productId, shopId, rating, comment, reviewerName } = body;
 
-    if (!userId || (!productId && !shopId) || !rating || !comment) {
+    const rawUserId = sessionUser?.id || bodyUserId;
+    if (!rawUserId || String(rawUserId).startsWith('guest-')) {
       return NextResponse.json(
-        { success: false, message: 'Missing required review fields (userId, rating, comment).' },
+        { success: false, message: 'Please log in to your account to submit a public review.' },
+        { status: 401 },
+      );
+    }
+
+    if ((!productId && !shopId) || !rating || !comment) {
+      return NextResponse.json(
+        { success: false, message: 'Missing required review fields (rating, comment).' },
         { status: 400 },
       );
     }
 
+    const validUserId = await ensureUserExists(String(rawUserId), sessionUser?.email || undefined);
+
+    const cleanReviewerName = typeof reviewerName === 'string' ? reviewerName.trim() : '';
+    if (cleanReviewerName) {
+      const existingUser = await prisma.user.findUnique({
+        where: { id: validUserId },
+        select: { name: true },
+      });
+      if (
+        existingUser &&
+        (!existingUser.name ||
+          existingUser.name.trim() === '' ||
+          existingUser.name === 'Valued Customer' ||
+          existingUser.name === 'Customer')
+      ) {
+        await prisma.user
+          .update({
+            where: { id: validUserId },
+            data: { name: cleanReviewerName.slice(0, 80) },
+          })
+          .catch(() => {});
+      }
+    }
+
+    const parsedRating = Math.min(5, Math.max(1, parseInt(String(rating), 10) || 5));
+
     const review = await ReviewService.createReview({
-      userId,
+      userId: validUserId,
       productId,
       shopId,
-      rating: parseInt(rating, 10),
-      comment,
+      rating: parsedRating,
+      comment: String(comment).trim(),
     });
+
+    await revalidateReviewTargets(productId, shopId);
 
     const coinsAwarded = (review as any)?.coinsAwarded || 0;
 
@@ -145,6 +223,7 @@ export async function PATCH(request: NextRequest) {
 
     if (replyText) {
       const updated = await ReviewService.addSellerReply(reviewId, replyText, isShopReview);
+      await revalidateReviewTargets((updated as any)?.productId, (updated as any)?.shopId);
       return NextResponse.json({
         success: true,
         message: 'Seller reply posted successfully.',
@@ -154,6 +233,7 @@ export async function PATCH(request: NextRequest) {
 
     if (status) {
       const updated = await ReviewService.updateReviewStatus(reviewId, status, isShopReview);
+      await revalidateReviewTargets((updated as any)?.productId, (updated as any)?.shopId);
       return NextResponse.json({
         success: true,
         message: `Review status updated to ${status}.`,

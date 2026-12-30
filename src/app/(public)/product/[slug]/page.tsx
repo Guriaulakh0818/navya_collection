@@ -13,7 +13,7 @@ import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-
 import { resolveAndEnrichProductDetails } from '@/shared/utils/product-metadata-enrichment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
-export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes
+export const revalidate = 3600; // Incremental Static Revalidation (ISR) every 60 minutes
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
@@ -38,7 +38,7 @@ const getCachedProductBySlug = unstable_cache(
     return await ProductService.getProductByIdOrSlug(slug);
   },
   ['product-detail-raw-v2'],
-  { revalidate: 600, tags: ['products'] },
+  { revalidate: 3600, tags: ['products'] },
 );
 
 const getFormattedProduct = cache(async (slug: string) => {
@@ -404,7 +404,7 @@ const getCachedProductDiscoveryRaw = unstable_cache(
     }
   },
   ['product-discovery-v2'],
-  { revalidate: 600, tags: ['products', 'marketplace-home'] },
+  { revalidate: 3600, tags: ['products', 'marketplace-home'] },
 );
 
 const getProductDiscoveryData = cache(

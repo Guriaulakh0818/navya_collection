@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 
 export const SESSION_COOKIE_NAME = 'navya_session';
 export const ADMIN_SESSION_COOKIE_NAME = 'navya_admin_session';
+export const SESSION_HINT_COOKIE_NAME = 'jk_logged_in';
 export const SESSION_EXPIRY_DAYS = 7;
 export const SESSION_EXPIRY_SECONDS = SESSION_EXPIRY_DAYS * 24 * 60 * 60; // 604,800 seconds
 
@@ -62,6 +63,14 @@ export async function clearAuthCookie(): Promise<void> {
     });
     cookieStore.set(ADMIN_SESSION_COOKIE_NAME, '', {
       httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+      expires: new Date(0),
+    });
+    cookieStore.set(SESSION_HINT_COOKIE_NAME, '', {
+      httpOnly: false,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
@@ -156,6 +165,14 @@ export async function createUserSession(
     if (targetCookieName === ADMIN_SESSION_COOKIE_NAME) {
       cookieStore.set(SESSION_COOKIE_NAME, token, cookieOpts);
     }
+    cookieStore.set(SESSION_HINT_COOKIE_NAME, '1', {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: SESSION_EXPIRY_SECONDS,
+      ...(metadata?.cookieDomain ? { domain: metadata.cookieDomain } : {}),
+    });
   } catch (err) {
     console.error('[COOKIE_SET_ERROR]', err);
   }

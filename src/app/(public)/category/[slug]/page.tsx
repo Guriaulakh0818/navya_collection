@@ -17,7 +17,7 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
-export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes
+export const revalidate = 3600; // Incremental Static Revalidation (ISR) every 60 minutes
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

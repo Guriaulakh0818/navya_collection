@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { AdminRewardsService } from '@/backend/services/admin-rewards.service';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export async function GET() {
   try {
@@ -14,7 +14,7 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30',
+          'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
         },
       },
     );

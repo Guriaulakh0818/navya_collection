@@ -172,7 +172,11 @@ export class ProductRepository {
             },
           },
           reviews: {
-            take: 5,
+            where: {
+              deletedAt: null,
+              status: 'APPROVED',
+            },
+            take: 25,
             orderBy: {
               createdAt: 'desc',
             },

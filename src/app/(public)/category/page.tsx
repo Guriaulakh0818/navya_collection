@@ -10,22 +10,12 @@ import {
 } from '@/frontend/features/seo';
 import { prisma } from '@/lib/prisma';
 
-export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes
+export const revalidate = 3600; // Incremental Static Revalidation (ISR) every 60 minutes
 
 export const metadata: Metadata = generateCategoryDirectoryMetadata();
 
-export default async function CategoriesPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ group?: string; tab?: string }>;
-}) {
-  const resolvedParams = searchParams ? await searchParams : {};
-  const groupParam = resolvedParams.group || resolvedParams.tab;
-  const initialActiveId = groupParam
-    ? groupParam.startsWith('group_')
-      ? groupParam
-      : `group_${groupParam}`
-    : 'group_spotlight';
+export default async function CategoriesPage() {
+  const initialActiveId = 'group_spotlight';
 
   const dbCategoryCounts: Record<string, number> = {};
   let structuredCategories: Array<{ name: string; slug: string; image?: string }> = [];

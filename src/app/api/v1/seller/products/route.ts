@@ -581,16 +581,22 @@ export async function POST(request: NextRequest) {
       return product;
     });
 
-    // Purge public marketplace cache immediately when active
+    // Purge public marketplace cache cleanly for affected paths (without wiping all category pages)
     if (result.status === 'active') {
       try {
         const { revalidatePath, revalidateTag } = await import('next/cache');
         revalidateTag('marketplace-catalog');
         revalidateTag('marketplace-home');
-        revalidateTag('products');
         revalidatePath('/');
         revalidatePath('/shop');
         if (shop.slug) revalidatePath(`/shop/${shop.slug}`);
+        if (result.slug) revalidatePath(`/product/${result.slug}`);
+        if (validCategoryId) {
+          const cat = await prisma.category
+            .findUnique({ where: { id: validCategoryId }, select: { slug: true } })
+            .catch(() => null);
+          if (cat?.slug) revalidatePath(`/category/${cat.slug}`);
+        }
       } catch {
         // Non-fatal cache revalidation fallback
       }

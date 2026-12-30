@@ -46,6 +46,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const initAuth = async () => {
+      const hasSessionCookieHint =
+        typeof document !== 'undefined' && document.cookie.includes('jk_logged_in=1');
+      let hasPersistedUser = false;
+      if (typeof window !== 'undefined') {
+        try {
+          const rawAuth = localStorage.getItem('auth-storage');
+          if (rawAuth) {
+            const parsed = JSON.parse(rawAuth);
+            hasPersistedUser = Boolean(parsed?.state?.isAuthenticated || parsed?.state?.user?.id);
+          }
+        } catch {
+          hasPersistedUser = false;
+        }
+      }
+
+      // Skip server /api/auth/session round-trip for fresh unauthenticated guests & bots
+      if (!hasSessionCookieHint && !hasPersistedUser) {
+        setLocalUser(null);
+        setIsLoading(false);
+        return;
+      }
+
       try {
         const session = await getSession();
         if (session?.authenticated && session?.user) {

@@ -27,7 +27,7 @@ import {
   Truck,
   Zap,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -364,12 +364,54 @@ export function ProductDetailClient({
   const [newComment, setNewComment] = useState('');
   const [newName, setNewName] = useState('');
   const [reviewsList, setReviewsList] = useState(product?.reviews || []);
+  const [liveRating, setLiveRating] = useState<number>(Number(product?.rating || 0));
+  const [liveReviewCount, setLiveReviewCount] = useState<number>(
+    Number(product?.reviewCount ?? product?.reviews?.length ?? 0),
+  );
   const authUser = useAuthStore((s) => s.user);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [reviewAlert, setReviewAlert] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  const fetchLiveReviews = useCallback(async () => {
+    if (!product?.id) return;
+    try {
+      const res = await fetch(
+        `/api/v1/reviews?productId=${encodeURIComponent(String(product.id))}`,
+        { cache: 'no-store' },
+      );
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json?.success && json?.data) {
+        const fetched = Array.isArray(json.data.reviews) ? json.data.reviews : [];
+        setReviewsList(
+          fetched.map((r: any) => ({
+            id: r.id,
+            userName: r.user?.name || r.userName || 'Verified Buyer',
+            rating: Number(r.rating || 0),
+            comment: r.comment || '',
+            isVerifiedPurchase: Boolean(r.isVerifiedPurchase),
+            sellerReply: r.sellerReply || null,
+            createdAt: r.createdAt ? new Date(r.createdAt) : new Date(),
+          })),
+        );
+        if (json.data.summary) {
+          setLiveRating(Number(json.data.summary.averageRating || 0));
+          setLiveReviewCount(Number(json.data.summary.totalCount || fetched.length));
+        } else {
+          setLiveReviewCount(fetched.length);
+        }
+      }
+    } catch {
+      // Keep initial SSR reviews if offline/network error
+    }
+  }, [product?.id]);
+
+  useEffect(() => {
+    fetchLiveReviews();
+  }, [fetchLiveReviews]);
 
   const activeVariant = useMemo(() => {
     return (
@@ -720,18 +762,12 @@ export function ProductDetailClient({
     e.preventDefault();
     if (!newComment.trim()) return;
 
-    const effectiveUserId =
-      authUser?.id ||
-      (typeof window !== 'undefined' ? localStorage.getItem('guest_reviewer_id') : null) ||
-      `guest-${Date.now()}`;
-    if (
-      typeof window !== 'undefined' &&
-      !authUser?.id &&
-      !localStorage.getItem('guest_reviewer_id')
-    ) {
-      try {
-        localStorage.setItem('guest_reviewer_id', effectiveUserId);
-      } catch {}
+    if (!authUser?.id) {
+      setReviewAlert({
+        type: 'error',
+        message: 'Please log in to submit a review so it appears publicly on this product.',
+      });
+      return;
     }
 
     setIsSubmittingReview(true);
@@ -742,39 +778,37 @@ export function ProductDetailClient({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: effectiveUserId,
+          userId: authUser.id,
           productId: product?.id,
           rating: newRating,
           comment: newComment.trim(),
+          reviewerName: newName.trim() || authUser?.name || undefined,
         }),
       });
 
       const json = await res.json();
 
-      if (json.success) {
-        const newRev = {
-          id: json.data?.id || String(Date.now()),
-          userName: newName.trim() || authUser?.name || 'Valued Customer',
-          rating: newRating,
-          comment: newComment.trim(),
-          createdAt: new Date(),
-        };
-
-        setReviewsList([newRev, ...reviewsList]);
+      if (res.ok && json.success) {
         setNewComment('');
         setNewName('');
+        await fetchLiveReviews();
 
-        const coinsAwarded = Number(json.coinsAwarded) || 1;
-        useRewardsStore
-          .getState()
-          .addCoins(
-            coinsAwarded,
-            'ORDER_EARNED',
-            `Verified Review Reward: +${coinsAwarded} Jiivaa Coin for "${product?.name || 'Boutique Product'}"`,
-          );
+        const coinsAwarded = Number(json.coinsAwarded) || 0;
+        if (coinsAwarded > 0) {
+          useRewardsStore
+            .getState()
+            .addCoins(
+              coinsAwarded,
+              'ORDER_EARNED',
+              `Verified Review Reward: +${coinsAwarded} Jiivaa Coin for "${product?.name || 'Boutique Product'}"`,
+            );
+        }
         setReviewAlert({
           type: 'success',
-          message: `Review submitted! You earned +${coinsAwarded} Jiivaa Coin! 🎉 (Reflected in your Rewards Passbook)`,
+          message:
+            coinsAwarded > 0
+              ? `Review published! You earned +${coinsAwarded} Jiivaa Coin! 🎉`
+              : 'Review published successfully and is now visible to everyone!',
         });
       } else {
         setReviewAlert({
@@ -784,27 +818,10 @@ export function ProductDetailClient({
       }
     } catch (err: any) {
       console.error('Error submitting review:', err);
-      const fallbackRev = {
-        id: String(Date.now()),
-        userName: newName.trim() || authUser?.name || 'Valued Customer',
-        rating: newRating,
-        comment: newComment.trim(),
-        createdAt: new Date(),
-      };
-      setReviewsList([fallbackRev, ...reviewsList]);
-      useRewardsStore
-        .getState()
-        .addCoins(
-          1,
-          'ORDER_EARNED',
-          `Verified Review Reward: +1 Jiivaa Coin for "${product?.name || 'Boutique Product'}"`,
-        );
       setReviewAlert({
-        type: 'success',
-        message: 'Review submitted! You earned +1 Jiivaa Coin! 🎉',
+        type: 'error',
+        message: 'Network error while saving your review. Please try again.',
       });
-      setNewComment('');
-      setNewName('');
     } finally {
       setIsSubmittingReview(false);
     }
@@ -1089,11 +1106,11 @@ export function ProductDetailClient({
                     </Link>
                   )}
 
-                  {reviewsList.length > 0 && product.rating ? (
+                  {liveReviewCount > 0 && liveRating > 0 ? (
                     <div className="inline-flex items-center gap-1 text-[11px] sm:text-xs text-navy font-bold bg-navy/5 border border-navy/15 px-2 py-0.5 rounded-md shadow-2xs">
                       <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-500 text-amber-500" />
-                      <span>{Number(product.rating).toFixed(1)}</span>
-                      <span className="text-slate-400 font-normal">({reviewsList.length})</span>
+                      <span>{Number(liveRating).toFixed(1)}</span>
+                      <span className="text-slate-400 font-normal">({liveReviewCount})</span>
                     </div>
                   ) : null}
                 </div>
@@ -1541,7 +1558,7 @@ export function ProductDetailClient({
             }`}
           >
             <Star className="w-4 h-4" />
-            <span>Customer Reviews ({reviewsList.length})</span>
+            <span>Customer Reviews ({liveReviewCount})</span>
           </button>
           <button
             type="button"
@@ -1577,10 +1594,10 @@ export function ProductDetailClient({
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-navy">Customer Rating</h3>
                   <p className="text-[11px] text-slate-400 font-medium">
-                    Based on {reviewsList.length} verified reviews
+                    Based on {liveReviewCount} verified reviews
                   </p>
                 </div>
-                <ProductRating rating={product.rating} reviewCount={reviewsList.length} />
+                <ProductRating rating={liveRating} reviewCount={liveReviewCount} />
               </div>
 
               {/* Write Review Form */}
@@ -1663,7 +1680,7 @@ export function ProductDetailClient({
             {/* Right: Reviews List */}
             <div className="lg:col-span-7 space-y-3">
               <h3 className="text-sm sm:text-base font-extrabold text-navy">
-                Verified Reviews ({reviewsList.length})
+                Verified Reviews ({liveReviewCount})
               </h3>
               {reviewsList.length > 0 ? (
                 <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
@@ -1672,10 +1689,17 @@ export function ProductDetailClient({
                       key={r.id}
                       className="p-3.5 sm:p-4 bg-white border border-slate-200 rounded-xl space-y-1.5 shadow-xs"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-extrabold text-navy text-xs sm:text-sm">
-                          {r.userName}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-navy text-xs sm:text-sm">
+                            {r.userName}
+                          </span>
+                          {r.isVerifiedPurchase && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Verified Buyer
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[10px] sm:text-[11px] text-slate-400 font-medium">
                           {new Date(r.createdAt).toLocaleDateString('en-IN')}
                         </span>
@@ -1687,6 +1711,12 @@ export function ProductDetailClient({
                       <p className="text-xs text-slate-600 font-medium leading-relaxed">
                         {r.comment}
                       </p>
+                      {r.sellerReply && (
+                        <div className="mt-2 p-2.5 bg-slate-50 border border-orange/20 rounded-lg text-[11px] text-slate-600">
+                          <span className="font-bold text-orange block mb-0.5">Store Reply:</span>
+                          {r.sellerReply}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
