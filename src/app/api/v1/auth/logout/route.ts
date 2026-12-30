@@ -10,10 +10,10 @@ import { logout, resolveSessionCookieDomain, SESSION_HINT_COOKIE_NAME } from '@/
  * Verifies JWT token, revokes active UserSession in Prisma, clears HTTP-Only cookie,
  * and returns a standardized success response.
  */
-export async function POST(request?: NextRequest) {
+export async function POST(request: NextRequest) {
   const clearHint = (response: NextResponse) => {
     const cookieDomain = resolveSessionCookieDomain(
-      request?.headers?.get('x-forwarded-host') || request?.headers?.get('host'),
+      request.headers.get('x-forwarded-host') || request.headers.get('host'),
     );
     response.cookies.set(SESSION_HINT_COOKIE_NAME, '', {
       httpOnly: false,
