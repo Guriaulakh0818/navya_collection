@@ -5,6 +5,7 @@ import { getAdminUser } from '@/backend/lib/session';
 import { Founding50Service } from '@/backend/services/founding-50.service';
 import { LoyaltyService } from '@/backend/services/loyalty.service';
 import { OrderEmailNotificationService } from '@/backend/services/order-email.service';
+import { extractSupersededBharatShipRefs } from '@/backend/services/shipping/bharatship-order.service';
 import { MultiSellerShipmentService } from '@/backend/services/shipping/multi-seller-shipment.service';
 import { PickupService } from '@/backend/services/shipping/pickup.service';
 import { ShippingStatusSyncService } from '@/backend/services/shipping/shipping-status-sync.service';
@@ -167,6 +168,7 @@ export async function GET(request: NextRequest) {
               trackingStatus: true,
               logisticsProvider: true,
               bharatshipOrderId: true,
+              bharatshipResponse: true,
               shiprocketOrderId: true,
               awbCode: true,
               courierName: true,
@@ -303,19 +305,27 @@ export async function GET(request: NextRequest) {
             primaryPickup?.bharatshipWarehouseId || vo.shop?.bharatshipWarehouseId,
           ),
           shipment: linkedShipment
-            ? {
-                id: linkedShipment.id,
-                shipmentNumber: linkedShipment.shipmentNumber,
-                status: linkedShipment.status,
-                logisticsProvider: linkedShipment.logisticsProvider || 'BHARATSHIP',
-                bharatshipOrderId: linkedShipment.bharatshipOrderId || null,
-                shiprocketOrderId: linkedShipment.shiprocketOrderId || null,
-                awbCode: linkedShipment.awbCode || vo.awbCode || null,
-                courierName: linkedShipment.courierName || vo.courierName || null,
-                pickupScheduledDate: linkedShipment.pickupScheduledDate
-                  ? new Date(linkedShipment.pickupScheduledDate).toISOString()
-                  : null,
-              }
+            ? (() => {
+                const rebookRefs = extractSupersededBharatShipRefs(
+                  linkedShipment.bharatshipResponse,
+                );
+                return {
+                  id: linkedShipment.id,
+                  shipmentNumber: linkedShipment.shipmentNumber,
+                  status: linkedShipment.status,
+                  logisticsProvider: linkedShipment.logisticsProvider || 'BHARATSHIP',
+                  bharatshipOrderId: linkedShipment.bharatshipOrderId || null,
+                  shiprocketOrderId: linkedShipment.shiprocketOrderId || null,
+                  awbCode: linkedShipment.awbCode || vo.awbCode || null,
+                  courierName: linkedShipment.courierName || vo.courierName || null,
+                  pickupScheduledDate: linkedShipment.pickupScheduledDate
+                    ? new Date(linkedShipment.pickupScheduledDate).toISOString()
+                    : null,
+                  rebookAttempt: rebookRefs.rebookAttempt,
+                  rebookClientOrderId: rebookRefs.rebookClientOrderId,
+                  rebookHistory: rebookRefs.rebookHistory,
+                };
+              })()
             : null,
         };
       }),
@@ -555,6 +565,7 @@ export async function POST(request: NextRequest) {
 
       const dispatchRes = await MultiSellerShipmentService.dispatchShipmentToPrimaryProvider(
         targetShipment.id,
+        { bypassCodVerification: true },
       );
 
       if (dispatchRes?.success && LOGISTICS_PROVIDER_CONFIG.primary === 'SHIPROCKET') {
@@ -576,6 +587,68 @@ export async function POST(request: NextRequest) {
           data: dispatchRes,
         },
         { status: dispatchRes?.success ? 200 : 400 },
+      );
+    }
+
+    if (action === 'REBOOK_BHARATSHIP') {
+      let targetShipment = shipmentId
+        ? await prisma.shipment.findUnique({ where: { id: shipmentId } })
+        : vendorOrderId
+          ? await prisma.shipment.findFirst({ where: { vendorOrderId } })
+          : orderId
+            ? await prisma.shipment.findFirst({ where: { masterOrderId: orderId } })
+            : null;
+
+      if (!targetShipment && (orderId || vendorOrderId)) {
+        const vo = vendorOrderId
+          ? await prisma.vendorOrder.findUnique({
+              where: { id: vendorOrderId },
+              select: { masterOrderId: true },
+            })
+          : null;
+        const resolvedMasterId = orderId || vo?.masterOrderId;
+        if (resolvedMasterId) {
+          await MultiSellerShipmentService.createShipmentsForOrder(resolvedMasterId).catch(
+            () => [],
+          );
+          targetShipment = vendorOrderId
+            ? await prisma.shipment.findFirst({ where: { vendorOrderId } })
+            : await prisma.shipment.findFirst({ where: { masterOrderId: resolvedMasterId } });
+        }
+      }
+
+      if (!targetShipment) {
+        return NextResponse.json(
+          { success: false, message: 'No shipment record found for this order.' },
+          { status: 404 },
+        );
+      }
+
+      const expressParam =
+        body.express === 'air' || body.express === 'surface' ? body.express : undefined;
+      const rebookRes = await MultiSellerShipmentService.rebookShipmentOnBharatShip(
+        targetShipment.id,
+        {
+          express: expressParam,
+          courierCode: body.courierCode ? String(body.courierCode).trim() : undefined,
+          reason: body.reason ? String(body.reason).trim().slice(0, 200) : undefined,
+          cancelOldAwbFirst: body.cancelOldAwbFirst !== false,
+          bypassCodVerification: true,
+          adminUserId: admin.id,
+        },
+      );
+
+      return NextResponse.json(
+        {
+          success: Boolean(rebookRes?.success),
+          message:
+            rebookRes?.message ||
+            (rebookRes?.success
+              ? 'Order rebooked on BharatShip with a new AWB!'
+              : 'BharatShip rebook failed.'),
+          data: rebookRes,
+        },
+        { status: rebookRes?.success ? 200 : 400 },
       );
     }
 

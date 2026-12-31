@@ -5,6 +5,7 @@ import { getAdminUser } from '@/backend/lib/session';
 import { ensureBharatShipShippingSchema } from '@/backend/lib/shipping-schema-guard';
 import { getShiprocketMetrics } from '@/backend/lib/shiprocket';
 import { getBharatShipTokenStatus } from '@/backend/services/shipping/bharatship-auth';
+import { extractSupersededBharatShipRefs } from '@/backend/services/shipping/bharatship-order.service';
 import { ShippingStatusSyncService } from '@/backend/services/shipping/shipping-status-sync.service';
 import { prisma } from '@/lib/prisma';
 import { BHARATSHIP_CONFIG } from '@/shared/config/bharatship';
@@ -295,8 +296,13 @@ export async function GET(request: NextRequest) {
         (shp.pickupAddressSnapshot as any)?.contactPhone ||
         '';
 
+      const rebookRefs = extractSupersededBharatShipRefs(shp.bharatshipResponse);
+
       return {
         ...shp,
+        rebookAttempt: rebookRefs.rebookAttempt,
+        rebookClientOrderId: rebookRefs.rebookClientOrderId,
+        rebookHistory: rebookRefs.rebookHistory,
         createdAt: shp.createdAt ? new Date(shp.createdAt).toISOString() : new Date().toISOString(),
         shop: activeShop
           ? {
@@ -450,8 +456,28 @@ export async function POST(request: NextRequest) {
         await import('@/backend/services/shipping/multi-seller-shipment.service');
       const dispatchResult = await MultiSellerShipmentService.dispatchShipmentToPrimaryProvider(
         body.shipmentId,
+        { bypassCodVerification: true },
       );
       return NextResponse.json(dispatchResult);
+    }
+
+    if (action === 'REBOOK_SHIPMENT' && body.shipmentId) {
+      const { MultiSellerShipmentService } =
+        await import('@/backend/services/shipping/multi-seller-shipment.service');
+      const expressParam =
+        body.express === 'air' || body.express === 'surface' ? body.express : undefined;
+      const rebookResult = await MultiSellerShipmentService.rebookShipmentOnBharatShip(
+        String(body.shipmentId),
+        {
+          express: expressParam,
+          courierCode: body.courierCode ? String(body.courierCode).trim() : undefined,
+          reason: body.reason ? String(body.reason).trim().slice(0, 200) : undefined,
+          cancelOldAwbFirst: body.cancelOldAwbFirst !== false,
+          bypassCodVerification: true,
+          adminUserId: currentUser.id,
+        },
+      );
+      return NextResponse.json(rebookResult, { status: rebookResult.success ? 200 : 400 });
     }
 
     if (action === 'INITIATE_RTO' && body.shipmentId) {

@@ -12,6 +12,7 @@ import {
   Package,
   Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Truck,
@@ -43,6 +44,11 @@ export default function AdminShippingPage() {
   const [syncingShopId, setSyncingShopId] = useState<string | null>(null);
   const [syncingShipmentId, setSyncingShipmentId] = useState<string | null>(null);
   const [isSyncingAllTracking, setIsSyncingAllTracking] = useState(false);
+  const [rebookingShipmentId, setRebookingShipmentId] = useState<string | null>(null);
+  const [rebookTarget, setRebookTarget] = useState<any | null>(null);
+  const [rebookExpress, setRebookExpress] = useState<'surface' | 'air'>('surface');
+  const [rebookCourierCode, setRebookCourierCode] = useState('');
+  const [rebookReason, setRebookReason] = useState('');
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
   const primaryProvider = logisticsHealth?.primaryProvider || 'BHARATSHIP';
@@ -188,6 +194,56 @@ export default function AdminShippingPage() {
   useEffect(() => {
     fetchShippingData();
   }, [fetchShippingData]);
+
+  const openRebookDialog = (shp: any) => {
+    setRebookExpress('surface');
+    setRebookCourierCode('');
+    setRebookReason(
+      shp.status === 'CANCELLED' || shp.status === 'FAILED'
+        ? 'Cancelled on BharatShip — rebooking from Admin with new AWB'
+        : 'Admin rebook with new AWB',
+    );
+    setRebookTarget(shp);
+  };
+
+  const handleConfirmRebookShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rebookTarget) return;
+
+    setRebookingShipmentId(rebookTarget.id);
+    setSyncFeedback(null);
+    try {
+      const res = await fetch('/api/v1/admin/shipping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REBOOK_SHIPMENT',
+          shipmentId: rebookTarget.id,
+          express: rebookExpress,
+          ...(rebookCourierCode.trim() ? { courierCode: rebookCourierCode.trim() } : {}),
+          ...(rebookReason.trim() ? { reason: rebookReason.trim() } : {}),
+          cancelOldAwbFirst: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setSyncFeedback(
+          `✅ ${rebookTarget.shipmentNumber}: ${data.message || 'Rebooked on BharatShip with a new AWB!'}`,
+        );
+        setRebookTarget(null);
+        setSelectedShipment(null);
+        await fetchShippingData();
+      } else {
+        setSyncFeedback(
+          `❌ ${rebookTarget.shipmentNumber}: ${data.message || 'BharatShip rebook failed.'}`,
+        );
+      }
+    } catch (err: any) {
+      setSyncFeedback(`❌ Rebook error: ${err?.message || 'Network failure'}`);
+    } finally {
+      setRebookingShipmentId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -804,6 +860,22 @@ export default function AdminShippingPage() {
                                   Sync
                                 </button>
                               )}
+                              {!['DELIVERED', 'RTO_DELIVERED'].includes(String(shp.status || '')) &&
+                                (shp.bharatshipOrderId ||
+                                  shp.awbCode ||
+                                  shp.status === 'CANCELLED' ||
+                                  shp.status === 'FAILED') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openRebookDialog(shp)}
+                                    disabled={rebookingShipmentId === shp.id}
+                                    className="px-2.5 py-1 bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white border border-amber-300 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 transition-colors"
+                                    title="Rebook on BharatShip with a new AWB without seller action"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    Rebook AWB
+                                  </button>
+                                )}
                               {shp.awbCode && shp.logisticsProvider === 'SHIPROCKET' && (
                                 <a
                                   href={`https://shiprocket.co/tracking/${shp.awbCode}`}
@@ -1018,7 +1090,7 @@ export default function AdminShippingPage() {
               )}
 
             {/* Action Buttons in Modal */}
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               {selectedShipment.awbCode && (
                 <button
                   type="button"
@@ -1035,6 +1107,20 @@ export default function AdminShippingPage() {
                   <span>Sync Live Tracking</span>
                 </button>
               )}
+              {!['DELIVERED', 'RTO_DELIVERED'].includes(String(selectedShipment.status || '')) &&
+                (selectedShipment.bharatshipOrderId ||
+                  selectedShipment.awbCode ||
+                  selectedShipment.status === 'CANCELLED' ||
+                  selectedShipment.status === 'FAILED') && (
+                  <button
+                    type="button"
+                    onClick={() => openRebookDialog(selectedShipment)}
+                    className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Rebook on BharatShip (New AWB)</span>
+                  </button>
+                )}
               {!(selectedShipment.bharatshipOrderId || selectedShipment.shiprocketOrderId) && (
                 <button
                   onClick={() => {
@@ -1062,6 +1148,109 @@ export default function AdminShippingPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Rebook Shipment on BharatShip Modal */}
+      {rebookTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !rebookingShipmentId && setRebookTarget(null)}
+        >
+          <form
+            onSubmit={handleConfirmRebookShipment}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">
+                  Admin Rebook • New AWB
+                </p>
+                <h3 className="text-base font-extrabold text-navy flex items-center gap-2 mt-0.5">
+                  <RotateCcw className="w-4 h-4 text-amber-600" />
+                  {rebookTarget.shipmentNumber}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {rebookTarget.shop?.name || 'Boutique'} • Current Status: {rebookTarget.status}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(rebookingShipmentId)}
+                onClick={() => setRebookTarget(null)}
+                className="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:text-navy cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-950">
+              BharatShip par fresh <span className="font-mono font-bold">-R</span> reference ke
+              saath naya order &amp; AWB create hoga (Seller se dubara confirm ki zarurat nahi).
+              {rebookTarget.awbCode ? ` Old AWB: ${rebookTarget.awbCode}` : ''}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRebookExpress('surface')}
+                  className={`py-2 px-3 rounded-xl border font-bold cursor-pointer ${
+                    rebookExpress === 'surface'
+                      ? 'bg-navy text-white border-navy'
+                      : 'bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  Surface
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRebookExpress('air')}
+                  className={`py-2 px-3 rounded-xl border font-bold cursor-pointer ${
+                    rebookExpress === 'air'
+                      ? 'bg-navy text-white border-navy'
+                      : 'bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  Air (Express)
+                </button>
+              </div>
+
+              <input
+                type="text"
+                value={rebookCourierCode}
+                onChange={(e) => setRebookCourierCode(e.target.value)}
+                placeholder="Preferred Courier Code (Optional)"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-navy"
+              />
+
+              <input
+                type="text"
+                value={rebookReason}
+                onChange={(e) => setRebookReason(e.target.value)}
+                placeholder="Reason / Note"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-navy"
+              />
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(rebookingShipmentId)}
+                onClick={() => setRebookTarget(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(rebookingShipmentId)}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs cursor-pointer disabled:opacity-60"
+              >
+                {rebookingShipmentId ? 'Creating New AWB...' : 'Confirm & Book New AWB'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

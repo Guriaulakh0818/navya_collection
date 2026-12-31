@@ -115,6 +115,49 @@ function getValidShippingStatus(status: string, explicitShippingStatus?: string)
 }
 
 /**
+ * Automatically ensures a Shipment row exists and dispatches to BharatShip when a seller confirms/packs
+ * an order for the first time (if not already booked on BharatShip or cancelled).
+ */
+async function autoDispatchBharatShipOnSellerAction(params: {
+  vendorOrderId?: string | null;
+  masterOrderId?: string | null;
+  existingShipment?: any;
+}) {
+  try {
+    let targetShipment = params.existingShipment || null;
+
+    if (!targetShipment && params.vendorOrderId) {
+      targetShipment = await prisma.shipment.findFirst({
+        where: { vendorOrderId: params.vendorOrderId },
+      });
+    }
+
+    if (!targetShipment && params.masterOrderId) {
+      await MultiSellerShipmentService.createShipmentsForOrder(params.masterOrderId).catch(
+        () => [],
+      );
+      targetShipment = params.vendorOrderId
+        ? await prisma.shipment.findFirst({ where: { vendorOrderId: params.vendorOrderId } })
+        : await prisma.shipment.findFirst({ where: { masterOrderId: params.masterOrderId } });
+    }
+
+    if (!targetShipment) return;
+    if (['CANCELLED', 'DELIVERED', 'RTO_DELIVERED'].includes(String(targetShipment.status))) {
+      return;
+    }
+    if (targetShipment.bharatshipOrderId || targetShipment.awbCode) {
+      return;
+    }
+
+    MultiSellerShipmentService.autoFulfillShipment(targetShipment.id).catch((err) => {
+      console.warn('[SELLER_CONFIRM_AUTO_BHARATSHIP_WARN]', err?.message || err);
+    });
+  } catch (err: any) {
+    console.warn('[SELLER_CONFIRM_SHIPMENT_INIT_WARN]', err?.message || err);
+  }
+}
+
+/**
  * GET /api/v1/seller/orders
  * Returns Vendor Orders & Shipments belonging to the authenticated seller's shop.
  */
@@ -654,6 +697,13 @@ export async function PATCH(request: NextRequest) {
           .catch(() => {});
       }
 
+      // Automate BharatShip booking if not yet dispatched
+      await autoDispatchBharatShipOnSellerAction({
+        vendorOrderId: vendorOrder.id,
+        masterOrderId: vendorOrder.masterOrderId,
+        existingShipment: shipment,
+      });
+
       return NextResponse.json({
         success: true,
         message: `Shipping date saved for ${parsedDate.toLocaleDateString('en-IN')}. Synced with Admin & Logistics.`,
@@ -788,6 +838,15 @@ export async function PATCH(request: NextRequest) {
         courierName: courierName || shipment.courierName,
       }).catch((err) => console.warn('[SELLER_STATUS_EMAIL_ERR]', err));
 
+      // Automatically dispatch to BharatShip when seller confirms/packs an unbooked order
+      if (['CONFIRMED', 'PROCESSING', 'PACKED'].includes(String(validOrderStatus))) {
+        await autoDispatchBharatShipOnSellerAction({
+          vendorOrderId: vendorOrder?.id,
+          masterOrderId: shipment.masterOrderId,
+          existingShipment: updatedShipment,
+        });
+      }
+
       return NextResponse.json({
         success: true,
         message: `Order status updated to ${validOrderStatus}.`,
@@ -852,6 +911,14 @@ export async function PATCH(request: NextRequest) {
             console.warn('[SELLER_STATUS_LOYALTY_ERR]', err);
           });
         }
+      }
+
+      // Automatically create shipment & dispatch to BharatShip when seller confirms/packs
+      if (['CONFIRMED', 'PROCESSING'].includes(String(validOrderStatus))) {
+        await autoDispatchBharatShipOnSellerAction({
+          vendorOrderId: vendorOrder.id,
+          masterOrderId: vendorOrder.masterOrderId,
+        });
       }
 
       return NextResponse.json({

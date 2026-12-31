@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { extractSupersededBharatShipRefs } from '@/backend/services/shipping/bharatship-order.service';
 import { normalizeBharatShipStatus } from '@/backend/services/shipping/bharatship-tracking.service';
 import { ReverseShipmentService } from '@/backend/services/shipping/reverse-shipment.service';
 import {
@@ -57,6 +58,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const strippedRebookBase = parsed.clientOrderId
+      ? parsed.clientOrderId.replace(/-R\d+$/i, '')
+      : null;
+
     const shipment = await prisma.shipment.findFirst({
       where: {
         OR: [
@@ -66,11 +71,20 @@ export async function POST(req: NextRequest) {
                 { shipmentNumber: parsed.clientOrderId },
                 { bharatshipOrderId: parsed.clientOrderId },
                 { id: parsed.clientOrderId },
+                ...(strippedRebookBase && strippedRebookBase !== parsed.clientOrderId
+                  ? [{ shipmentNumber: strippedRebookBase }]
+                  : []),
               ]
             : []),
         ],
       },
-      select: { id: true, shipmentNumber: true },
+      select: {
+        id: true,
+        shipmentNumber: true,
+        awbCode: true,
+        bharatshipOrderId: true,
+        bharatshipResponse: true,
+      },
     });
 
     if (!shipment) {
@@ -138,6 +152,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         message: 'Shipment not found for BharatShip callback identifier.',
+      });
+    }
+
+    // Guard against delayed callbacks from an earlier BharatShip order/AWB superseded by Admin Rebook
+    const rebookRefs = extractSupersededBharatShipRefs(shipment.bharatshipResponse);
+    const isSupersededAwb = Boolean(
+      parsed.awb &&
+      parsed.awb !== shipment.awbCode &&
+      rebookRefs.supersededAwbs.includes(parsed.awb),
+    );
+    const isSupersededClientOrder = Boolean(
+      rebookRefs.rebookClientOrderId &&
+      parsed.clientOrderId &&
+      parsed.clientOrderId !== rebookRefs.rebookClientOrderId &&
+      parsed.clientOrderId !== shipment.bharatshipOrderId &&
+      rebookRefs.supersededClientOrderIds.includes(parsed.clientOrderId) &&
+      (!parsed.awb || parsed.awb !== shipment.awbCode),
+    );
+
+    if (isSupersededAwb || isSupersededClientOrder) {
+      return NextResponse.json({
+        success: true,
+        ignored: true,
+        message: 'Ignored stale webhook event for superseded/cancelled BharatShip attempt.',
       });
     }
 

@@ -9,6 +9,7 @@ import { LOGISTICS_PROVIDER_CONFIG } from '@/shared/config/logistics-provider';
 import {
   BharatShipOrderService,
   type BharatShipCreateOrderOptions,
+  type BharatShipRebookOptions,
 } from './bharatship-order.service';
 import { SHIPROCKET_CONSTANTS } from './constants';
 import { ShiprocketLogger } from './logger';
@@ -687,6 +688,13 @@ export class MultiSellerShipmentService {
     options?: BharatShipCreateOrderOptions,
   ) {
     return BharatShipOrderService.createOrderForShipment(shipmentId, options);
+  }
+
+  /**
+   * Admin rebook/reorder a cancelled or failed shipment on BharatShip with a new AWB.
+   */
+  static async rebookShipmentOnBharatShip(shipmentId: string, options?: BharatShipRebookOptions) {
+    return BharatShipOrderService.rebookOrderForShipment(shipmentId, options);
   }
 
   /**
