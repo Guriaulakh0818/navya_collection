@@ -30,6 +30,24 @@ export async function POST(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
+    const body = await request
+      .clone()
+      .json()
+      .catch(() => ({}));
+    const isConfirmed =
+      searchParams.get('confirm') === 'true' || body?.confirm === true || isSecretAuthorized;
+
+    if (!isConfirmed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            'Seed catalog sync requires explicit confirmation (?confirm=true) and will never resurrect deleted products.',
+        },
+        { status: 400 },
+      );
+    }
+
     const offsetParam = searchParams.get('offset');
     const limitParam = searchParams.get('limit');
     const offset = offsetParam ? Math.max(0, parseInt(offsetParam, 10)) : 0;
@@ -138,15 +156,8 @@ export async function POST(request: NextRequest) {
 
           let activeShopId = s.id;
           if (existingShop) {
+            // Preserve live or soft-deleted shop state; never overwrite or un-delete existing shops
             activeShopId = existingShop.id;
-            await prisma.shop.update({
-              where: { id: existingShop.id },
-              data: {
-                ...shopData,
-                // Only assign ownerId if existingShop didn't have one
-                ...(existingShop.ownerId ? {} : { ownerId: resolvedOwnerId }),
-              },
-            });
           } else {
             const created = await prisma.shop.create({
               data: {
@@ -156,10 +167,10 @@ export async function POST(request: NextRequest) {
               },
             });
             activeShopId = created.id;
+            shopsSynced++;
           }
           shopIdMap.set(s.id, activeShopId);
           shopIdMap.set(s.slug, activeShopId);
-          shopsSynced++;
         } catch (sErr: any) {
           console.warn(`[Shop Sync] Warning for ${s.slug}:`, sErr.message);
         }
@@ -198,9 +209,9 @@ export async function POST(request: NextRequest) {
     const totalSeedProducts = catalogSeed.products.length;
     const productsToSync = catalogSeed.products.slice(offset, offset + limit);
 
-    // Preload existing products for fast memory check
+    // Preload ALL existing products (including soft-deleted ones!) so deleted/existing products are never resurrected or overwritten
     const existingProducts = await prisma.product.findMany({
-      select: { id: true, slug: true, sku: true },
+      select: { id: true, slug: true, sku: true, deletedAt: true },
     });
     const prodById = new Map<string, string>();
     const prodBySlug = new Map<string, string>();
@@ -246,6 +257,12 @@ export async function POST(request: NextRequest) {
         prodById.get(p.id) ||
         (p.slug ? prodBySlug.get(p.slug) : undefined) ||
         (p.sku ? prodBySku.get(p.sku) : undefined);
+
+      // Strictly skip any product already present in DB (whether active or soft-deleted)
+      // so deleted products NEVER come back and live prices/titles/stock NEVER get overwritten.
+      if (existingId) {
+        continue;
+      }
 
       let assignedShopId = p.shopId ? shopIdMap.get(p.shopId) : null;
       if (!assignedShopId) {
@@ -423,76 +440,48 @@ export async function POST(request: NextRequest) {
       };
 
       let activeProdId = p.id;
-      if (existingId) {
-        activeProdId = existingId;
-        try {
-          await prisma.product.update({
-            where: { id: existingId },
-            data: prodData,
-          });
-        } catch {
-          await prisma.product.update({
-            where: { id: existingId },
-            data: coreProdData,
-          });
-        }
-      } else {
-        try {
-          const created = await prisma.product.create({
-            data: {
-              id: p.id,
-              ...prodData,
-            },
-          });
-          activeProdId = created.id;
-        } catch {
-          const created = await prisma.product.create({
-            data: {
-              id: p.id,
-              ...coreProdData,
-            },
-          });
-          activeProdId = created.id;
-        }
-        prodById.set(activeProdId, activeProdId);
+      try {
+        const created = await prisma.product.create({
+          data: {
+            id: p.id,
+            ...prodData,
+          },
+        });
+        activeProdId = created.id;
+      } catch {
+        const created = await prisma.product.create({
+          data: {
+            id: p.id,
+            ...coreProdData,
+          },
+        });
+        activeProdId = created.id;
       }
+      prodById.set(activeProdId, activeProdId);
       productsSynced++;
 
-      // Images
+      // Images (skip if image already exists)
       if (p.images && p.images.length > 0) {
         for (const img of p.images) {
           const isExisting =
             imgById.has(img.id) || imgByUrlAndProd.has(`${activeProdId}_${img.imageUrl}`);
+          if (isExisting) continue;
 
           try {
-            if (isExisting) {
-              await prisma.productImage.updateMany({
-                where: {
-                  OR: [{ id: img.id }, { imageUrl: img.imageUrl, productId: activeProdId }],
-                },
-                data: {
-                  imageUrl: img.imageUrl,
-                  secureUrl: img.secureUrl,
-                  isPrimary: img.isPrimary || false,
-                  deletedAt: null,
-                },
-              });
-            } else {
-              await prisma.productImage.create({
-                data: {
-                  id: img.id,
-                  productId: activeProdId,
-                  imageUrl: img.imageUrl,
-                  secureUrl: img.secureUrl,
-                  cloudinaryPublicId: img.cloudinaryPublicId,
-                  altText: img.altText,
-                  sortOrder: img.sortOrder || 0,
-                  isPrimary: img.isPrimary || false,
-                },
-              });
-              imgById.add(img.id);
-              imgByUrlAndProd.add(`${activeProdId}_${img.imageUrl}`);
-            }
+            await prisma.productImage.create({
+              data: {
+                id: img.id,
+                productId: activeProdId,
+                imageUrl: img.imageUrl,
+                secureUrl: img.secureUrl,
+                cloudinaryPublicId: img.cloudinaryPublicId,
+                altText: img.altText,
+                sortOrder: img.sortOrder || 0,
+                isPrimary: img.isPrimary || false,
+              },
+            });
+            imgById.add(img.id);
+            imgByUrlAndProd.add(`${activeProdId}_${img.imageUrl}`);
             imagesSynced++;
           } catch (imgErr: any) {
             console.warn(`[Image Sync] Warning for ${img.imageUrl}:`, imgErr.message);
@@ -557,10 +546,11 @@ export async function POST(request: NextRequest) {
     const hasMore = offset + limit < totalSeedProducts;
     const nextOffset = hasMore ? offset + limit : null;
 
-    // 4. On final batch, heal all live database products to guarantee department isolation
-    if (!hasMore) {
+    // 4. On final batch, heal newly synced active products (never mutate DB if nothing new was inserted)
+    if (!hasMore && productsSynced > 0) {
       try {
         const allLiveProducts = await prisma.product.findMany({
+          where: { deletedAt: null },
           select: { id: true, name: true, slug: true, gender: true, categoryId: true },
         });
 

@@ -70,7 +70,6 @@ export default function AdminCategoriesPage() {
   const [parentId, setParentId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSyncingTaxonomy, setIsSyncingTaxonomy] = useState(false);
-  const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
 
   const { toast } = useToast();
 
@@ -89,24 +88,6 @@ export default function AdminCategoriesPage() {
       toast(err.message || 'Failed to sync categories.', 'error');
     } finally {
       setIsSyncingTaxonomy(false);
-    }
-  };
-
-  const handleSyncCatalog = async () => {
-    setIsSyncingCatalog(true);
-    try {
-      const res = await fetch('/api/v1/admin/catalog/sync', { method: 'POST' });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.success) {
-        toast(data.message || 'Shops and products synced to live DB!', 'success');
-        fetchCategories();
-      } else {
-        toast(data?.message || 'Failed to sync catalog.', 'error');
-      }
-    } catch (err: any) {
-      toast(err.message || 'Failed to sync catalog.', 'error');
-    } finally {
-      setIsSyncingCatalog(false);
     }
   };
 
@@ -274,17 +255,6 @@ export default function AdminCategoriesPage() {
                 className={`h-4 w-4 text-navy ${isSyncingTaxonomy ? 'animate-spin' : ''}`}
               />
               {isSyncingTaxonomy ? 'Syncing 218 Categories...' : 'Sync Category Taxonomy (218)'}
-            </Button>
-
-            <Button
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 gap-2 cursor-pointer shadow-md disabled:opacity-50"
-              onClick={handleSyncCatalog}
-              disabled={isSyncingCatalog}
-            >
-              <RefreshCw
-                className={`h-4 w-4 text-white ${isSyncingCatalog ? 'animate-spin' : ''}`}
-              />
-              {isSyncingCatalog ? 'Pushing Catalog...' : 'Push Shops & Products to DB'}
             </Button>
 
             <Button
