@@ -2,17 +2,19 @@
 
 import {
   Building2,
-  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Search,
-  ShieldAlert,
   ShieldCheck,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useAdminAuthStore } from '@/stores';
 
 interface UserData {
   id: string;
@@ -36,6 +38,14 @@ export default function AdminUsersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState<string>('50');
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 50,
+    total: 0,
+    totalPages: 1,
+  });
 
   useEffect(() => {
     async function loadUsers() {
@@ -44,14 +54,27 @@ export default function AdminUsersPage() {
         const url = new URL('/api/v1/admin/users', window.location.origin);
         if (search) url.searchParams.set('search', search);
         if (roleFilter !== 'ALL') url.searchParams.set('role', roleFilter);
+        url.searchParams.set('page', String(page));
+        url.searchParams.set('limit', limit);
 
-        const res = await fetch(url.toString());
+        const token = useAdminAuthStore.getState().token;
+        const headers: Record<string, string> = {};
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetch(url.toString(), {
+          headers,
+          cache: 'no-store',
+          credentials: 'include',
+        });
         const json = await res.json().catch(() => null);
         if (res.ok && json?.success && json?.data) {
           setUsers(json.data.users || []);
           setStats(
             json.data.stats || { totalUsers: 0, customerCount: 0, sellerCount: 0, adminCount: 0 },
           );
+          if (json.data.pagination) {
+            setPagination(json.data.pagination);
+          }
         }
       } catch (err) {
         console.error('Failed to load admin users:', err);
@@ -60,7 +83,7 @@ export default function AdminUsersPage() {
       }
     }
     loadUsers();
-  }, [search, roleFilter]);
+  }, [search, roleFilter, page, limit]);
 
   return (
     <div className="space-y-6 font-sans">
@@ -145,23 +168,50 @@ export default function AdminUsersPage() {
             <Input
               placeholder="Search by name, email, or mobile..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="pl-10 rounded-xl text-xs bg-slate-50 border-slate-200 focus:bg-white focus:border-orange font-semibold"
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-bold text-slate-600">Filter Role:</span>
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none"
-            >
-              <option value="ALL">All Roles ({stats.totalUsers})</option>
-              <option value="USER">Customers ({stats.customerCount})</option>
-              <option value="SELLER">Sellers ({stats.sellerCount})</option>
-              <option value="ADMIN">Admins ({stats.adminCount})</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">Per Page:</span>
+              <select
+                value={limit}
+                onChange={(e) => {
+                  setLimit(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Users per page"
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none"
+              >
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="250">250</option>
+                <option value="ALL">All ({stats.totalUsers})</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-600">Filter Role:</span>
+              <select
+                value={roleFilter}
+                onChange={(e) => {
+                  setRoleFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter users by role"
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-navy focus:outline-none"
+              >
+                <option value="ALL">All Roles ({stats.totalUsers})</option>
+                <option value="USER">Customers ({stats.customerCount})</option>
+                <option value="SELLER">Sellers ({stats.sellerCount})</option>
+                <option value="ADMIN">Admins ({stats.adminCount})</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -250,6 +300,58 @@ export default function AdminUsersPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination Controls */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-slate-600">
+          <div className="font-medium">
+            {pagination.total > 0 ? (
+              <>
+                Showing{' '}
+                <span className="font-extrabold text-navy">
+                  {(pagination.page - 1) * pagination.limit + 1}
+                </span>
+                {' – '}
+                <span className="font-extrabold text-navy">
+                  {Math.min(pagination.page * pagination.limit, pagination.total)}
+                </span>{' '}
+                of <span className="font-extrabold text-navy">{pagination.total}</span> registered
+                user(s)
+              </>
+            ) : (
+              '0 registered users found'
+            )}
+          </div>
+
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page <= 1 || isLoading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-xl text-xs font-bold cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 mr-1" />
+                Previous
+              </Button>
+              <span className="px-3 py-1 rounded-lg bg-slate-100 text-navy font-bold font-mono">
+                Page {pagination.page} / {pagination.totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={page >= pagination.totalPages || isLoading}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                className="rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Next
+                <ChevronRight className="w-3.5 h-3.5 ml-1" />
+              </Button>
+            </div>
+          )}
         </div>
       </Card>
     </div>
