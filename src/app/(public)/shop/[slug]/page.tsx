@@ -11,7 +11,7 @@ import { getSellerDeliveryScope, isShopGstRegistered } from '@/shared/utils/gst-
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 import { expandProductsForStorefront } from '@/shared/utils/product-showcase';
 
-export const revalidate = 1800; // Incremental Static Revalidation (ISR) every 30 minutes
+export const revalidate = 7200; // Incremental Static Revalidation (ISR) every 2 hours (invalidated on mutation)
 export const dynamicParams = true;
 
 export async function generateStaticParams() {

@@ -481,7 +481,7 @@ const getCachedRawCatalog = unstable_cache(
   },
   ['marketplace-catalog-raw-v6'],
   {
-    revalidate: 1800,
+    revalidate: 7200,
     tags: ['marketplace-catalog', 'products', 'shops'],
   },
 );

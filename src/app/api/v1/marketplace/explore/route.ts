@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { queryMarketplaceExplorePage } from '@/frontend/features/marketplace/services/marketplace-data';
 
-export const revalidate = 1800;
+export const revalidate = 7200;
 
 export async function GET(request: Request) {
   try {
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
+          'Cache-Control': 'public, max-age=60, s-maxage=7200, stale-while-revalidate=14400',
         },
       },
     );

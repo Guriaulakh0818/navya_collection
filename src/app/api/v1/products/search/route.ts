@@ -1,7 +1,23 @@
+import { unstable_cache } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { productSearchQuerySchema } from '@/features/search/schemas/search.schema';
 import { SearchService } from '@/features/search/services/search.service';
+
+export const revalidate = 900;
+
+const getCachedProductSearch = unstable_cache(
+  async (paramsJson: string) => {
+    const params = JSON.parse(paramsJson);
+    const res = await SearchService.searchProducts(params);
+    return JSON.parse(JSON.stringify(res));
+  },
+  ['products-search-api-v1'],
+  {
+    revalidate: 900,
+    tags: ['marketplace-search', 'products', 'categories'],
+  },
+);
 
 /**
  * GET /api/v1/products/search
@@ -26,7 +42,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const result = await SearchService.searchProducts(validation.data);
+    const result =
+      process.env.NODE_ENV === 'test'
+        ? await SearchService.searchProducts(validation.data)
+        : await getCachedProductSearch(JSON.stringify(validation.data));
 
     return NextResponse.json(
       {
@@ -35,7 +54,12 @@ export async function GET(request: NextRequest) {
         data: result.data,
         meta: result.meta,
       },
-      { status: result.statusCode },
+      {
+        status: result.statusCode,
+        headers: {
+          'Cache-Control': 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600',
+        },
+      },
     );
   } catch (error: any) {
     return NextResponse.json(

@@ -1,12 +1,28 @@
+import { unstable_cache } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { MarketplaceSearchService } from '@/backend/services/marketplace-search.service';
+
+export const revalidate = 900;
+
+const getCachedSearchResults = unstable_cache(
+  async (paramsJson: string) => {
+    const params = JSON.parse(paramsJson);
+    const res = await MarketplaceSearchService.search(params);
+    return JSON.parse(JSON.stringify(res));
+  },
+  ['marketplace-search-results-v1'],
+  {
+    revalidate: 900,
+    tags: ['marketplace-search', 'marketplace-catalog', 'products', 'shops', 'categories'],
+  },
+);
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
 
-    const q = searchParams.get('q') || '';
+    const q = (searchParams.get('q') || '').trim();
     const type = (searchParams.get('type') || 'all') as any;
     const category = searchParams.get('category') || undefined;
     const shopId = searchParams.get('shopId') || undefined;
@@ -20,8 +36,8 @@ export async function GET(request: NextRequest) {
       Math.max(1, parseInt(searchParams.get('limit') || '160', 10) || 160),
     );
 
-    const result = await MarketplaceSearchService.search({
-      q,
+    const searchPayload = {
+      q: q.toLowerCase(),
       type,
       category,
       shopId,
@@ -31,12 +47,24 @@ export async function GET(request: NextRequest) {
       sort,
       page,
       limit,
-    });
+    };
 
-    return NextResponse.json({
-      success: true,
-      data: result,
-    });
+    const result =
+      process.env.NODE_ENV === 'test'
+        ? await MarketplaceSearchService.search(searchPayload)
+        : await getCachedSearchResults(JSON.stringify(searchPayload));
+
+    return NextResponse.json(
+      {
+        success: true,
+        data: result,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600',
+        },
+      },
+    );
   } catch (error: any) {
     console.error('❌ GET Marketplace Search Error:', error);
     return NextResponse.json(

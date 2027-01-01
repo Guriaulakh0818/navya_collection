@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache';
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
@@ -8,17 +9,10 @@ import {
 } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
-export const revalidate = 1800; // 30 minutes Edge CDN cache
+export const revalidate = 7200; // 2 hours Edge CDN & Data Cache
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const customerState = (
-      searchParams.get('customerState') ||
-      searchParams.get('state') ||
-      ''
-    ).trim();
-    // Execute all 7 queries concurrently via Promise.all for sub-60ms database response
+const getCachedMarketplaceHomeApiRaw = unstable_cache(
+  async () => {
     const [
       featuredShops,
       recentShops,
@@ -228,6 +222,44 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    return JSON.parse(
+      JSON.stringify({
+        featuredShops,
+        recentShops,
+        trendingProducts,
+        newArrivals,
+        bestSellers,
+        categories,
+        coupons,
+      }),
+    );
+  },
+  ['marketplace-home-api-raw-v1'],
+  {
+    revalidate: 7200,
+    tags: ['marketplace-home', 'marketplace-catalog', 'products', 'shops', 'categories'],
+  },
+);
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const customerState = (
+      searchParams.get('customerState') ||
+      searchParams.get('state') ||
+      ''
+    ).trim();
+
+    const {
+      featuredShops,
+      recentShops,
+      trendingProducts,
+      newArrivals,
+      bestSellers,
+      categories,
+      coupons,
+    } = await getCachedMarketplaceHomeApiRaw();
+
     const sanitizeShopCompliance = (s: any) => ({
       ...s,
       gstin: undefined,
@@ -260,19 +292,21 @@ export async function GET(request: Request) {
       !customerState || !shop || canSellerDeliverToState(shop, customerState).allowed;
 
     const diversifiedTrending = diversifyProductOrder(
-      (trendingProducts || []).filter((p) => matchesState(p.shop)).map(filterAndSanitizeProduct),
+      (trendingProducts || [])
+        .filter((p: any) => matchesState(p.shop))
+        .map(filterAndSanitizeProduct),
       { limit: 8 },
     );
     const trendingIds = diversifiedTrending.map((p: any) => String(p.id));
 
     const diversifiedNewArrivals = diversifyProductOrder(
-      (newArrivals || []).filter((p) => matchesState(p.shop)).map(filterAndSanitizeProduct),
+      (newArrivals || []).filter((p: any) => matchesState(p.shop)).map(filterAndSanitizeProduct),
       { limit: 12, preferDistinctFromIds: trendingIds },
     );
     const seenIds = [...trendingIds, ...diversifiedNewArrivals.map((p: any) => String(p.id))];
 
     const diversifiedBestSellers = diversifyProductOrder(
-      (bestSellers || []).filter((p) => matchesState(p.shop)).map(filterAndSanitizeProduct),
+      (bestSellers || []).filter((p: any) => matchesState(p.shop)).map(filterAndSanitizeProduct),
       { limit: 12, preferDistinctFromIds: seenIds },
     );
 
@@ -291,7 +325,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
+          'Cache-Control': 'public, max-age=60, s-maxage=7200, stale-while-revalidate=14400',
         },
       },
     );

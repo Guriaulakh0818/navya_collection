@@ -39,7 +39,7 @@ const getCachedAllCategoryNodes = unstable_cache(
     });
   },
   ['all-category-nodes-v1'],
-  { revalidate: 300, tags: ['categories'] },
+  { revalidate: 7200, tags: ['categories'] },
 );
 
 async function getDescendantCategoryIds(
@@ -1057,7 +1057,7 @@ const getCachedCategoryPageData = unstable_cache(
     return { dbCategory, category, products: diversifiedProducts };
   },
   ['category-page-data-v4'],
-  { revalidate: 3600, tags: ['products', 'categories'] },
+  { revalidate: 7200, tags: ['products', 'categories'] },
 );
 
 export const getCategoryResolvedData = cache(async (cleanSlug: string) => {

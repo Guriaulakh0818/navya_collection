@@ -348,7 +348,7 @@ const getCachedBasePoolInner = unstable_cache(
   fetchBaseProductsPoolRaw,
   ['marketplace-base-products-v1'],
   {
-    revalidate: 1800, // 30 minutes (invalidated on-demand via revalidateMarketplaceCatalog)
+    revalidate: 7200, // 2 hours (invalidated on-demand via revalidateMarketplaceCatalog)
     tags: ['marketplace-explore', 'products', 'shops'],
   },
 );
@@ -409,7 +409,7 @@ const getCachedMarketplaceHomeData = unstable_cache(
   fetchMarketplaceHomeData,
   ['marketplace-home-data-v3'],
   {
-    revalidate: 1800, // 30 minutes (invalidated on-demand via revalidateMarketplaceCatalog)
+    revalidate: 7200, // 2 hours (invalidated on-demand via revalidateMarketplaceCatalog)
     tags: ['marketplace-home', 'marketplace-explore', 'products', 'shops'],
   },
 );

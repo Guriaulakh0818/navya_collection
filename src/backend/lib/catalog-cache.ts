@@ -7,7 +7,10 @@ export async function revalidateMarketplaceCatalog(shopSlug?: string | null) {
     revalidateTag('marketplace-catalog');
     revalidateTag('marketplace-home');
     revalidateTag('marketplace-explore');
+    revalidateTag('marketplace-search');
     revalidateTag('products');
+    revalidateTag('shops');
+    revalidateTag('categories');
     revalidatePath('/');
     revalidatePath('/shop');
     revalidatePath('/sitemap.xml');
