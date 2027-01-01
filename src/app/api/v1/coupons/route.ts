@@ -1,8 +1,15 @@
+import { unstable_cache } from 'next/cache';
 import { NextResponse } from 'next/server';
 
 import { CouponService } from '@/features/coupons/services/coupon.service';
 
 export const dynamic = 'force-dynamic';
+
+const getCachedActiveCoupons = unstable_cache(
+  async () => CouponService.getActiveCoupons(),
+  ['public-active-coupons'],
+  { revalidate: 1800, tags: ['coupons'] },
+);
 
 /**
  * GET /api/v1/coupons
@@ -10,11 +17,14 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   try {
-    const response = await CouponService.getActiveCoupons();
+    const response =
+      process.env.NODE_ENV === 'test'
+        ? await CouponService.getActiveCoupons()
+        : await getCachedActiveCoupons();
     return NextResponse.json(response, {
       status: response.statusCode,
       headers: {
-        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
+        'Cache-Control': 'public, max-age=60, s-maxage=1800, stale-while-revalidate=3600',
       },
     });
   } catch (error: any) {

@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
@@ -6,6 +7,17 @@ import {
 } from '@/features/categories/schemas/category.schema';
 import { CategoryService } from '@/features/categories/services/category.service';
 import { getCurrentUser } from '@/lib/auth-guards';
+
+export const dynamic = 'force-dynamic';
+
+const getCachedCategoriesQuery = unstable_cache(
+  async (paramsJson: string) => {
+    const res = await CategoryService.getCategories(JSON.parse(paramsJson));
+    return JSON.parse(JSON.stringify(res));
+  },
+  ['categories-list-api-v1'],
+  { revalidate: 7200, tags: ['categories', 'marketplace-catalog'] },
+);
 
 /**
  * GET /api/v1/categories
@@ -30,7 +42,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const result = await CategoryService.getCategories(validation.data);
+    const result =
+      process.env.NODE_ENV === 'test'
+        ? await CategoryService.getCategories(validation.data)
+        : await getCachedCategoriesQuery(JSON.stringify(validation.data));
 
     return NextResponse.json(
       {
@@ -39,7 +54,12 @@ export async function GET(request: NextRequest) {
         data: result.data,
         meta: result.meta,
       },
-      { status: result.statusCode },
+      {
+        status: result.statusCode,
+        headers: {
+          'Cache-Control': 'public, max-age=60, s-maxage=7200, stale-while-revalidate=14400',
+        },
+      },
     );
   } catch (error: any) {
     return NextResponse.json(

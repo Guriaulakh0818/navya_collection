@@ -1,7 +1,19 @@
+import { unstable_cache } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { productFilterQuerySchema } from '@/features/filters/schemas/filter.schema';
 import { FilterService } from '@/features/filters/services/filter.service';
+
+export const dynamic = 'force-dynamic';
+
+const getCachedFilteredProducts = unstable_cache(
+  async (paramsJson: string) => {
+    const res = await FilterService.filterProducts(JSON.parse(paramsJson));
+    return JSON.parse(JSON.stringify(res));
+  },
+  ['products-filter-api-v1'],
+  { revalidate: 900, tags: ['marketplace-catalog', 'products', 'categories'] },
+);
 
 /**
  * GET /api/v1/products/filter
@@ -26,7 +38,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const result = await FilterService.filterProducts(validation.data);
+    const result =
+      process.env.NODE_ENV === 'test'
+        ? await FilterService.filterProducts(validation.data)
+        : await getCachedFilteredProducts(JSON.stringify(validation.data));
 
     return NextResponse.json(
       {
@@ -35,7 +50,12 @@ export async function GET(request: NextRequest) {
         data: result.data,
         meta: result.meta,
       },
-      { status: result.statusCode },
+      {
+        status: result.statusCode,
+        headers: {
+          'Cache-Control': 'public, max-age=60, s-maxage=900, stale-while-revalidate=3600',
+        },
+      },
     );
   } catch (error: any) {
     return NextResponse.json(

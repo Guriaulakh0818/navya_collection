@@ -1,3 +1,5 @@
+import { revalidateTag } from 'next/cache';
+
 import { AdminRewardsService } from '@/backend/services/admin-rewards.service';
 import { CommissionService } from '@/backend/services/commission.service';
 import { ReferralService } from '@/backend/services/referral.service';
@@ -794,6 +796,7 @@ export class CouponService {
       }
 
       const created = await CouponRepository.create(input);
+      CouponService.revalidateCouponsCache();
       return {
         success: true,
         message: 'Coupon created successfully.',
@@ -836,6 +839,7 @@ export class CouponService {
       }
 
       const updated = await CouponRepository.update(id, input);
+      CouponService.revalidateCouponsCache();
       return {
         success: true,
         message: 'Coupon updated successfully.',
@@ -867,6 +871,7 @@ export class CouponService {
       }
 
       await CouponRepository.softDelete(id);
+      CouponService.revalidateCouponsCache();
       return {
         success: true,
         message: 'Coupon deleted successfully.',
@@ -879,6 +884,18 @@ export class CouponService {
         message: 'Failed to delete coupon.',
         statusCode: 500,
       };
+    }
+  }
+
+  /**
+   * Invalidates cached public coupons cleanly outside test environments.
+   */
+  private static revalidateCouponsCache() {
+    if (process.env.NODE_ENV === 'test') return;
+    try {
+      revalidateTag('coupons');
+    } catch {
+      // Safe no-op when invoked outside Next.js request/cache context
     }
   }
 }

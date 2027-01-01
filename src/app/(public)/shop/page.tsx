@@ -58,7 +58,7 @@ export const metadata: Metadata = {
 
 export default async function MarketplaceShopsCatalogPage() {
   const [catalog, serverNow] = await Promise.all([
-    fetchPublicStoreCatalog(),
+    fetchPublicStoreCatalog('', { compactCards: true }),
     Promise.resolve(Date.now()),
   ]);
 

@@ -20,7 +20,7 @@ import { BLOG_POSTS } from '@/shared/config/blog-posts';
  * - Approved Verified Boutique Storefronts (status === 'APPROVED', deletedAt: null)
  * - Active Public Marketplace Products (status === 'active', deletedAt: null)
  */
-export const revalidate = 21600; // Cache sitemap for 6 hours to prevent repeated crawler DB egress
+export const revalidate = 43200; // Cache sitemap for 12 hours (invalidated on catalog mutations) to prevent repeated crawler DB egress
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://jiivaakart.com').replace(/\/+$/, '');

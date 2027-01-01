@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { MarketplaceSearchService } from '@/backend/services/marketplace-search.service';
 
-export const revalidate = 900;
+export const dynamic = 'force-dynamic';
 
 const getCachedSearchSuggestions = unstable_cache(
   async (normalizedQuery: string) => {

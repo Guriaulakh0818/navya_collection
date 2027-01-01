@@ -9,7 +9,7 @@ import {
 } from '@/shared/utils/gst-eligibility';
 import { diversifyProductOrder } from '@/shared/utils/product-diversifier';
 
-export const revalidate = 7200; // 2 hours Edge CDN & Data Cache
+export const dynamic = 'force-dynamic'; // Cached via unstable_cache + Edge CDN s-maxage=7200
 
 const getCachedMarketplaceHomeApiRaw = unstable_cache(
   async () => {

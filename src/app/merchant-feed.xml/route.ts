@@ -1,10 +1,11 @@
+import { unstable_cache } from 'next/cache';
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
 import { resolveAndEnrichProductDetails } from '@/shared/utils/product-metadata-enrichment';
 import { normalizeVariantImages } from '@/shared/utils/variant-images';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 7200;
 export const maxDuration = 30;
 
 function escapeXml(value: string): string {
@@ -91,8 +92,8 @@ function inferGmcAgeGroup(
   return 'adult';
 }
 
-export async function GET() {
-  try {
+const getCachedMerchantFeedXml = unstable_cache(
+  async (): Promise<string> => {
     const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://jiivaakart.com').replace(
       /\/+$/,
       '',
@@ -258,11 +259,24 @@ ${itemsXml}
   </channel>
 </rss>`;
 
+    return xml;
+  },
+  ['google-merchant-feed-xml-v1'],
+  {
+    revalidate: 7200,
+    tags: ['marketplace-catalog', 'products', 'shops'],
+  },
+);
+
+export async function GET() {
+  try {
+    const xml = await getCachedMerchantFeedXml();
+
     return new NextResponse(xml, {
       status: 200,
       headers: {
         'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
+        'Cache-Control': 'public, max-age=300, s-maxage=7200, stale-while-revalidate=14400',
       },
     });
   } catch (error) {

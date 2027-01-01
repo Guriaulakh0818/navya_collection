@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { productSearchQuerySchema } from '@/features/search/schemas/search.schema';
 import { SearchService } from '@/features/search/services/search.service';
 
-export const revalidate = 900;
+export const dynamic = 'force-dynamic';
 
 const getCachedProductSearch = unstable_cache(
   async (paramsJson: string) => {

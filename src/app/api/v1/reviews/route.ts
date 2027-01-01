@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { ensureUserExists } from '@/backend/lib/ensure-user';
@@ -5,9 +6,45 @@ import { getCurrentUser } from '@/backend/lib/session';
 import { ReviewService } from '@/backend/services/review.service';
 import { prisma } from '@/lib/prisma';
 
+async function fetchPublicTargetReviews(targetType: 'PRODUCT' | 'SHOP', targetId: string) {
+  const isProduct = targetType === 'PRODUCT';
+  const [summary, reviews] = await Promise.all([
+    ReviewService.getRatingSummary(
+      isProduct ? targetId : undefined,
+      isProduct ? undefined : targetId,
+    ),
+    isProduct
+      ? prisma.review.findMany({
+          where: { deletedAt: null, productId: targetId, status: 'APPROVED' },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            user: { select: { id: true, name: true, avatar: true } },
+            product: { select: { id: true, name: true } },
+          },
+        })
+      : prisma.shopReview.findMany({
+          where: { deletedAt: null, shopId: targetId, status: 'APPROVED' },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            user: { select: { id: true, name: true, avatar: true } },
+            shop: { select: { id: true, name: true } },
+          },
+        }),
+  ]);
+
+  return JSON.parse(JSON.stringify({ summary, reviews }));
+}
+
+const getCachedPublicTargetReviews = unstable_cache(
+  fetchPublicTargetReviews,
+  ['public-target-reviews-v1'],
+  { revalidate: 1800, tags: ['reviews', 'products', 'shops'] },
+);
+
 async function revalidateReviewTargets(productId?: string, shopId?: string) {
   try {
-    const { revalidatePath } = await import('next/cache');
+    const { revalidatePath, revalidateTag } = await import('next/cache');
+    revalidateTag('reviews');
 
     if (productId) {
       const prod = await prisma.product.findUnique({
@@ -43,6 +80,31 @@ export async function GET(request: NextRequest) {
     const productId = searchParams.get('productId') || undefined;
     const shopId = searchParams.get('shopId') || undefined;
     const includeAll = searchParams.get('includeAll') === 'true';
+
+    // Public storefront cached path (product or shop page reviews)
+    if (!includeAll && (productId || shopId)) {
+      const targetType = productId ? 'PRODUCT' : 'SHOP';
+      const targetId = (productId || shopId)!;
+      const cachedData =
+        process.env.NODE_ENV === 'test'
+          ? await fetchPublicTargetReviews(targetType, targetId)
+          : await getCachedPublicTargetReviews(targetType, targetId);
+
+      return NextResponse.json(
+        {
+          success: true,
+          data: {
+            reviews: cachedData.reviews,
+            summary: cachedData.summary,
+          },
+        },
+        {
+          headers: {
+            'Cache-Control': 'public, max-age=0, s-maxage=1800, stale-while-revalidate=3600',
+          },
+        },
+      );
+    }
 
     const summary = await ReviewService.getRatingSummary(productId, shopId);
 

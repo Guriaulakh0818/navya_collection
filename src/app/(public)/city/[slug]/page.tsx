@@ -1,5 +1,7 @@
 import { ArrowRight, MapPin, Package, ShieldCheck, Sparkles, Star, Store } from 'lucide-react';
+import { cache } from 'react';
 import { Metadata } from 'next';
+import { unstable_cache } from 'next/cache';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -22,127 +24,10 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
-export const revalidate = 3600; // Incremental Static Revalidation (ISR) every 60 minutes
+export const revalidate = 7200; // Incremental Static Revalidation (ISR) every 2 hours
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const cleanSlug = (slug || '').toLowerCase().trim();
-
-  try {
-    const { prisma } = await import('@/lib/prisma');
-
-    const allApprovedShops = await prisma.shop.findMany({
-      where: {
-        status: 'APPROVED',
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        name: true,
-        city: true,
-        state: true,
-      },
-    });
-
-    const matchingShops = allApprovedShops.filter(
-      (s) => s.city && slugifyCity(s.city) === cleanSlug,
-    );
-
-    // 1. Must have at least 2 approved shops
-    if (matchingShops.length < CITY_SEO_THRESHOLDS.MIN_APPROVED_SHOPS) {
-      return {
-        title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
-        description: 'The requested local city page is not available on JiivaaKart.',
-        robots: { index: false, follow: false },
-      };
-    }
-
-    const cityName = matchingShops[0].city;
-    const stateName = matchingShops[0].state;
-    const matchingShopIds = matchingShops.map((s) => s.id);
-
-    // 2. Must have at least 10 active products belonging to these shops
-    const activeProducts = await prisma.product.findMany({
-      where: {
-        status: 'active',
-        deletedAt: null,
-        shopId: { in: matchingShopIds },
-        shop: {
-          status: 'APPROVED',
-          deletedAt: null,
-        },
-      },
-      select: {
-        id: true,
-        category: {
-          select: {
-            id: true,
-            slug: true,
-            status: true,
-            deletedAt: true,
-          },
-        },
-      },
-    });
-
-    if (activeProducts.length < CITY_SEO_THRESHOLDS.MIN_ACTIVE_PRODUCTS) {
-      return {
-        title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
-        description: 'The requested local city page is not available on JiivaaKart.',
-        robots: { index: false, follow: false },
-      };
-    }
-
-    // 3. Must have at least 2 distinct active categories represented
-    const distinctCategories = new Set<string>();
-    for (const p of activeProducts) {
-      if (
-        p.category &&
-        p.category.slug &&
-        p.category.status === 'active' &&
-        p.category.deletedAt === null
-      ) {
-        distinctCategories.add(p.category.slug);
-      }
-    }
-
-    if (distinctCategories.size < CITY_SEO_THRESHOLDS.MIN_ACTIVE_CATEGORIES) {
-      return {
-        title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
-        description: 'The requested local city page is not available on JiivaaKart.',
-        robots: { index: false, follow: false },
-      };
-    }
-
-    return generateCityMetadata({
-      cityName,
-      stateName,
-      citySlug: cleanSlug,
-      approvedShopCount: matchingShops.length,
-      activeProductCount: activeProducts.length,
-      categories: [],
-      isIndexable: true,
-    });
-  } catch (error) {
-    console.error('Failed to generate city metadata:', error);
-    return {
-      title: `Local Stores | ${SEO_CONSTANTS.SITE_NAME}`,
-      robots: { index: false, follow: false },
-    };
-  }
-}
-
-export default async function CityMarketplacePage({ params }: Props) {
-  const { slug } = await params;
-  const cleanSlug = (slug || '').toLowerCase().trim();
-
-  let matchingShops: any[] = [];
-  let cityProducts: any[] = [];
-  let cityCategories: any[] = [];
-  let cityName = formatCityDisplayName(cleanSlug);
-  let stateName = '';
-
-  try {
+const getCachedCityMarketplaceRaw = unstable_cache(
+  async (cleanSlug: string) => {
     const { prisma } = await import('@/lib/prisma');
 
     const allApprovedShops = await prisma.shop.findMany({
@@ -173,18 +58,15 @@ export default async function CityMarketplacePage({ params }: Props) {
       orderBy: { rating: 'desc' },
     });
 
-    matchingShops = allApprovedShops.filter((s) => s.city && slugifyCity(s.city) === cleanSlug);
+    const matchingShops = allApprovedShops.filter(
+      (s) => s.city && slugifyCity(s.city) === cleanSlug,
+    );
 
-    // Rule 1: Shop count >= 2
     if (matchingShops.length < CITY_SEO_THRESHOLDS.MIN_APPROVED_SHOPS) {
-      notFound();
+      return null;
     }
 
-    cityName = matchingShops[0].city;
-    stateName = matchingShops[0].state || '';
     const matchingShopIds = matchingShops.map((s) => s.id);
-
-    // Multi-tenant safe: only products belonging to approved shops in this city
     const rawProducts = await prisma.product.findMany({
       where: {
         status: 'active',
@@ -206,7 +88,109 @@ export default async function CityMarketplacePage({ params }: Props) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Rule 2: Active Product count >= 10
+    return JSON.parse(JSON.stringify({ matchingShops, rawProducts }));
+  },
+  ['city-marketplace-data-v1'],
+  { revalidate: 7200, tags: ['products', 'shops', 'categories'] },
+);
+
+const getCityResolvedData = cache(async (cleanSlug: string) => {
+  return getCachedCityMarketplaceRaw(cleanSlug);
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const cleanSlug = (slug || '').toLowerCase().trim();
+
+  try {
+    const cityData = await getCityResolvedData(cleanSlug);
+    if (!cityData) {
+      return {
+        title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
+        description: 'The requested local city page is not available on JiivaaKart.',
+        robots: { index: false, follow: false },
+      };
+    }
+
+    const { matchingShops, rawProducts } = cityData as {
+      matchingShops: any[];
+      rawProducts: any[];
+    };
+    const cityName = matchingShops[0].city;
+    const stateName = matchingShops[0].state;
+
+    if (rawProducts.length < CITY_SEO_THRESHOLDS.MIN_ACTIVE_PRODUCTS) {
+      return {
+        title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
+        description: 'The requested local city page is not available on JiivaaKart.',
+        robots: { index: false, follow: false },
+      };
+    }
+
+    const distinctCategories = new Set<string>();
+    for (const p of rawProducts) {
+      if (
+        p.category &&
+        p.category.slug &&
+        p.category.status === 'active' &&
+        p.category.deletedAt === null
+      ) {
+        distinctCategories.add(p.category.slug);
+      }
+    }
+
+    if (distinctCategories.size < CITY_SEO_THRESHOLDS.MIN_ACTIVE_CATEGORIES) {
+      return {
+        title: `City Not Found | ${SEO_CONSTANTS.SITE_NAME}`,
+        description: 'The requested local city page is not available on JiivaaKart.',
+        robots: { index: false, follow: false },
+      };
+    }
+
+    return generateCityMetadata({
+      cityName,
+      stateName,
+      citySlug: cleanSlug,
+      approvedShopCount: matchingShops.length,
+      activeProductCount: rawProducts.length,
+      categories: [],
+      isIndexable: true,
+    });
+  } catch (error) {
+    console.error('Failed to generate city metadata:', error);
+    return {
+      title: `Local Stores | ${SEO_CONSTANTS.SITE_NAME}`,
+      robots: { index: false, follow: false },
+    };
+  }
+}
+
+export default async function CityMarketplacePage({ params }: Props) {
+  const { slug } = await params;
+  const cleanSlug = (slug || '').toLowerCase().trim();
+
+  let matchingShops: any[] = [];
+  let cityProducts: any[] = [];
+  let cityCategories: any[] = [];
+  let cityName = formatCityDisplayName(cleanSlug);
+  let stateName = '';
+
+  try {
+    const cityData = await getCityResolvedData(cleanSlug);
+    if (!cityData) {
+      notFound();
+    }
+
+    matchingShops = cityData.matchingShops || [];
+    const rawProducts: any[] = cityData.rawProducts || [];
+
+    if (matchingShops.length < CITY_SEO_THRESHOLDS.MIN_APPROVED_SHOPS) {
+      notFound();
+    }
+
+    cityName = matchingShops[0].city;
+    stateName = matchingShops[0].state || '';
+
     if (rawProducts.length < CITY_SEO_THRESHOLDS.MIN_ACTIVE_PRODUCTS) {
       notFound();
     }
@@ -244,12 +228,12 @@ export default async function CityMarketplacePage({ params }: Props) {
     }
 
     cityProducts = diversifyProductOrder(rawProducts, { limit: 24 }).map((p) => {
-      const primary = p.images.find((img) => img.isPrimary) || p.images[0];
+      const primary = p.images.find((img: any) => img.isPrimary) || p.images[0];
       return {
         ...p,
         price: Number(p.price),
         compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : undefined,
-        images: p.images.map((img) => ({
+        images: p.images.map((img: any) => ({
           id: img.id,
           url: img.imageUrl,
           imageUrl: img.imageUrl,

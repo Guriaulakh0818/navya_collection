@@ -488,6 +488,7 @@ const getCachedRawCatalog = unstable_cache(
 
 export async function fetchPublicStoreCatalog(
   customerState = '',
+  options?: { compactCards?: boolean },
 ): Promise<MarketplaceCatalogPayload> {
   const normalizedState = customerState.trim();
   let raw: { shops: any[]; products: any[]; categories: any[] } = {
@@ -531,9 +532,49 @@ export async function fetchPublicStoreCatalog(
 
   const diversifiedProducts = expandProductsForStorefront(diversifyProductOrder(eligibleProducts));
 
+  const finalProducts = options?.compactCards
+    ? diversifiedProducts.map((p: any) => ({
+        id: p.id,
+        parentId: p.parentId,
+        name: p.name,
+        slug: p.slug,
+        sku: p.sku,
+        brand: p.brand,
+        gender: p.gender,
+        fabric: p.fabric,
+        color: p.color,
+        occasion: p.occasion,
+        fit: p.fit,
+        price: p.price,
+        compareAtPrice: p.compareAtPrice,
+        stock: p.stock,
+        rating: p.rating,
+        reviewCount: p.reviewCount,
+        isNewArrival: p.isNewArrival,
+        isFeatured: p.isFeatured,
+        shopId: p.shopId,
+        categoryId: p.categoryId,
+        createdAt: p.createdAt,
+        showcaseKey: p.showcaseKey,
+        showcaseColor: p.showcaseColor,
+        showcaseVariantId: p.showcaseVariantId,
+        isShowcaseCard: p.isShowcaseCard,
+        images: p.images?.[0] ? [{ imageUrl: p.images[0].imageUrl, url: p.images[0].url }] : [],
+        shop: p.shop,
+        category: p.category
+          ? {
+              id: p.category.id,
+              name: p.category.name,
+              slug: p.category.slug,
+              parentId: p.category.parentId,
+            }
+          : null,
+      }))
+    : diversifiedProducts;
+
   return {
     shops: eligibleShops,
-    products: diversifiedProducts,
+    products: finalProducts,
     categories: raw.categories || [],
   };
 }

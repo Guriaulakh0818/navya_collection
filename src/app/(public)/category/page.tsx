@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { unstable_cache } from 'next/cache';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { CategoryExplorer } from '@/features/categories/components/CategoryExplorer';
@@ -10,17 +11,10 @@ import {
 } from '@/frontend/features/seo';
 import { prisma } from '@/lib/prisma';
 
-export const revalidate = 3600; // Incremental Static Revalidation (ISR) every 60 minutes
+export const revalidate = 7200; // Incremental Static Revalidation (ISR) every 2 hours
 
-export const metadata: Metadata = generateCategoryDirectoryMetadata();
-
-export default async function CategoriesPage() {
-  const initialActiveId = 'group_spotlight';
-
-  const dbCategoryCounts: Record<string, number> = {};
-  let structuredCategories: Array<{ name: string; slug: string; image?: string }> = [];
-
-  try {
+const getCachedCategoryDirectoryCounts = unstable_cache(
+  async () => {
     const dbCategories = await prisma.category.findMany({
       where: {
         deletedAt: null,
@@ -41,6 +35,23 @@ export default async function CategoriesPage() {
       },
       orderBy: { displayOrder: 'asc' },
     });
+
+    return JSON.parse(JSON.stringify(dbCategories));
+  },
+  ['category-directory-counts-v1'],
+  { revalidate: 7200, tags: ['categories', 'products'] },
+);
+
+export const metadata: Metadata = generateCategoryDirectoryMetadata();
+
+export default async function CategoriesPage() {
+  const initialActiveId = 'group_spotlight';
+
+  const dbCategoryCounts: Record<string, number> = {};
+  let structuredCategories: Array<{ name: string; slug: string; image?: string }> = [];
+
+  try {
+    const dbCategories: any[] = await getCachedCategoryDirectoryCounts();
 
     const catMap = new Map<
       string,

@@ -3,6 +3,8 @@ import { Metadata } from 'next';
 
 import { MarketplaceSearchResults } from '@/frontend/features/search/components/MarketplaceSearchResults';
 
+export const revalidate = 7200; // Static shell cached for 2h; query read client-side via useSearchParams
+
 export const metadata: Metadata = {
   title: 'Marketplace Search Engine',
   description:
@@ -16,18 +18,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function PublicSearchPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ q?: string; category?: string }>;
-}) {
-  const resolved = (await searchParams) || {};
-  const initialQuery = typeof resolved.q === 'string' ? resolved.q : '';
-  const initialCategory =
-    typeof resolved.category === 'string' && resolved.category.trim()
-      ? resolved.category.trim()
-      : 'all';
-
+export default function PublicSearchPage() {
   return (
     <Suspense
       fallback={
@@ -37,7 +28,7 @@ export default async function PublicSearchPage({
         </div>
       }
     >
-      <MarketplaceSearchResults initialQuery={initialQuery} initialCategory={initialCategory} />
+      <MarketplaceSearchResults />
     </Suspense>
   );
 }

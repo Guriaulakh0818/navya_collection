@@ -486,47 +486,65 @@ export default async function middleware(req: NextRequest) {
     }
   }
 
-  // 9. Edge JWT Verification (Supports Bearer token for Mobile App + separate cookies for Admin/Customer)
-  const isAdminPath =
-    effectivePathname.startsWith('/admin') || effectivePathname.startsWith('/api/v1/admin');
-  const authHeader = req.headers.get('authorization');
-  const bearerToken =
-    authHeader && authHeader.toLowerCase().startsWith('bearer ')
-      ? authHeader.slice(7).trim()
-      : undefined;
-
-  const token =
-    bearerToken ||
-    (isAdminPath
-      ? req.cookies.get(ADMIN_COOKIE)?.value || req.cookies.get(SESSION_COOKIE_NAME)?.value
-      : req.cookies.get(SESSION_COOKIE_NAME)?.value);
-
-  let isAuthenticated = false;
-  let userRole = 'USER';
-  let userId = '';
-
-  if (token) {
-    try {
-      const secretKey = getJwtSecretKey();
-      const { payload } = await jwtVerify(token, secretKey);
-
-      if (payload && payload.userId) {
-        isAuthenticated = true;
-        userId = String(payload.userId);
-        userRole = String(payload.role || 'USER');
-      }
-    } catch {
-      isAuthenticated = false;
-    }
-  }
-
-  // 10. API Route Protection
-  const isProtectedApi = PROTECTED_API_PREFIXES.some((prefix) =>
+  // 9. Edge JWT Verification (Only verify JWT when needed by protected pages/APIs to save CPU on public catalog traffic)
+  const isProtectedApiCandidate = PROTECTED_API_PREFIXES.some((prefix) =>
     effectivePathname.startsWith(prefix),
   );
   const isPublicApiException = PUBLIC_API_EXCEPTIONS.some((path) =>
     effectivePathname.startsWith(path),
   );
+  const isAdminPath =
+    effectivePathname === '/admin' ||
+    effectivePathname.startsWith('/admin/') ||
+    effectivePathname.startsWith('/api/v1/admin');
+  const isSellerPath =
+    effectivePathname === '/seller' ||
+    effectivePathname.startsWith('/seller/') ||
+    effectivePathname.startsWith('/api/v1/seller');
+  const isCustomerProtectedPage = CUSTOMER_PROTECTED_PREFIXES.some(
+    (prefix) => effectivePathname === prefix || effectivePathname.startsWith(`${prefix}/`),
+  );
+  const requiresAuthCheck =
+    (isProtectedApiCandidate && !isPublicApiException) ||
+    isAdminPath ||
+    isSellerPath ||
+    isCustomerProtectedPage;
+
+  let isAuthenticated = false;
+  let userRole = 'USER';
+  let userId = '';
+
+  if (requiresAuthCheck) {
+    const authHeader = req.headers.get('authorization');
+    const bearerToken =
+      authHeader && authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : undefined;
+
+    const token =
+      bearerToken ||
+      (isAdminPath
+        ? req.cookies.get(ADMIN_COOKIE)?.value || req.cookies.get(SESSION_COOKIE_NAME)?.value
+        : req.cookies.get(SESSION_COOKIE_NAME)?.value);
+
+    if (token) {
+      try {
+        const secretKey = getJwtSecretKey();
+        const { payload } = await jwtVerify(token, secretKey);
+
+        if (payload && payload.userId) {
+          isAuthenticated = true;
+          userId = String(payload.userId);
+          userRole = String(payload.role || 'USER');
+        }
+      } catch {
+        isAuthenticated = false;
+      }
+    }
+  }
+
+  // 10. API Route Protection
+  const isProtectedApi = isProtectedApiCandidate;
 
   if (isProtectedApi && !isPublicApiException) {
     if (!isAuthenticated) {

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { fetchPublicStoreCatalog } from '@/backend/services/marketplace-catalog.service';
 
-export const revalidate = 7200; // 2 hours Edge CDN cache
+export const dynamic = 'force-dynamic'; // Cached via unstable_cache + Edge CDN s-maxage=7200
 
 export async function GET(request: Request) {
   try {
@@ -12,8 +12,10 @@ export async function GET(request: Request) {
       searchParams.get('state') ||
       ''
     ).trim();
+    const compactCards =
+      searchParams.get('compact') === '1' || searchParams.get('compact') === 'true';
 
-    const data = await fetchPublicStoreCatalog(customerState);
+    const data = await fetchPublicStoreCatalog(customerState, { compactCards });
 
     return NextResponse.json(
       {

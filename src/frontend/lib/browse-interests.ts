@@ -5,6 +5,22 @@ import type { UserBrowseInterests } from '@/shared/utils/personalization-ranking
 const STORAGE_KEY = 'jiivaa_browse_interests';
 const VISITOR_KEY = 'jiivaa_visitor_id';
 export const INTERESTS_UPDATED_EVENT = 'jiivaa:interests-updated';
+let hasSyncedSessionWithServer = false;
+
+function hasLoggedInSessionHint(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (document.cookie.includes('jk_logged_in=1')) return true;
+  try {
+    const rawAuth = localStorage.getItem('auth-storage');
+    if (rawAuth) {
+      const parsed = JSON.parse(rawAuth);
+      return Boolean(parsed?.state?.isAuthenticated || parsed?.state?.user?.id);
+    }
+  } catch {
+    // Ignore invalid auth-storage JSON
+  }
+  return false;
+}
 
 function generateVisitorId(): string {
   return `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -53,7 +69,7 @@ function saveBrowseInterests(next: UserBrowseInterests) {
 }
 
 function syncInterestToServer(payload: Record<string, any>) {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !hasLoggedInSessionHint()) return;
   fetch('/api/v1/user/interests', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -173,9 +189,12 @@ export function recordProductInterest(params: {
  * and pulls any older server-side interests back into localStorage.
  */
 export function syncVisitorInterestsWithUser() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !hasLoggedInSessionHint() || hasSyncedSessionWithServer) {
+    return;
+  }
   const visitorId = getOrCreateVisitorId();
   if (!visitorId) return;
+  hasSyncedSessionWithServer = true;
 
   const local = getBrowseInterests();
   const topKeyword = local?.keywords?.[0]?.term;

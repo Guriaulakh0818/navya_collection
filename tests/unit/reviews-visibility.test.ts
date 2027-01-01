@@ -41,6 +41,7 @@ vi.mock('@/backend/lib/ensure-user', () => ({ ensureUserExists: mockEnsureUserEx
 vi.mock('next/cache', () => ({
   revalidatePath: mockRevalidatePath,
   revalidateTag: mockRevalidateTag,
+  unstable_cache: (fn: any) => fn,
 }));
 
 describe('Reviews Public Visibility & Cache Sync', () => {
@@ -48,7 +49,7 @@ describe('Reviews Public Visibility & Cache Sync', () => {
     vi.clearAllMocks();
   });
 
-  it('GET /api/v1/reviews?productId=... queries APPROVED reviews and sets no-store Cache-Control', async () => {
+  it('GET /api/v1/reviews?productId=... queries APPROVED reviews and sets CDN s-maxage Cache-Control', async () => {
     mockReviewService.getRatingSummary.mockResolvedValue({
       averageRating: 5,
       totalCount: 1,
@@ -70,7 +71,7 @@ describe('Reviews Public Visibility & Cache Sync', () => {
     const json = await res.json();
 
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toContain('no-store');
+    expect(res.headers.get('cache-control')).toContain('s-maxage=1800');
     expect(mockPrisma.review.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -143,7 +144,7 @@ describe('Reviews Public Visibility & Cache Sync', () => {
       rating: 5,
       comment: 'Loved the stitching',
     });
-    expect(mockRevalidateTag).not.toHaveBeenCalled();
+    expect(mockRevalidateTag).toHaveBeenCalledWith('reviews');
     expect(mockRevalidatePath).toHaveBeenCalledWith('/product/cotton-kurti');
   });
 });

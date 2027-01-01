@@ -980,10 +980,10 @@ export class ShippingStatusSyncService {
   }
 
   /**
-   * Throttled automatic stale-sync (at most once every 5 minutes per instance).
-   * Ensures updates stay fresh even on serverless Hobby plans with daily cron limits.
+   * Throttled automatic stale-sync (at most once every 30 minutes per instance).
+   * Ensures updates stay fresh even on serverless Hobby plans while avoiding excessive polling CPU.
    */
-  static async syncIfStale(maxIntervalMs = 5 * 60 * 1000): Promise<void> {
+  static async syncIfStale(maxIntervalMs = 30 * 60 * 1000): Promise<void> {
     const now = Date.now();
     if (now - lastThrottledSyncAt < maxIntervalMs) return;
     lastThrottledSyncAt = now;
