@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
@@ -133,7 +134,7 @@ export default function SettingsPage() {
             Your account is secured via passwordless Email OTP verification to{' '}
             {user?.email || 'your email address'}.
           </p>
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center gap-3">
             <Button
               variant="outline"
               className="rounded-full text-xs font-semibold border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
@@ -141,6 +142,12 @@ export default function SettingsPage() {
             >
               Log Out of Account
             </Button>
+            <Link
+              href="/delete-account"
+              className="inline-flex items-center justify-center rounded-full border border-red-300 bg-red-50/70 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+            >
+              Delete Account &amp; Data
+            </Link>
           </div>
         </div>
       </div>

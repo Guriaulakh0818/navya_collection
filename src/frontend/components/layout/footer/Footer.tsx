@@ -23,6 +23,7 @@ export function Footer() {
     { href: storefrontHref('/return-policy'), label: 'Returns' },
     { href: storefrontHref('/cancellation-policy'), label: 'Cancellation' },
     { href: '/seller-agreement', label: 'Seller Agreement' },
+    { href: storefrontHref('/delete-account'), label: 'Delete Account' },
   ];
 
   return (

@@ -156,8 +156,15 @@ export default function PrivacyPolicyPage() {
               <h2 className="text-lg font-bold text-navy">6. Your Rights & Data Retention</h2>
               <p>
                 You possess the right to access, rectify, or request deletion of your personal
-                account information. You may initiate a data export or account closure by writing to
-                our Grievance Officer.
+                account information. You may permanently delete your account online at{' '}
+                <Link
+                  href="/delete-account"
+                  className="font-semibold text-navy underline hover:text-orange"
+                >
+                  jiivaakart.com/delete-account
+                </Link>{' '}
+                or write to our Grievance Officer. Statutory GST Tax Invoices are retained
+                anonymously as required under Indian tax law.
               </p>
             </section>
 

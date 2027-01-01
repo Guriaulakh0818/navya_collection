@@ -42,6 +42,7 @@ const PORTAL_SUBDOMAIN_STOREFRONT_EXACT = new Set([
   '/shipping-policy',
   '/return-policy',
   '/privacy-policy',
+  '/delete-account',
   '/cancellation-policy',
   '/terms-and-conditions',
 ]);
